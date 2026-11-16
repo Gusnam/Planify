@@ -1,0 +1,9 @@
+# video-teaser module — never commit these:
+node_modules/
+output/
+# QC stills / contact sheets (regenerate with `remotion still` / tools/qc.mjs):
+out/
+# intermediate audio (regenerate with `npm run video:audio`):
+public/assets/audio/background-music.wav
+# typescript cache:
+.tsbuildinfo
