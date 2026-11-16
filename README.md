@@ -14,10 +14,10 @@
 <br/>
 
 <p align="center">
-  <img src="./media/teaser.gif" alt="Planify teaser — intro, dashboard, kanban drag, insights, dark mode" width="900">
+  <img src="./media/teaser.png" alt="Planify teaser — plan your day, own your time: tasks, calendars, meetings and focus in one workspace" width="900">
 </p>
 <p align="center">
-  <sub>Teaser — intro → dashboard → drag a kanban card → insights → dark mode</sub>
+  <sub>Teaser — tasks · calendar · booking · zen focus · insights · dark mode</sub>
 </p>
 
 Planify is a study-planner for students: track assignments on a kanban board, keep a month/week calendar of deadlines and meetings, book time with teachers, and watch where your focus actually goes. Everything below runs in the browser with zero build steps — open it and it works.
