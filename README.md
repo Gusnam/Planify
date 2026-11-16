@@ -14,10 +14,12 @@
 <br/>
 
 <p align="center">
-  <video src="./media/demo.webm" poster="./media/demo-poster.jpg" width="900" autoplay loop muted playsinline controls></video>
+  <a href="https://github.com/Gusnam/Planify-Task-Appointment-Management-System/raw/main/media/demo.webm">
+    <img src="./media/demo-poster.jpg" alt="Play the Planify walkthrough video" width="900">
+  </a>
 </p>
 <p align="center">
-  <sub>Intro → dashboard → week calendar → drag a kanban card → insights → zen focus → dark mode &nbsp;·&nbsp; <a href="./media/demo.webm">open the video</a></sub>
+  <sub>▶ Intro → dashboard → week calendar → drag a kanban card → insights → zen focus → dark mode &nbsp;·&nbsp; <a href="https://github.com/Gusnam/Planify-Task-Appointment-Management-System/raw/main/media/demo.webm">play the 30-second walkthrough</a></sub>
 </p>
 
 Planify is a study-planner for students: track assignments on a kanban board, keep a month/week calendar of deadlines and meetings, book time with teachers, and watch where your focus actually goes. Everything below runs in the browser with zero build steps — open it and it works.
