@@ -13,14 +13,14 @@
 
 <p align="center">
   <a href="./media/planify-teaser-horizontal-silent.mp4">
-    <img src="./media/planify-teaser.gif" alt="Planify teaser — plan your day, own your time: tasks, calendars, meetings and focus in one workspace" width="640">
+    <img src="./media/planify-teaser.gif" alt="Planify teaser — a caret types the day out loud: tasks, meetings and focus, one line at a time" width="640">
   </a>
 </p>
 <p align="center">
-  <sub>Teaser — silent 45 s loop · click it for the full-size player</sub>
+  <sub>Teaser — silent 33 s loop · click it for the full-size player</sub>
 </p>
 <p align="center">
-  <a href="./media/planify-teaser-horizontal.mp4"><strong>▶ Watch with sound (MP4 · 45 s · 16:9 · 1920×1080)</strong></a>
+  <a href="./media/planify-teaser-vertical.mp4"><strong>▶ Vertical cut (MP4 · 33 s · 9:16 · 1080×1920)</strong></a>
 </p>
 
 Planify is a study-planner for students: track assignments on a kanban board, keep a month/week calendar of deadlines and meetings, book time with teachers, and watch where your focus actually goes. Everything below runs in the browser with zero build steps — open it and it works.
