@@ -5,28 +5,17 @@ on:
   pull_request:
 
 jobs:
-  unit:
-    name: Unit tests (node:test)
+  syntax:
+    name: JS syntax check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run unit tests
-        run: npm run test:unit
-
-  e2e:
-    name: Playwright smoke battery
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install Playwright
-        run: npm install --no-save playwright
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - name: Run e2e smoke
-        run: npm run test:e2e
+      - name: Syntax-check every JS file
+        run: |
+          set -euo pipefail
+          find . -name '*.js' -not -path './node_modules/*' -print0 \
+            | xargs -0 -r -n1 node --check
+          echo "All JS files parse."

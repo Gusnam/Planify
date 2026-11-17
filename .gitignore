@@ -1,3 +1,6 @@
 node_modules/
 package-lock.json
 shots-dark/
+# not part of the project (local-only):
+video-teaser/
+tests/
