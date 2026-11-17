@@ -13,10 +13,12 @@
 <br/>
 
 <p align="center">
-  <video src="./media/planify-teaser-horizontal-silent.mp4" poster="./media/teaser.png" width="900" controls muted autoplay loop playsinline preload="metadata" alt="Planify teaser — plan your day, own your time: tasks, calendars, meetings and focus in one workspace"></video>
+  <a href="./media/planify-teaser-horizontal-silent.mp4">
+    <img src="./media/planify-teaser.gif" alt="Planify teaser — plan your day, own your time: tasks, calendars, meetings and focus in one workspace" width="640">
+  </a>
 </p>
 <p align="center">
-  <sub>Teaser (silent) — tasks · calendar · booking · zen focus · insights · dark mode</sub>
+  <sub>Teaser — silent 45 s loop · click it for the full-size player</sub>
 </p>
 <p align="center">
   <a href="./media/planify-teaser-horizontal.mp4"><strong>▶ Watch with sound (MP4 · 45 s · 16:9 · 1920×1080)</strong></a>
