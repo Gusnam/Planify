@@ -7,8 +7,6 @@
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=dark&amp;theme=neutral&amp;font=fira-code"><img alt="Branches" src="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=light&amp;theme=neutral&amp;font=fira-code"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=dark&amp;font=fira-code"><img alt="Contributors" src="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=light&amp;font=fira-code"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/license/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=dark&amp;theme=neutral&amp;font=fira-code"><img alt="License" src="https://www.shieldcn.dev/github/license/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=light&amp;theme=neutral&amp;font=fira-code"></picture>
-</div>
 
 <br/>
 
@@ -132,7 +130,3 @@ Planify/
 ├── .github/workflows/ci.yml   # unit + e2e on every push
 └── FRONTEND.md                # full design-system & feature documentation
 ```
-
-## License
-
-MIT
