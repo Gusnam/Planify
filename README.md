@@ -7,6 +7,7 @@
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=dark&amp;theme=neutral&amp;font=fira-code"><img alt="Branches" src="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=light&amp;theme=neutral&amp;font=fira-code"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=dark&amp;font=fira-code"><img alt="Contributors" src="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=light&amp;font=fira-code"></picture>
+</div>
 
 <br/>
 
@@ -80,7 +81,7 @@ Planify is a study-planner for students: track assignments on a kanban board, ke
 
 Plain HTML, CSS and JavaScript — no framework, no bundler, no dependencies at runtime.
 
-- `planify-core.js` — pure logic (ranking, stats, focus summaries, ICS, reminders) as a UMD module, shared byte-for-byte with the Node unit tests.
+- `planify-core.js` — pure logic (ranking, stats, focus summaries, ICS, reminders) as a UMD module.
 - `universities.js` — the 7-institution e-mail rulebook (domain, separator, case), also UMD.
 - `planify.js` — UI wiring: hash routing, views, kanban, booking, zen mode, palette, theming.
 - `planify.css` — design tokens, light/dark re-declarations, glass recipe, print rules.
@@ -98,15 +99,9 @@ Open **http://localhost:8000/index.php** — the intro plays once, then the work
 
 ## Testing
 
-```bash
-npm run test:unit   # 50 node:test cases — core stats, dates, ICS, reminders, tasks, validators
-npm run test:e2e    # Playwright smoke — boot, hash routing, palette, chords, DnD, mobile fit
-npm test            # both
-```
+**GitHub Actions CI** runs on every push: a `node --check` syntax sweep over every `.js` file, so a broken parse never lands on `main`.
 
-The e2e run needs Playwright once: `npm install --no-save playwright && npx playwright install chromium`.
-
-**GitHub Actions CI** runs unit + e2e on every push. Beyond the automated tests, the UI passes a manual battery at 1440 / 820 / 390 px — intro, all pages, auth, overlays — with **zero console errors** and an **axe-core audit of 17 surfaces with 0 critical/serious and 0 advisory findings**.
+Beyond automation, the UI passes a manual battery at 1440 / 820 / 390 px — intro, all pages, auth, overlays — with **zero console errors** and an **axe-core audit of 17 surfaces with 0 critical/serious and 0 advisory findings**.
 
 ## Project structure
 
@@ -121,12 +116,10 @@ Planify/
 │   └── assets/
 │       ├── css/planify.css    # tokens, themes, glass, print
 │       └── js/
-│           ├── planify-core.js    # pure logic (UMD) — shared with the tests
+│           ├── planify-core.js    # pure logic (UMD)
 │           ├── universities.js    # institution rules + validators (UMD)
 │           └── planify.js         # UI wiring and views
-├── tests/
-│   ├── unit/                  # node:test suites (50 cases)
-│   └── e2e/smoke.js           # Playwright smoke battery
-├── .github/workflows/ci.yml   # unit + e2e on every push
+├── media/                      # gallery stills + teaser renders (GIF / MP4)
+├── .github/workflows/ci.yml   # JS syntax check on every push
 └── FRONTEND.md                # full design-system & feature documentation
 ```
