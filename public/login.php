@@ -28,7 +28,7 @@
     <symbol id="i-google" viewBox="0 0 24 24"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.85 3.19-1.79 4.13-1.15 1.15-2.93 2.4-6.05 2.4-4.83 0-8.6-3.89-8.6-8.72s3.77-8.72 8.6-8.72c2.6 0 4.51 1.03 5.91 2.35l2.31-2.31C18.75 1.44 16.13 0 12.48 0 5.87 0 .31 5.39.31 12s5.56 12 12.17 12c3.57 0 6.27-1.17 8.37-3.36 2.16-2.16 2.84-5.21 2.84-7.67 0-.76-.05-1.47-.17-2.05H12.48z"/></symbol>
   </svg>
   <main class="auth-card">
-    <a class="brand" href="index.html" aria-label="Planify home">
+    <a class="brand" href="index.php" aria-label="Planify home">
       <span class="brand-mark"><i></i><i></i><i></i></span>
       <strong>planify</strong>
     </a>
@@ -54,8 +54,8 @@
         Sign in <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg>
       </button>
     </form>
-    <p class="auth-switch">No account yet? <a href="register.html">Create one</a></p>
-    <p class="auth-switch"><a href="index.html">Continue as guest</a></p>
+    <p class="auth-switch">No account yet? <a href="register.php">Create one</a></p>
+    <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
   </main>
 
   <script>
@@ -76,14 +76,14 @@
     identity.addEventListener('input', function () { identity.setCustomValidity(''); });
 
     /* Outlook / Gmail sign-in — front-end prototype: straight to the workspace */
-    document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.html#dashboard'; });
-    document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.html#dashboard'; });
+    document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
+    document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       identity.setCustomValidity(identityError(identity.value));
       if (!form.checkValidity()) { form.reportValidity(); return; }
-      location.href = 'index.html#dashboard';
+      location.href = 'index.php#dashboard';
     });
   })();
   </script>

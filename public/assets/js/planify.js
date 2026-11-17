@@ -60,8 +60,11 @@ function applyGuestIdentity(){
   if(sideAvatar)sideAvatar.textContent=first;
   const profileAvatar=document.querySelector('#profile-avatar');
   if(profileAvatar)profileAvatar.textContent=first;
-  const fullName=document.querySelector('#settings-form [name="fullname"]');
-  if(fullName)fullName.value=USER_NAME;
+  const nameParts=USER_NAME.split(/\s+/);
+  const firstName=document.querySelector('#settings-form [name="firstname"]');
+  if(firstName)firstName.value=nameParts[0]||'Planifier';
+  const lastName=document.querySelector('#settings-form [name="lastname"]');
+  if(lastName)lastName.value=nameParts.slice(1).join(' ');
 }
 applyGuestIdentity();
 
