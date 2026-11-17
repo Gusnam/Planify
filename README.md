@@ -32,7 +32,7 @@ Planify is a study-planner for students: track assignments on a kanban board, ke
 - **Calendar that earns its grid** — month and week views (all-day deadline row, hourly meeting blocks), a 5-day agenda strip with a real empty state, and **.ics out and in**: export 11 VEVENTs as a genuine Blob, import `.ics` files with de-duplication.
 - **Focus, measured** — pick a task and a duration, drop into zen mode (welcome → countdown → completion), and every finished block lands in the 14-day **Insights** chart with streaks, week-in-review and a “What slipped” list.
 - **Reminders & sound** — Web Notifications for deadlines and meetings (once per event), configurable cue sounds, a sound *target* (timer vs. task events) and optional quiet hours.
-- **Real authentication screens** — email, phone or university sign-in plus Outlook/Gmail SSO, with per-university e-mail format validation for **7 Moroccan institutions** (EMSI, UM5, UCA, UAE, USMBA, H2C, UIT).
+- **Real authentication screens** — sign-up with a username and confirm password, sign-in through a single field that accepts **e-mail, phone or username**, plus Outlook/Gmail SSO. University sign-up still validates the address against the student format of **7 Moroccan institutions** (EMSI, UM5, UCA, UAE, USMBA, H2C, UIT), and the phone number moved to **Settings → Security**, where it works as a second-factor verification tool.
 - **Keyboard-first** — `⌘K` command palette over pages, tasks and actions, a `?` help sheet, and `G`-chords to jump anywhere.
 - **A demo that ships no personal data** — boot as a generated guest, `Planifier 5426`, persisted locally across the greeting, sidebar and profile.
 
@@ -52,7 +52,7 @@ Planify is a study-planner for students: track assignments on a kanban board, ke
     <td align="center"><img src="./media/gallery-dark.png" alt="Dark mode" width="100%"><br/><sub>Dark mode — full palette flip</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="./media/gallery-login.png" alt="Login" width="100%"><br/><sub>Auth — email / phone / university + SSO</sub></td>
+    <td colspan="2" align="center"><img src="./media/gallery-login.png" alt="Login" width="100%"><br/><sub>Auth — one field: e-mail / phone / username + SSO</sub></td>
     <td colspan="2" align="center"><img src="./media/gallery-mobile.png" alt="Mobile dashboard" width="100%"><br/><sub>Responsive — 390 px with drawer nav</sub></td>
   </tr>
 </table>
@@ -95,7 +95,7 @@ cd Planify-Task-Appointment-Management-System
 php -S localhost:8000 -t public
 ```
 
-Open **http://localhost:8000/index.php** — the intro plays once, then the workspace. The pages are plain HTML; PHP is only the file server. Auth screens: `/login.php` and `/register.php` (any of the demo methods signs you straight in).
+Open **http://localhost:8000/index.php** — the intro plays once, then the workspace. The pages are plain HTML; PHP is only the file server. Auth screens: `/login.php` (one field — e-mail, phone or username) and `/register.php` (username + confirm password); any valid-looking details sign you straight in.
 
 ## Testing
 
@@ -109,8 +109,8 @@ Beyond automation, the UI passes a manual battery at 1440 / 820 / 390 px — int
 Planify/
 ├── public/
 │   ├── index.php              # intro + app shell (SVG sprite, hash-routed pages)
-│   ├── login.php              # sign in — email / phone / university + SSO
-│   ├── register.php           # sign up — same three methods
+│   ├── login.php              # sign in — one field: e-mail / phone / username + SSO
+│   ├── register.php           # sign up — username, e-mail, confirm password + SSO
 │   ├── dashboard.php          # dashboard view
 │   ├── manifest.json · icons/ # PWA manifest + 192/512/maskable icons
 │   └── assets/

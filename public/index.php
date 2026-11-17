@@ -47,6 +47,7 @@
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8.5a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5"/><path d="M10.2 20a2.2 2.2 0 0 0 3.6 0"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.2 1.1 5.9-5.3-2.8-5.3 2.8 1.1-5.9L3.5 9.7l5.9-.8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5"/><path d="m12.5 6.8 1.8-1.8a4.6 4.6 0 0 1 6.5 6.5l-1.8 1.8"/><path d="m11.5 17.2-1.8 1.8a4.6 4.6 0 0 1-6.5-6.5l1.8-1.8"/></symbol>
     <symbol id="i-trending" viewBox="0 0 24 24"><path d="M3.5 16.5 10 10l4 4 6.5-6.5"/><path d="M14.5 7.5H20V13"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
@@ -81,7 +82,7 @@
       <nav class="intro-links" aria-label="Introduction navigation">
         <a href="#intro-features">Features</a>
         <a href="#intro-preview">Preview</a>
-        <a class="secondary-button" href="login.php">Sign in</a>
+        <a class="secondary-button" href="login.html">Sign in</a>
         <button class="primary-button" data-enter-app>Get started</button>
       </nav>
     </header>
@@ -128,7 +129,7 @@
       <div class="preview-stage">
         <div class="preview-window reveal" data-tilt style="--d:.16s">
           <div class="pw-top"><i></i><i></i><i></i><span>planify — live dashboard</span></div>
-          <iframe class="preview-frame" src="index.php#dashboard" title="Interactive Planify dashboard prototype" loading="lazy"></iframe>
+          <iframe class="preview-frame" src="index.html#dashboard" title="Interactive Planify dashboard prototype" loading="lazy"></iframe>
         </div>
       </div>
     </section>
@@ -144,7 +145,7 @@
       <p class="reveal" style="--d:.08s">Step into the workspace and pick up exactly where your day left off.</p>
       <div class="intro-cta reveal" style="--d:.16s">
         <button class="primary-button lg" data-enter-app>Enter Planify <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
-        <a class="secondary-button lg" href="register.php">Create an account</a>
+        <a class="secondary-button lg" href="register.html">Create an account</a>
       </div>
     </section>
 
@@ -169,6 +170,7 @@
         <a class="nav-item" href="#availability" data-page="availability"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>My Availability</span></a>
         <p class="nav-label">Account</p>
         <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Profile & Settings</span></a>
+        <a class="nav-item" href="register.html" id="logout-button"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span>Log out</span></a>
       </nav>
 
       <div class="sidebar-card">
@@ -344,7 +346,7 @@
 
             <form class="panel settings-form" data-settings-panel="booking-prefs" id="booking-prefs-form" hidden><div class="panel-head"><div><p class="eyebrow">How people book you</p><h2>Booking preferences</h2></div></div><div class="form-grid"><label>Slot duration<select name="duration"><option>30 minutes</option><option selected>45 minutes</option><option>60 minutes</option></select></label><label>Minimum notice<select name="notice"><option>2 hours</option><option>12 hours</option><option selected>24 hours</option><option>48 hours</option></select></label><label>Booking mode<select name="mode"><option selected>Auto-confirm bookings</option><option>Approve each request</option></select></label><label>Default meeting place<select name="place"><option selected>Google Meet</option><option>On campus</option><option>Phone call</option></select></label><label class="full-field">Booking page note<input name="note" value="Keep it short — I reply between classes."></label></div><div class="form-actions"><button type="button" class="secondary-button" data-settings-reset="booking-prefs">Cancel</button><button class="primary-button">Save preferences</button></div></form>
 
-            <form class="panel settings-form" data-settings-panel="security" id="security-form" hidden><div class="panel-head"><div><p class="eyebrow">Protect your account</p><h2>Security</h2></div></div><div class="form-grid"><label class="full-field">Current password<input name="current" type="password" required placeholder="Your current password"></label><label>New password<input name="new" type="password" required minlength="8" placeholder="At least 8 characters"></label><label>Confirm new password<input name="confirm" type="password" required placeholder="Repeat the new password"></label></div><label class="switch-row security-2fa"><input type="checkbox" checked><span></span>Two-factor authentication</label><div class="form-actions"><button class="primary-button">Update password</button></div></form>
+            <form class="panel settings-form" data-settings-panel="security" id="security-form" hidden><div class="panel-head"><div><p class="eyebrow">Protect your account</p><h2>Security</h2></div></div><div class="form-grid"><label class="full-field">Current password<input name="current" type="password" required placeholder="Your current password"></label><label>New password<input name="new" type="password" required minlength="8" placeholder="At least 8 characters"></label><label>Confirm new password<input name="confirm" type="password" required placeholder="Repeat the new password"></label></div><label class="switch-row security-2fa"><input type="checkbox" checked><span></span>Two-factor authentication</label><div class="form-grid"><label class="full-field">Phone number — verification<input name="phone" type="tel" autocomplete="tel" placeholder="+212 6 12 34 56 78" aria-describedby="phone-verify-hint"><small class="field-hint" id="phone-verify-hint">Your phone is only used as a second factor when you sign in or reset your password — it is never shown on your profile.</small></label></div><div class="form-actions"><button type="button" class="secondary-button" id="verify-phone">Send verification code</button><button class="primary-button">Update password</button></div></form>
           </div>
         </div>
       </section>

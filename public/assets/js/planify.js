@@ -1048,9 +1048,34 @@ securityForm.addEventListener('submit',e=>{
   if(next.value.length<8){next.setCustomValidity('Use at least 8 characters');}
   if(next.value&&next.value!==confirm.value){confirm.setCustomValidity('Passwords do not match');}
   if(!securityForm.checkValidity()){securityForm.reportValidity();return;}
+  // the verified phone number survives a password update (reset() clears everything else)
+  const keptPhone=securityForm.elements.phone?securityForm.elements.phone.value:'';
   securityForm.reset();
+  if(securityForm.elements.phone)securityForm.elements.phone.value=keptPhone;
   showToast('Password updated');
 });
+
+// ---- Settings: security — phone as a verification tool (second factor) ----
+const verifyPhoneBtn=document.querySelector('#verify-phone');
+if(verifyPhoneBtn){
+  const phoneInput=securityForm.elements.phone;
+  verifyPhoneBtn.addEventListener('click',()=>{
+    const value=(phoneInput.value||'').trim();
+    if(value.replace(/\D/g,'').length<9){
+      phoneInput.setCustomValidity('Enter a valid phone number');
+      phoneInput.reportValidity();
+      return;
+    }
+    phoneInput.setCustomValidity('');
+    verifyPhoneBtn.textContent='Code sent';
+    verifyPhoneBtn.disabled=true;
+    showToast(`Verification code sent to ${value}`);
+  });
+  phoneInput.addEventListener('input',()=>{
+    verifyPhoneBtn.textContent='Send verification code';
+    verifyPhoneBtn.disabled=false;
+  });
+}
 
 // ---- Appearance: theme, accent, density, text size (persisted) ----
 const store={

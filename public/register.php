@@ -26,10 +26,9 @@
     <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
     <symbol id="i-microsoft" viewBox="0 0 24 24"><path d="M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z"/></symbol>
     <symbol id="i-google" viewBox="0 0 24 24"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.85 3.19-1.79 4.13-1.15 1.15-2.93 2.4-6.05 2.4-4.83 0-8.6-3.89-8.6-8.72s3.77-8.72 8.6-8.72c2.6 0 4.51 1.03 5.91 2.35l2.31-2.31C18.75 1.44 16.13 0 12.48 0 5.87 0 .31 5.39.31 12s5.56 12 12.17 12c3.57 0 6.27-1.17 8.37-3.36 2.16-2.16 2.84-5.21 2.84-7.67 0-.76-.05-1.47-.17-2.05H12.48z"/></symbol>
-    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.6h3"/></symbol>
   </svg>
   <main class="auth-card">
-    <a class="brand" href="index.php" aria-label="Planify home">
+    <a class="brand" href="index.html" aria-label="Planify home">
       <span class="brand-mark"><i></i><i></i><i></i></span>
       <strong>planify</strong>
     </a>
@@ -47,17 +46,16 @@
     <form id="register-form">
       <div class="auth-methods" role="group" aria-label="Sign-up method">
         <button type="button" class="active" data-method="email">Email</button>
-        <button type="button" data-method="phone"><svg class="ico" aria-hidden="true" style="width:13px;height:13px;vertical-align:-.2em"><use href="#i-phone"/></svg> Phone</button>
         <button type="button" data-method="university">University</button>
       </div>
       <label>Full name
         <input type="text" name="name" required autocomplete="name" placeholder="Your name">
       </label>
+      <label>Username
+        <input type="text" name="username" required minlength="3" maxlength="20" autocomplete="username" placeholder="e.g. planifier">
+      </label>
       <label id="email-field">Email address
         <input type="email" name="email" required autocomplete="email" placeholder="you@example.com">
-      </label>
-      <label id="phone-field" hidden>Phone number
-        <input type="tel" name="phone" autocomplete="tel" placeholder="+212 6 12 34 56 78">
       </label>
       <label id="uni-field" hidden>University
         <select name="university"></select>
@@ -66,23 +64,25 @@
       <label>Password
         <input type="password" name="password" required minlength="4" autocomplete="new-password" placeholder="At least 4 characters">
       </label>
+      <label>Confirm password
+        <input type="password" name="confirm_password" required minlength="4" autocomplete="new-password" placeholder="Repeat your password">
+      </label>
       <button class="primary-button full lg" type="submit">
         Create account <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg>
       </button>
     </form>
-    <p class="auth-switch">Already have an account? <a href="login.php">Sign in</a></p>
-    <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
+    <p class="auth-switch">Already have an account? <a href="login.html">Sign in</a></p>
+    <p class="auth-switch"><a href="index.html">Continue as guest</a></p>
   </main>
 
   <script src="assets/js/universities.js"></script>
   <script>
   (function () {
     var form = document.getElementById('register-form');
-    var emailField = document.getElementById('email-field');
-    var phoneField = document.getElementById('phone-field');
     var uniField = document.getElementById('uni-field');
     var email = form.querySelector('input[name="email"]');
-    var phone = form.querySelector('input[name="phone"]');
+    var password = form.querySelector('input[name="password"]');
+    var confirm = form.querySelector('input[name="confirm_password"]');
     var uni = form.querySelector('select[name="university"]');
     var hint = document.getElementById('auth-email-hint');
     var methods = form.querySelector('.auth-methods');
@@ -100,17 +100,16 @@
       if (!window.planifyEmailError) return;
       email.setCustomValidity(mode === 'university' ? window.planifyEmailError(uni.value, email.value) : '');
     }
+    function validateConfirm() {
+      confirm.setCustomValidity(confirm.value && confirm.value !== password.value ? 'Passwords do not match' : '');
+    }
 
     methods.addEventListener('click', function (e) {
       var b = e.target.closest('[data-method]');
       if (!b) return;
       mode = b.dataset.method;
       methods.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
-      emailField.hidden = mode === 'phone';
-      phoneField.hidden = mode !== 'phone';
       uniField.hidden = mode !== 'university';
-      email.required = mode !== 'phone';
-      phone.required = mode === 'phone';
       uni.required = mode === 'university';
       email.setCustomValidity('');
       applyHint();
@@ -118,18 +117,19 @@
     });
     uni.addEventListener('change', function () { applyHint(); validateUniversity(); });
     email.addEventListener('input', function () { if (mode === 'university') validateUniversity(); });
+    password.addEventListener('input', validateConfirm);
+    confirm.addEventListener('input', validateConfirm);
 
     /* Outlook / Gmail sign-up — front-end prototype: straight to the workspace */
-    document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
-    document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
+    document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.html#dashboard'; });
+    document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.html#dashboard'; });
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (mode === 'university') {
-        validateUniversity();
-        if (!form.checkValidity()) { form.reportValidity(); return; }
-      }
-      location.href = 'index.php#dashboard';
+      if (mode === 'university') validateUniversity();
+      validateConfirm();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      location.href = 'index.html#dashboard';
     });
   })();
   </script>
