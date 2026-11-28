@@ -30,7 +30,7 @@
   <main class="auth-card">
     <a class="brand" href="index.php" aria-label="Planify home">
       <span class="brand-mark"><i></i><i></i><i></i></span>
-      <strong>planify</strong>
+      <strong>Planify</strong>
     </a>
     <p class="eyebrow">Welcome back</p>
     <h1>Sign in to Planify</h1>
@@ -41,18 +41,21 @@
       <button type="button" class="sso-button" id="sso-outlook"><svg class="ico solid" aria-hidden="true"><use href="#i-microsoft"/></svg> Outlook</button>
       <button type="button" class="sso-button" id="sso-gmail"><svg class="ico solid" aria-hidden="true"><use href="#i-google"/></svg> Gmail</button>
     </div>
-    <p class="auth-divider">or continue with e-mail, phone or username</p>
+    <p class="auth-divider">or continue with e-mail, username or phone</p>
 
-    <form id="login-form">
-      <label>Email, phone or username
-        <input type="text" name="identity" required autocomplete="username" placeholder="you@example.com · +212 6 12 34 56 78 · planifier">
+    <form id="login-form" action="../controllers/AuthController.php" method="POST">
+      <label>Email, username or phone number
+        <input type="text" name="identity" required autocomplete="username" placeholder="Email · Username· Phone Number">
       </label>
       <label>Password
-        <input type="password" name="password" required minlength="4" autocomplete="current-password" placeholder="Your password">
+        <input type="password" name="password" required minlength="8" autocomplete="current-password" placeholder="Your Password">
       </label>
       <button class="primary-button full lg" type="submit">
         Sign in <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg>
       </button>
+
+      <!-- Gusnam touchin this code again (no gay shii)-->
+      <input type="hidden" name="action" value="login">
     </form>
     <p class="auth-switch">No account yet? <a href="register.php">Create one</a></p>
     <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
@@ -80,10 +83,12 @@
     document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
 
     form.addEventListener('submit', function (e) {
-      e.preventDefault();
       identity.setCustomValidity(identityError(identity.value));
-      if (!form.checkValidity()) { form.reportValidity(); return; }
-      location.href = 'index.php#dashboard';
+
+      if (!form.checkValidity()) {
+          e.preventDefault();
+          form.reportValidity();
+      }
     });
   })();
   </script>

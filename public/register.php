@@ -30,12 +30,12 @@
   <main class="auth-card">
     <a class="brand" href="index.php" aria-label="Planify home">
       <span class="brand-mark"><i></i><i></i><i></i></span>
-      <strong>planify</strong>
+      <strong>Planify</strong>
     </a>
     <p class="eyebrow">Get started</p>
     <h1>Create your account</h1>
     <p class="lead">Tasks, calendar and booking — one calm workspace.</p>
-    <p class="auth-note">Front-end prototype — no backend yet. Any valid-looking details will open the demo workspace.</p>
+    <p class="auth-note">Create your Planify account to manage tasks and appointments.</p>
 
     <div class="sso-row">
       <button type="button" class="sso-button" id="sso-outlook"><svg class="ico solid" aria-hidden="true"><use href="#i-microsoft"/></svg> Outlook</button>
@@ -43,7 +43,8 @@
     </div>
     <p class="auth-divider">or sign up with e-mail</p>
 
-    <form id="register-form">
+   <!-- Register --> 
+    <form id="register-form" action="../controllers/AuthController.php" method="POST">
       <div class="auth-methods" role="group" aria-label="Sign-up method">
         <button type="button" class="active" data-method="email">Email</button>
         <button type="button" data-method="university">University</button>
@@ -55,24 +56,28 @@
         <input type="text" name="last_name" required autocomplete="family-name" placeholder="Your last name">
       </label>
       <label>Username
-        <input type="text" name="username" required minlength="3" maxlength="20" autocomplete="username" placeholder="e.g. planifier">
+        <input type="text" name="username" required minlength="5" maxlength="20" autocomplete="username" placeholder="e.g. planifier">
       </label>
       <label id="email-field">Email address
-        <input type="email" name="email" required autocomplete="email" placeholder="you@example.com">
+        <input type="email" name="email" required autocomplete="email" placeholder="yourMail@example.com">
       </label>
       <label id="uni-field" hidden>University
         <select name="university"></select>
         <small class="field-hint" id="auth-email-hint">Pick your university to see the e-mail format.</small>
       </label>
       <label>Password
-        <input type="password" name="password" required minlength="4" autocomplete="new-password" placeholder="At least 4 characters">
+        <input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
       </label>
       <label>Confirm password
-        <input type="password" name="confirm_password" required minlength="4" autocomplete="new-password" placeholder="Repeat your password">
+        <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password" placeholder="Repeat your password">
       </label>
       <button class="primary-button full lg" type="submit">
         Create account <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg>
       </button>
+      
+    <!-- Communicate with Gusnam(PHP)-->
+      <input type="hidden" name="registration_type" value="normal">
+
     </form>
     <p class="auth-switch">Already have an account? <a href="login.php">Sign in</a></p>
     <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
@@ -90,6 +95,9 @@
     var hint = document.getElementById('auth-email-hint');
     var methods = form.querySelector('.auth-methods');
     var mode = 'email';
+    var registrationType = form.querySelector(
+    'input[name="registration_type"]'
+    );
 
     if (window.planifyUniversityOptions) uni.innerHTML = window.planifyUniversityOptions('', 'Select your university');
 
@@ -111,6 +119,7 @@
       var b = e.target.closest('[data-method]');
       if (!b) return;
       mode = b.dataset.method;
+      registrationType.value = mode;
       methods.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
       uniField.hidden = mode !== 'university';
       uni.required = mode === 'university';
@@ -127,13 +136,14 @@
     document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
     document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
 
+    
     form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      if (mode === 'university') validateUniversity();
-      validateConfirm();
-      if (!form.checkValidity()) { form.reportValidity(); return; }
-      location.href = 'index.php#dashboard';
-    });
+    if (mode === 'university') validateUniversity();
+    validateConfirm();
+    if (!form.checkValidity()) {
+    e.preventDefault();
+    form.reportValidity();
+    }});
   })();
   </script>
 </body>
