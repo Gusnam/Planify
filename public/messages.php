@@ -1,0 +1,194 @@
+<?php
+// public/messages.php
+// Direct chat between two users.
+//   GET                     -> list of conversation partners + unread counts
+//   GET  ?with=<userId>     -> one thread, marked read
+//   POST {to, body}         -> send a message
+//   POST {read: userId}     -> mark the thread from that user as read
+
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
+]);
+session_start();
+
+header('Content-Type: application/json; charset=utf-8');
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../models/Role.php';
+
+function fail($code, $message) {
+    http_response_code($code);
+    echo json_encode(['error' => $message]);
+    exit;
+}
+
+if (!isset($_SESSION['user_id'])) {
+    fail(401, 'You need to sign in first.');
+}
+
+$userId = (int) $_SESSION['user_id'];
+$method = $_SERVER['REQUEST_METHOD'];
+
+/* ------------------------------------------------------- GET: partners */
+if ($method === 'GET' && !isset($_GET['with'])) {
+    try {
+        $cnx = getCnx();
+
+        // Anyone the user has written to, plus anyone who wrote to them.
+        $stmt = $cnx->prepare(
+            "SELECT u.id, u.username, u.first_name, u.last_name, u.avatar, u.verified, u.role,
+                    m.body AS last_body, m.Date_created_Message AS last_at, m.sender_id AS last_sender,
+                    (SELECT COUNT(*) FROM messages x
+                      WHERE x.sender_id = u.id AND x.recipient_id = ? AND x.read_at IS NULL) AS unread
+             FROM users u
+             JOIN (
+                SELECT CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS other_id,
+                       body, Date_created_Message, sender_id, MAX(id) AS mid
+                FROM messages
+                WHERE sender_id = ? OR recipient_id = ?
+                GROUP BY other_id
+             ) last ON last.other_id = u.id
+             JOIN messages m ON m.id = last.mid
+             WHERE u.id <> ?
+             ORDER BY m.Date_created_Message DESC"
+        );
+        $stmt->execute([$userId, $userId, $userId, $userId, $userId]);
+        $rows = $stmt->fetchAll();
+
+        echo json_encode([
+            'ok' => true,
+            'conversations' => array_map(function ($r) use ($userId) {
+                return [
+                    'userId' => (int) $r['id'],
+                    'username' => $r['username'],
+                    'name' => trim($r['first_name'] . ' ' . $r['last_name']),
+                    'avatar' => $r['avatar'],
+                    'verified' => (bool) $r['verified'],
+                    'role' => $r['role'],
+                    'lastMessage' => $r['last_body'],
+                    'lastAt' => $r['last_at'],
+                    'lastFromMe' => (int) $r['last_sender'] === $userId,
+                    'unread' => (int) $r['unread'],
+                ];
+            }, $rows),
+        ]);
+        exit;
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        fail(500, 'Could not load your conversations.');
+    }
+}
+
+/* ----------------------------------------------------- GET: one thread */
+if ($method === 'GET' && isset($_GET['with'])) {
+    $otherId = (int) $_GET['with'];
+    if ($otherId <= 0 || $otherId === $userId) {
+        fail(400, 'Invalid conversation partner.');
+    }
+
+    try {
+        $cnx = getCnx();
+
+        $stmt = $cnx->prepare(
+            "SELECT id, sender_id, body, Date_created_Message
+             FROM messages
+             WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+             ORDER BY id ASC
+             LIMIT 500"
+        );
+        $stmt->execute([$userId, $otherId, $otherId, $userId]);
+        $rows = $stmt->fetchAll();
+
+        // Reading the thread clears the unread badge.
+        $stmt = $cnx->prepare(
+            "UPDATE messages SET read_at = NOW()
+             WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL"
+        );
+        $stmt->execute([$otherId, $userId]);
+
+        echo json_encode([
+            'ok' => true,
+            'with' => $otherId,
+            'messages' => array_map(function ($r) use ($userId) {
+                return [
+                    'id' => (int) $r['id'],
+                    'mine' => (int) $r['sender_id'] === $userId,
+                    'body' => $r['body'],
+                    'at' => $r['Date_created_Message'],
+                ];
+            }, $rows),
+        ]);
+        exit;
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        fail(500, 'Could not load that conversation.');
+    }
+}
+
+/* ---------------------------------------------------------------- POST */
+if ($method === 'POST') {
+    $raw = file_get_contents('php://input');
+    $payload = json_decode($raw, true);
+    if (!is_array($payload)) {
+        fail(400, 'Invalid request body.');
+    }
+
+    try {
+        $cnx = getCnx();
+
+        // Mark-as-read action
+        if (isset($payload['read'])) {
+            $otherId = (int) $payload['read'];
+            $stmt = $cnx->prepare(
+                "UPDATE messages SET read_at = NOW()
+                 WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL"
+            );
+            $stmt->execute([$otherId, $userId]);
+            echo json_encode(['ok' => true]);
+            exit;
+        }
+
+        $to = (int) ($payload['to'] ?? 0);
+        $body = trim((string) ($payload['body'] ?? ''));
+
+        if ($to <= 0 || $to === $userId) {
+            fail(400, 'Pick someone to message.');
+        }
+        if ($body === '' || mb_strlen($body) > 2000) {
+            fail(400, 'Write a message (1-2000 characters).');
+        }
+
+        $stmt = $cnx->prepare("SELECT id, banned FROM users WHERE id = ? LIMIT 1");
+        $stmt->execute([$to]);
+        $target = $stmt->fetch();
+        if (!$target) {
+            fail(404, 'That person does not exist.');
+        }
+        if (!empty($target['banned'])) {
+            fail(403, 'That account is suspended.');
+        }
+
+        $stmt = $cnx->prepare(
+            "INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)"
+        );
+        $stmt->execute([$userId, $to, $body]);
+
+        echo json_encode([
+            'ok' => true,
+            'id' => (int) $cnx->lastInsertId(),
+            'at' => date('Y-m-d H:i:s'),
+        ]);
+        exit;
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        fail(500, 'Could not send your message.');
+    }
+}
+
+http_response_code(405);
+header('Allow: GET, POST');
+echo json_encode(['error' => 'Method not allowed.']);

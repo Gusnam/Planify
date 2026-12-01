@@ -51,6 +51,8 @@ function guestName(){
   return saved;
 }
 const USER_NAME=guestName();
+/* what the greeting shows — the signed-in first name once the session resolves */
+let DISPLAY_NAME=USER_NAME;
 /* the same generated identity drives the greeting, the sidebar card and the profile form */
 function applyGuestIdentity(){
   const first=(USER_NAME.split(/\s+/)[0]||'Planifier')[0].toUpperCase();
@@ -197,7 +199,7 @@ function renderGreeting(){
   const h=new Date().getHours();
   const part=h<12?'Good morning':h<18?'Good afternoon':'Good evening';
   const greet=document.querySelector('#dashboard-greeting');
-  if(greet)greet.textContent=`${part}, ${USER_NAME}`;
+  if(greet)greet.textContent=`${part}, ${DISPLAY_NAME}`;
   const date=document.querySelector('#dashboard-date');
   if(date)date.textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
 }
@@ -983,12 +985,135 @@ function validateProfileEmail(){
 if(profileUniversity)profileUniversity.addEventListener('change',()=>{syncProfileEmail();validateProfileEmail();});
 if(profileEmail)profileEmail.addEventListener('input',()=>{if(profileUniversity&&profileUniversity.value)validateProfileEmail();else if(profileEmail)profileEmail.setCustomValidity('');});
 syncProfileEmail();
-const settingsInitial=new FormData(settingsForm);
-settingsForm.addEventListener('submit',e=>{
+/* ===== Account: session state, profile API, three-dots menu ===== */
+const AUTH={authenticated:false,user:null,profile:null,role:null,roleKey:'guest',permissions:{}};
+
+/* ---- timezone list: labels carry the live GMT offset for right now ---- */
+const TIMEZONES=['Africa/Casablanca','Africa/Algiers','Africa/Tunis','Africa/Cairo','Africa/Lagos','Africa/Nairobi','Africa/Johannesburg','Europe/London','Europe/Lisbon','Europe/Dublin','Europe/Paris','Europe/Brussels','Europe/Madrid','Europe/Berlin','Europe/Zurich','Europe/Rome','Europe/Amsterdam','Europe/Vienna','Europe/Stockholm','Europe/Warsaw','Europe/Prague','Europe/Athens','Europe/Istanbul','Europe/Kyiv','Europe/Moscow','America/Toronto','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Mexico_City','America/Sao_Paulo','Asia/Dubai','Asia/Karachi','Asia/Kolkata','Asia/Dhaka','Asia/Bangkok','Asia/Jakarta','Asia/Singapore','Asia/Shanghai','Asia/Hong_Kong','Asia/Seoul','Asia/Tokyo','Australia/Sydney','Australia/Perth','Pacific/Auckland','UTC'];
+function tzLabel(tz){
+  try{
+    const part=new Intl.DateTimeFormat('en-GB',{timeZone:tz,timeZoneName:'shortOffset'}).formatToParts(new Date()).find(p=>p.type==='timeZoneName');
+    return `${tz} (${part?part.value:tz})`;
+  }catch(e){return tz}
+}
+function buildTimezones(selected){
+  const select=document.querySelector('#profile-timezone');
+  if(!select)return;
+  const keep=selected||select.value||'Africa/Casablanca';
+  select.innerHTML=TIMEZONES.map(tz=>`<option value="${tz}"${tz===keep?' selected':''}>${tzLabel(tz)}</option>`).join('');
+}
+buildTimezones('Africa/Casablanca');
+
+/* ---- full-name preview (first + last combined) + bio counter ---- */
+const fullNamePreview=document.querySelector('#full-name-preview');
+const bioField=settingsForm.elements.namedItem('bio');
+const bioCount=document.querySelector('#bio-count');
+function syncFullName(){
+  const first=(settingsForm.elements.namedItem('firstname').value||'').trim();
+  const last=(settingsForm.elements.namedItem('lastname').value||'').trim();
+  if(fullNamePreview)fullNamePreview.textContent=[first,last].filter(Boolean).join(' ')||'—';
+}
+function syncBioCount(){if(bioCount&&bioField)bioCount.textContent=bioField.value.length;}
+settingsForm.addEventListener('input',e=>{
+  if(e.target.name==='firstname'||e.target.name==='lastname')syncFullName();
+  if(e.target===bioField)syncBioCount();
+});
+syncFullName();
+syncBioCount();
+
+function snapshotForm(){return new FormData(settingsForm)}
+let settingsInitial=snapshotForm();
+
+function profilePayload(){
+  const el=n=>settingsForm.elements.namedItem(n);
+  const text=n=>(el(n)?el(n).value:'').trim();
+  const activeBanner=document.querySelector('#banner-choices .banner-swatch.active');
+  const roleField=el('role');
+  const payload={
+    first_name:text('firstname'),
+    last_name:text('lastname'),
+    email:text('email'),
+    university:el('university')?el('university').value:'',
+    timezone:el('timezone')?(el('timezone').value||'Africa/Casablanca'):'Africa/Casablanca',
+    banner_style:activeBanner?activeBanner.dataset.banner:'aurora',
+    bio:text('bio'),
+    pronouns:text('pronouns'),
+    company:text('company'),
+    location:text('location'),
+    url:text('url'),
+    public_email:text('public_email'),
+    social_x:text('social_x'),
+    social_linkedin:text('social_linkedin'),
+    social_github:text('social_github')
+  };
+  // A locked select means the role is earned or creator-managed — never re-post it.
+  if(roleField&&!roleField.disabled)payload.role=roleField.value;
+  return payload;
+}
+function setAvatarImage(dataUrl){
+  const avatar=document.querySelector('#profile-avatar');
+  if(!avatar)return;
+  if(dataUrl){
+    avatar.style.backgroundImage=`url(${dataUrl})`;
+    avatar.textContent='';
+  }else{
+    avatar.style.backgroundImage='';
+    const fn=(settingsForm.elements.namedItem('firstname').value||'P').trim();
+    avatar.textContent=(fn[0]||'P').toUpperCase();
+  }
+}
+function applyProfileToForm(p){
+  if(!p)return;
+  const set=(n,v)=>{const f=settingsForm.elements.namedItem(n);if(f)f.value=(v==null?'':v);};
+  set('firstname',p.first_name);
+  set('lastname',p.last_name);
+  set('email',p.email);
+  set('university',p.university||'');
+  set('role',p.role||'');
+  buildTimezones(p.timezone||'Africa/Casablanca');
+  applyBannerStyle(p.banner_style||'aurora');
+  syncRoleUI();
+  set('bio',p.bio||'');
+  set('pronouns',p.pronouns||'');
+  set('company',p.company||'');
+  set('location',p.location||'');
+  set('url',p.url||'');
+  set('public_email',p.public_email||'');
+  set('social_x',p.social_x||'');
+  set('social_linkedin',p.social_linkedin||'');
+  set('social_github',p.social_github||'');
+  const usernameField=settingsForm.querySelector('.readonly-field');
+  if(usernameField&&p.username)usernameField.value=p.username;
+  if(p.avatar)setAvatarImage(p.avatar);
+  syncProfileEmail();
+  syncFullName();
+  syncBioCount();
+  settingsInitial=snapshotForm();
+}
+
+/* ---- save / discard (MySQL through profile.php when signed in) ---- */
+let savingProfile=false;
+settingsForm.addEventListener('submit',async e=>{
   e.preventDefault();
   validateProfileEmail();
   if(!settingsForm.checkValidity()){settingsForm.reportValidity();return;}
-  showToast('Profile changes saved');
+  if(!AUTH.authenticated){showToast('Sign in to save your profile changes');return;}
+  if(savingProfile)return;
+  savingProfile=true;
+  try{
+    const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(profilePayload())});
+    const data=await res.json().catch(()=>({}));
+    if(res.status===401){AUTH.authenticated=false;document.documentElement.dataset.auth='guest';syncUserMenu();showToast('Your session expired — sign in again');return;}
+    if(!res.ok){showToast(data.error||'Could not save your profile');return;}
+    AUTH.profile=data.profile;
+    if(AUTH.user){AUTH.user.first_name=data.profile.first_name;applyUserIdentity();}
+    settingsInitial=snapshotForm();
+    showToast('Profile changes saved');
+  }catch(err){
+    showToast('Could not reach the server — changes not saved');
+  }finally{
+    savingProfile=false;
+  }
 });
 document.querySelector('#settings-cancel').addEventListener('click',()=>{
   for(const [key,value] of settingsInitial){
@@ -996,12 +1121,45 @@ document.querySelector('#settings-cancel').addEventListener('click',()=>{
     if(field)field.value=value;
   }
   settingsForm.querySelectorAll(':invalid').forEach(f=>f.setCustomValidity(''));
+  if(AUTH.profile){applyProfileToForm(AUTH.profile);}
+  else{setAvatarImage(null);}
   syncProfileEmail();
+  syncFullName();
+  syncBioCount();
   showToast('Changes discarded');
 });
 
-// ---- Settings: profile photo (client-side preview, 2 MB guard) ----
+/* ---- profile photo: pick → position it in the modal → bake to a square ---- */
 const photoInput=document.querySelector('#photo-input');
+const photoStage=document.querySelector('#photo-stage');
+const photoZoom=document.querySelector('#photo-zoom');
+let photoImage=null;
+let photoPos={x:.5,y:.5};
+function stageMetrics(){
+  const natW=photoImage.naturalWidth,natH=photoImage.naturalHeight;
+  const zoom=(Number(photoZoom.value)||100)/100;
+  const bw=Math.max(1,natW/natH)*100*zoom;
+  const bh=Math.max(1,natH/natW)*100*zoom;
+  return {bw,bh,zoom};
+}
+function applyStagePreview(){
+  if(!photoImage||!photoStage)return;
+  const {bw,bh}=stageMetrics();
+  photoStage.style.backgroundImage=`url(${photoImage.src})`;
+  photoStage.style.backgroundSize=`${bw}% ${bh}%`;
+  photoStage.style.backgroundPosition=`${photoPos.x*100}% ${photoPos.y*100}%`;
+}
+function bakeAvatar(){
+  const S=256;
+  const canvas=document.createElement('canvas');
+  canvas.width=S;canvas.height=S;
+  const ctx=canvas.getContext('2d');
+  const {zoom}=stageMetrics();
+  const scale=Math.max(S/photoImage.naturalWidth,S/photoImage.naturalHeight)*zoom;
+  const w=photoImage.naturalWidth*scale,h=photoImage.naturalHeight*scale;
+  ctx.drawImage(photoImage,(S-w)*photoPos.x,(S-h)*photoPos.y,w,h);
+  return canvas.toDataURL('image/jpeg',.86);
+}
 document.querySelector('#change-photo').addEventListener('click',()=>photoInput.click());
 photoInput.addEventListener('change',()=>{
   const file=photoInput.files[0];
@@ -1010,13 +1168,265 @@ photoInput.addEventListener('change',()=>{
   if(file.size>2*1024*1024){showToast('Image must be 2 MB or less');photoInput.value='';return;}
   const reader=new FileReader();
   reader.onload=()=>{
-    const avatar=document.querySelector('#profile-avatar');
-    avatar.style.backgroundImage=`url(${reader.result})`;
-    avatar.textContent='';
-    showToast('Profile photo updated');
+    const img=new Image();
+    img.onload=()=>{
+      photoImage=img;
+      photoPos={x:.5,y:.5};
+      photoZoom.value='100';
+      applyStagePreview();
+      openModal('#photo-modal');
+    };
+    img.onerror=()=>showToast('That image could not be read');
+    img.src=reader.result;
   };
   reader.readAsDataURL(file);
 });
+let photoDrag=null;
+photoStage.addEventListener('pointerdown',e=>{
+  if(!photoImage)return;
+  photoStage.setPointerCapture(e.pointerId);
+  photoDrag={x:e.clientX,y:e.clientY,px:photoPos.x,py:photoPos.y};
+});
+photoStage.addEventListener('pointermove',e=>{
+  if(!photoDrag||!photoImage)return;
+  const r=photoStage.getBoundingClientRect();
+  const {bw,bh}=stageMetrics();
+  const slackX=(bw/100)*r.width-r.width;
+  const slackY=(bh/100)*r.height-r.height;
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  if(slackX>1)photoPos.x=clamp(photoDrag.px-(e.clientX-photoDrag.x)/slackX);
+  if(slackY>1)photoPos.y=clamp(photoDrag.py-(e.clientY-photoDrag.y)/slackY);
+  applyStagePreview();
+});
+['pointerup','pointercancel'].forEach(ev=>photoStage.addEventListener(ev,()=>{photoDrag=null}));
+photoZoom.addEventListener('input',applyStagePreview);
+document.querySelector('#photo-apply').addEventListener('click',async()=>{
+  if(!photoImage){closeModals();return;}
+  let baked;
+  try{baked=bakeAvatar();}catch(err){showToast('Could not crop that image');return;}
+  setAvatarImage(baked);
+  closeModals();
+  photoInput.value='';
+  if(!AUTH.authenticated){showToast('Profile photo updated');return;}
+  try{
+    const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({avatar:baked})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){showToast(data.error||'Photo could not be saved');return;}
+    AUTH.profile=data.profile;
+    showToast('Profile photo updated');
+  }catch(err){
+    showToast('Photo set — could not reach the server');
+  }
+});
+
+/* ---- sidebar three-dots menu: Profile & Settings + Sign in / Log out ---- */
+const userMenu=document.querySelector('#user-menu');
+const userMenuBtn=document.querySelector('#user-menu-button');
+function syncUserMenu(){
+  const label=document.querySelector('#user-menu-auth-label');
+  const use=document.querySelector('#user-menu-auth-use');
+  if(label)label.textContent=AUTH.authenticated?'Log out':'Sign in';
+  if(use)use.setAttribute('href',AUTH.authenticated?'#i-logout':'#i-arrow-r');
+}
+syncUserMenu();
+if(userMenuBtn){
+  userMenuBtn.addEventListener('click',e=>{
+    e.stopPropagation();
+    userMenu.hidden=!userMenu.hidden;
+    userMenuBtn.setAttribute('aria-expanded',String(!userMenu.hidden));
+  });
+  document.addEventListener('click',e=>{
+    if(!userMenu.hidden&&!e.target.closest('.user-mini')){
+      userMenu.hidden=true;
+      userMenuBtn.setAttribute('aria-expanded','false');
+    }
+  });
+  userMenu.querySelectorAll('[data-user-action]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      userMenu.hidden=true;
+      userMenuBtn.setAttribute('aria-expanded','false');
+      if(btn.dataset.userAction==='settings'){location.hash='settings';}
+      else{location.href=AUTH.authenticated?'logout.php':'login.php';}
+    });
+  });
+}
+
+/* ---- role-selection popup: asked once, right after signing in ---- */
+function maybeRolePopup(){
+  if(!AUTH.authenticated)return;
+  if(AUTH.profile&&AUTH.profile.role)return;
+  if(document.body.classList.contains('intro-active'))return;
+  openModal('#role-modal');
+}
+document.querySelectorAll('#role-choices .role-choice').forEach(btn=>{
+  btn.addEventListener('click',async()=>{
+    const role=btn.dataset.role;
+    document.querySelectorAll('#role-choices .role-choice').forEach(b=>b.classList.toggle('active',b===btn));
+    try{
+      const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok){showToast(data.error||'Could not save your role');return;}
+      AUTH.profile=data.profile;
+      AUTH.role=data.profile.role;
+      AUTH.roleKey=rolePermissionsClient(data.profile.role).roleKey;
+      AUTH.permissions=rolePermissionsClient(data.profile.role);
+      document.documentElement.dataset.role=AUTH.roleKey;
+      const roleSelect=settingsForm.elements.namedItem('role');
+      if(roleSelect)roleSelect.value=role;
+      closeModals();
+      syncRoleUI();
+      syncUserMenu();
+      showToast(`Role set to ${role}`);
+    }catch(err){
+      showToast('Could not reach the server');
+    }
+  });
+});
+
+function applyUserIdentity(){
+  if(!AUTH.authenticated||!AUTH.user)return;
+  const name=AUTH.user.first_name||AUTH.user.username||'Planifier';
+  DISPLAY_NAME=name;
+  renderGreeting();
+  const sideName=document.querySelector('.user-mini strong');
+  if(sideName)sideName.textContent=name;
+  const sideSmall=document.querySelector('.user-mini small');
+  if(sideSmall&&AUTH.user.username)sideSmall.textContent=`@${AUTH.user.username}`;
+  const sideAvatar=document.querySelector('.user-mini .avatar');
+  if(sideAvatar)sideAvatar.textContent=(name[0]||'P').toUpperCase();
+}
+async function loadProfile(){
+  try{
+    const res=await fetch('profile.php',{credentials:'same-origin'});
+    if(res.status===401)return;
+    const data=await res.json();
+    if(!data.profile)return;
+    AUTH.profile=data.profile;
+    applyProfileToForm(data.profile);
+    maybeRolePopup();
+  }catch(err){/* the server is unreachable — keep the demo defaults */}
+}
+fetch('session-status.php',{credentials:'same-origin'})
+  .then(r=>r.json())
+  .then(state=>{
+    if(state.authenticated&&state.user){
+      AUTH.authenticated=true;
+      AUTH.user=state.user;
+      AUTH.role=state.role||null;
+      AUTH.roleKey=state.roleKey||'guest';
+      AUTH.permissions=state.permissions||{};
+      document.documentElement.dataset.auth='user';
+      document.documentElement.dataset.role=AUTH.roleKey;
+      applyUserIdentity();
+      syncUserMenu();
+      syncRoleUI();
+      loadProfile();
+      loadOffers();
+      loadBookings();
+      loadConversations();
+      if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
+    }else{
+      document.documentElement.dataset.auth='guest';
+      document.documentElement.dataset.role='guest';
+      syncUserMenu();
+      syncRoleUI();
+      loadOffers();
+    }
+  })
+  .catch(()=>{
+    document.documentElement.dataset.auth='guest';
+    document.documentElement.dataset.role='guest';
+    syncUserMenu();
+    syncRoleUI();
+  });
+
+/* ============================================================
+   ROLE GATING — nav visibility + the Settings role select
+   ============================================================ */
+function syncRoleUI(){
+  const roleKey=AUTH.roleKey||'guest';
+  const canPublish=!!(AUTH.permissions&&AUTH.permissions.manageOffers);
+  // "New offer" only exists for roles that may publish
+  const newOffer=document.querySelector('#new-offer');
+  if(newOffer)newOffer.hidden=!canPublish;
+  // Drafts only make sense to someone who can publish them
+  const draftChip=document.querySelector('[data-offer-chip="draft"]');
+  if(draftChip){
+    draftChip.hidden=!canPublish;
+    if(!canPublish&&offerChip==='draft'){
+      offerChip='all';
+      const chips=document.querySelector('#offer-chips');
+      if(chips)chips.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.offerChip==='all'));
+      renderOffers();
+    }
+  }
+
+  const roleSelect=document.querySelector('#profile-role');
+  const roleHint=document.querySelector('#role-hint');
+  if(!roleSelect)return;
+
+  if(roleKey==='creator'||roleKey==='both'){
+    // Creators and earned-combination holders cannot self-edit the role
+    roleSelect.disabled=true;
+    const current=AUTH.role||'';
+    let opt=[...roleSelect.options].find(o=>o.value===current);
+    if(!opt){
+      opt=document.createElement('option');
+      opt.value=current;opt.textContent=current;
+      roleSelect.appendChild(opt);
+    }
+    roleSelect.value=current;
+    if(roleHint){
+      roleHint.textContent=roleKey==='creator'
+        ? 'Creator accounts are managed by the Planify team — the role cannot be changed here.'
+        : 'You earned the combined role — it stays yours and cannot be downgraded in Settings.';
+    }
+  }else{
+    roleSelect.disabled=false;
+    roleSelect.value=(roleKey==='provider')?'Service provider':'Student';
+    if(roleHint){
+      roleHint.textContent='Pick how you use Planify. The combined “Student & Service provider” role is earned — publish 3 offers rated 4.0+ and it is added for you.';
+    }
+  }
+}
+
+// Changing the role re-posts it through the profile endpoint
+const roleSelectEl=document.querySelector('#profile-role');
+if(roleSelectEl){
+  roleSelectEl.addEventListener('change',async()=>{
+    if(roleSelectEl.disabled)return;
+    const role=roleSelectEl.value;
+    try{
+      const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok){showToast(data.error||'Could not save your role');syncRoleUI();return;}
+      AUTH.profile=data.profile;
+      AUTH.role=data.profile.role;
+      AUTH.roleKey=(rolePermissionsClient(data.profile.role)).roleKey;
+      AUTH.permissions=rolePermissionsClient(data.profile.role);
+      document.documentElement.dataset.role=AUTH.roleKey;
+      syncRoleUI();
+      syncUserMenu();
+      showToast(`Role set to ${role}`);
+    }catch(err){
+      showToast('Could not reach the server');
+      syncRoleUI();
+    }
+  });
+}
+
+/* The permission table, mirrored from models/Role.php for the client side. */
+function rolePermissionsClient(role){
+  const map={'Student':'client','Service provider':'provider','Student & Service provider':'both','Creator':'creator'};
+  const key=map[role]||'guest';
+  const isP=key==='provider'||key==='both'||key==='creator';
+  return {
+    roleKey:key, role:role,
+    seeOffers:true, book:true, chat:true,
+    manageOffers:isP, ownAvailability:isP,
+    moderate:key==='creator', creator:key==='creator'
+  };
+}
 
 // ---- Settings: notifications ----
 document.querySelector('[data-settings-panel="notifications"]').addEventListener('change',e=>{
@@ -1810,7 +2220,7 @@ function initIntro(){
     document.body.classList.remove('intro-active');
     document.body.classList.add('intro-done');
     window.scrollTo({top:0});
-    const done=()=>{intro.remove();route();};
+    const done=()=>{intro.remove();route();maybeRolePopup();};
     immediate?done():setTimeout(done,650);
   }
 
@@ -1877,3 +2287,557 @@ function initIntro(){
 initIntro();
 
 renderTasks();buildCalendar();renderProviders();renderAvailability();renderGreeting();renderInsights();route();
+
+/* ============================================================
+   OFFERS — browse, publish, book (wired to services.php)
+   ============================================================ */
+let OFFERS=[];
+let offerChip='all';
+
+function money(n){return `${Number(n).toFixed(2).replace(/\.00$/,'')} MAD`;}
+
+async function loadOffers(){
+  const grid=document.querySelector('#offer-grid');
+  const empty=document.querySelector('#empty-offers');
+  if(!grid)return;
+  try{
+    const res=await fetch('services.php',{credentials:'same-origin'});
+    if(res.status===401){grid.innerHTML='';empty.hidden=false;return;}
+    const data=await res.json();
+    if(!data.ok){showToast(data.error||'Could not load the offers');return;}
+    OFFERS=data.offers||[];
+    renderOffers();
+  }catch(err){
+    if(grid&&!grid.children.length){grid.innerHTML='';empty.hidden=false;}
+  }
+}
+
+function renderOffers(){
+  const grid=document.querySelector('#offer-grid');
+  const empty=document.querySelector('#empty-offers');
+  const emptyText=document.querySelector('#empty-offers-text');
+  if(!grid)return;
+
+  let list=OFFERS.slice();
+  if(offerChip==='published')list=list.filter(o=>o.status==='published');
+  else if(offerChip==='draft')list=list.filter(o=>o.mine&&o.status!=='published');
+  else list=list.filter(o=>o.status==='published'||o.mine);
+
+  const count=document.querySelector('#offer-count');
+  if(count){
+    const published=OFFERS.filter(o=>o.status==='published').length;
+    count.textContent=published||'';
+    count.hidden=!published;
+  }
+
+  if(!list.length){
+    grid.innerHTML='';
+    empty.hidden=false;
+    if(emptyText){
+      emptyText.textContent=offerChip==='draft'
+        ? 'Drafts you save are private until you publish them.'
+        : (AUTH.permissions&&AUTH.permissions.manageOffers)
+          ? 'Publish your first offer and it appears here for everyone to book.'
+          : 'When someone publishes an offer it shows up here.';
+    }
+    return;
+  }
+  empty.hidden=true;
+
+  grid.innerHTML=list.map(o=>{
+    const draft=o.status!=='published';
+    const stars=o.avgScore!==null?o.avgScore.toFixed(1):'—';
+    let actions='';
+    if(o.mine&&AUTH.permissions&&AUTH.permissions.manageOffers){
+      actions=`<div class="offer-actions">
+        ${draft?`<button type="button" class="primary-button" data-offer-publish="${o.id}">Publish</button>`:`<button type="button" class="secondary-button" data-offer-unpublish="${o.id}">Unpublish</button>`}
+        <button type="button" class="secondary-button" data-offer-remove="${o.id}">Remove</button>
+      </div>`;
+    }else if(!o.mine&&AUTH.authenticated&&AUTH.permissions&&AUTH.permissions.book){
+      actions=`<div class="offer-actions"><button type="button" class="primary-button" data-offer-book="${o.id}">Book · ${money(o.price)}</button></div>`;
+    }
+    return `<article class="offer-card ${draft?'draft':''}">
+      <span class="offer-badge ${draft?'draft':'published'}">${draft?'Draft':'Published'}</span>
+      <div class="offer-top"><h3>${escapeHTML(o.title)}</h3><span class="offer-price">${money(o.price)}<small>${o.bookingMode==='Auto-confirm'?'Instant':'On approval'}</small></span></div>
+      <p>${escapeHTML(o.description)}</p>
+      <div class="offer-provider">
+        <span class="avatar">${escapeHTML(o.provider.initials)}</span>
+        <span><strong>${escapeHTML(o.provider.name)}</strong>${o.provider.verified?' ✓':''}<br>@${escapeHTML(o.provider.username)}</span>
+      </div>
+      <div class="offer-meta">
+        <span class="rating"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg>${stars}</span>
+        <span>${o.ratingCount} rating${o.ratingCount===1?'':'s'}</span>
+        <span>${o.bookings} booked</span>
+      </div>
+      ${actions}
+    </article>`;
+  }).join('');
+}
+
+function escapeHTML(s){
+  return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+const offerChips=document.querySelector('#offer-chips');
+if(offerChips){
+  offerChips.addEventListener('click',e=>{
+    const b=e.target.closest('[data-offer-chip]');
+    if(!b)return;
+    offerChip=b.dataset.offerChip;
+    offerChips.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+    renderOffers();
+  });
+}
+
+const newOfferBtn=document.querySelector('#new-offer');
+if(newOfferBtn){
+  newOfferBtn.addEventListener('click',()=>{
+    document.querySelector('#offer-form').reset();
+    openModal('#offer-modal');
+  });
+}
+
+const offerForm=document.querySelector('#offer-form');
+if(offerForm){
+  offerForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const payload={
+      title:document.querySelector('#offer-title').value.trim(),
+      description:document.querySelector('#offer-description').value.trim(),
+      price:parseFloat(document.querySelector('#offer-price').value)||0,
+      bookingMode:document.querySelector('#offer-mode').value,
+      status:document.querySelector('#offer-draft').checked?'draft':'published'
+    };
+    try{
+      const res=await fetch('services.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok){showToast(data.error||'Could not save the offer');return;}
+      closeModals();
+      showToast(payload.status==='draft'?'Offer saved as draft':'Offer published');
+      loadOffers();
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+const offerGrid=document.querySelector('#offer-grid');
+if(offerGrid){
+  offerGrid.addEventListener('click',async e=>{
+    const pub=e.target.closest('[data-offer-publish]');
+    const unp=e.target.closest('[data-offer-unpublish]');
+    const rm=e.target.closest('[data-offer-remove]');
+    const book=e.target.closest('[data-offer-book]');
+    if(pub)return setStatusOffer(pub.dataset.offerPublish,'published','Offer published');
+    if(unp)return setStatusOffer(unp.dataset.offerUnpublish,'draft','Offer moved back to drafts');
+    if(rm){
+      if(!confirm('Remove this offer permanently?'))return;
+      try{
+        const res=await fetch('services.php',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(rm.dataset.offerRemove)})});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok){showToast(data.error||'Could not remove the offer');return;}
+        showToast('Offer removed');loadOffers();
+      }catch(err){showToast('Could not reach the server');}
+      return;
+    }
+    if(book)openBookingDialog(book.dataset.offerBook);
+  });
+}
+
+async function setStatusOffer(id,status,msg){
+  try{
+    const res=await fetch('services.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(id),status})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){showToast(data.error||'Could not update the offer');return;}
+    showToast(msg);loadOffers();
+  }catch(err){showToast('Could not reach the server');}
+}
+
+/* Booking an offer: pick a date/time inline in a small prompt panel */
+function openBookingDialog(serviceId){
+  const offer=OFFERS.find(o=>o.id===Number(serviceId));
+  if(!offer)return;
+  const when=prompt(`Book "${offer.title}"\n\nEnter date and time (YYYY-MM-DD HH:MM):`,
+    new Date(Date.now()+86400000).toISOString().slice(0,10)+' 10:00');
+  if(when===null)return;
+  bookOffer(serviceId,when.trim());
+}
+
+async function bookOffer(serviceId,when){
+  try{
+    const res=await fetch('appointments.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'book',serviceId:Number(serviceId),when})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){showToast(data.error||'Could not book that');return;}
+    showToast(data.status==='pending'?'Booking requested — the provider will confirm':'Appointment booked');
+    loadOffers();
+    loadBookings();
+  }catch(err){showToast('Could not reach the server');}
+}
+
+/* ============================================================
+   BOOKINGS — the appointments behind every offer
+   ============================================================ */
+const APPT_STATUS={
+  pending:{label:'Awaiting approval',cls:'pending'},
+  confirmed:{label:'Confirmed',cls:'confirmed'},
+  completed:{label:'Completed',cls:'completed'},
+  cancelled:{label:'Cancelled',cls:'cancelled'}
+};
+
+function apptRow(a){
+  const st=APPT_STATUS[a.status]||{label:a.status,cls:''};
+  const when=new Date(a.when.replace(' ','T'));
+  const whenText=isNaN(when)?a.when:when.toLocaleString('en-GB',{
+    weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
+  });
+  const other=a.side==='client'?a.other.name:a.other.name;
+  const canRate=a.side==='client'&&a.status==='confirmed';
+  let buttons='';
+  if(a.side==='provider'&&a.status==='pending'){
+    buttons+=`<button type="button" class="primary-button" data-appt-confirm="${a.id}">Confirm</button>`;
+  }
+  if(a.status==='pending'||a.status==='confirmed'){
+    buttons+=`<button type="button" class="secondary-button" data-appt-cancel="${a.id}">Cancel</button>`;
+  }
+  if(canRate){
+    buttons+=`<button type="button" class="secondary-button" data-appt-rate="${a.serviceId}">Rate</button>`;
+  }
+  return `<div class="appt-row">
+    <div class="appt-main">
+      <strong>${escapeHTML(a.title)}</strong>
+      <small>${escapeHTML(other)} · ${escapeHTML(whenText)} · ${money(a.price)}</small>
+    </div>
+    <span class="appt-status ${st.cls}">${st.label}</span>
+    ${buttons?`<div class="appt-actions">${buttons}</div>`:''}
+  </div>`;
+}
+
+async function loadBookings(){
+  const panel=document.querySelector('#bookings-panel');
+  if(!panel||!AUTH.authenticated)return;
+  try{
+    const res=await fetch('appointments.php',{credentials:'same-origin'});
+    if(res.status===401)return;
+    const data=await res.json();
+    if(!data.ok)return;
+    const mine=data.asClient||[];
+    const theirs=data.asProvider||[];
+    panel.hidden=!(mine.length||theirs.length);
+    const fill=(id,list,emptyText)=>{
+      const box=document.querySelector(id);
+      if(!box)return;
+      box.innerHTML=list.length?list.map(apptRow).join(''):`<p class="appt-empty">${emptyText}</p>`;
+    };
+    fill('#bookings-as-client',mine,'Nothing booked yet — pick an offer above.');
+    fill('#bookings-as-provider',theirs,'No one has booked your offers yet.');
+  }catch(err){/* offline — the panel stays hidden */}
+}
+
+const bookingsPanel=document.querySelector('#bookings-panel');
+if(bookingsPanel){
+  bookingsPanel.addEventListener('click',async e=>{
+    const confirmBtn=e.target.closest('[data-appt-confirm]');
+    const cancelBtn=e.target.closest('[data-appt-cancel]');
+    const rateBtn=e.target.closest('[data-appt-rate]');
+    if(confirmBtn)return apptAction({action:'confirm',id:Number(confirmBtn.dataset.apptConfirm)},'Booking confirmed');
+    if(cancelBtn){
+      if(!confirm('Cancel this appointment?'))return;
+      return apptAction({action:'cancel',id:Number(cancelBtn.dataset.apptCancel)},'Appointment cancelled');
+    }
+    if(rateBtn)return rateOffer(Number(rateBtn.dataset.apptRate));
+  });
+}
+
+async function apptAction(payload,msg){
+  try{
+    const res=await fetch('appointments.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){showToast(data.error||'Could not update the appointment');return;}
+    showToast(msg);
+    loadBookings();
+    loadOffers();
+  }catch(err){showToast('Could not reach the server');}
+}
+
+function rateOffer(serviceId){
+  const offer=OFFERS.find(o=>o.id===Number(serviceId));
+  const answer=prompt(`Rate "${offer?offer.title:'this offer'}"\n\nEnter a score from 1 to 5 (5 = excellent):`,'5');
+  if(answer===null)return;
+  const score=Number(answer);
+  if(!Number.isInteger(score)||score<1||score>5){showToast('Enter a whole number from 1 to 5');return;}
+  submitRating(serviceId,score);
+}
+
+async function submitRating(serviceId,score){
+  try{
+    const res=await fetch('ratings.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({serviceId:Number(serviceId),score})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){showToast(data.error||'Could not save your rating');return;}
+    showToast(`Rated ${score} — average ${data.average}`);
+    loadOffers();
+    loadBookings();
+    // The rating may have changed this account's role.
+    try{
+      const st=await fetch('session-status.php',{credentials:'same-origin'}).then(r=>r.json());
+      if(st.authenticated){
+        AUTH.role=st.role;AUTH.roleKey=st.roleKey;AUTH.permissions=st.permissions;
+        document.documentElement.dataset.role=st.roleKey;
+        syncRoleUI();syncUserMenu();
+      }
+    }catch(err){/* role refresh is best-effort */}
+  }catch(err){showToast('Could not reach the server');}
+}
+
+/* ============================================================
+   MESSAGES — conversation list, thread, send (messages.php)
+   ============================================================ */
+let CONVERSATIONS=[];
+let activeThread=null;
+
+async function loadConversations(){
+  const list=document.querySelector('#chat-list');
+  if(!list||!AUTH.authenticated)return;
+  try{
+    const res=await fetch('messages.php',{credentials:'same-origin'});
+    if(res.status===401)return;
+    const data=await res.json();
+    if(!data.ok)return;
+    CONVERSATIONS=data.conversations||[];
+    renderConversations();
+    const total=CONVERSATIONS.reduce((n,c)=>n+(c.unread||0),0);
+    const badge=document.querySelector('#message-count');
+    if(badge){badge.textContent=total||'';badge.hidden=!total;}
+    if(activeThread)loadThread(activeThread);
+  }catch(err){/* offline — leave the last known list */}
+}
+
+function renderConversations(){
+  const list=document.querySelector('#chat-list');
+  if(!list)return;
+  if(!CONVERSATIONS.length){
+    list.innerHTML='<div class="chat-list-empty">No conversations yet.</div>';
+    return;
+  }
+  list.innerHTML=CONVERSATIONS.map(c=>{
+    const initials=(c.name||c.username||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    return `<button type="button" class="chat-contact ${activeThread===c.userId?'active':''}" data-thread="${c.userId}">
+      <span class="avatar">${escapeHTML(initials)}</span>
+      <span class="cc-body">
+        <span class="cc-name">${escapeHTML(c.name||c.username)}</span>
+        <span class="cc-last">${c.lastFromMe?'You: ':''}${escapeHTML(c.lastMessage||'')}</span>
+      </span>
+      ${c.unread?`<span class="cc-unread">${c.unread}</span>`:''}
+    </button>`;
+  }).join('');
+}
+
+const chatList=document.querySelector('#chat-list');
+if(chatList){
+  chatList.addEventListener('click',e=>{
+    const b=e.target.closest('[data-thread]');
+    if(!b)return;
+    loadThread(Number(b.dataset.thread));
+  });
+}
+
+async function loadThread(userId){
+  activeThread=userId;
+  renderConversations();
+  const empty=document.querySelector('#chat-empty');
+  const head=document.querySelector('#chat-head');
+  const body=document.querySelector('#chat-body');
+  const form=document.querySelector('#chat-compose');
+  if(!body)return;
+
+  const partner=CONVERSATIONS.find(c=>c.userId===userId);
+  empty.hidden=true;
+  head.hidden=false;
+  body.hidden=false;
+  form.hidden=false;
+
+  const name=partner?(partner.name||partner.username):'Conversation';
+  const handle=partner?`@${partner.username}`:'';
+  document.querySelector('#chat-name').textContent=name;
+  document.querySelector('#chat-handle').textContent=handle;
+  const av=document.querySelector('#chat-avatar');
+  av.textContent=(name||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+
+  try{
+    const res=await fetch(`messages.php?with=${userId}`,{credentials:'same-origin'});
+    const data=await res.json();
+    if(!data.ok){showToast(data.error||'Could not load the conversation');return;}
+    body.innerHTML=data.messages.map(m=>{
+      const t=new Date(m.at.replace(' ','T'));
+      const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+      return `<div class="chat-msg ${m.mine?'mine':''}">${escapeHTML(m.body)}<span class="chat-msg-time">${stamp}</span></div>`;
+    }).join('')||'<div class="chat-empty"><p>No messages yet — say hello.</p></div>';
+    body.scrollTop=body.scrollHeight;
+
+    // clear the unread badge locally
+    const c=CONVERSATIONS.find(x=>x.userId===userId);
+    if(c)c.unread=0;
+    renderConversations();
+    const badge=document.querySelector('#message-count');
+    const total=CONVERSATIONS.reduce((n,x)=>n+(x.unread||0),0);
+    if(badge){badge.textContent=total||'';badge.hidden=!total;}
+  }catch(err){showToast('Could not reach the server');}
+}
+
+const chatCompose=document.querySelector('#chat-compose');
+if(chatCompose){
+  chatCompose.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const input=document.querySelector('#chat-input');
+    const body=input.value.trim();
+    if(!body||!activeThread)return;
+    input.value='';
+    try{
+      const res=await fetch('messages.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:activeThread,body})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok){showToast(data.error||'Could not send');return;}
+      loadThread(activeThread);
+    }catch(err){showToast('Could not reach the server');input.value=body;}
+  });
+}
+
+/* ============================================================
+   MODERATION — creators only (moderation.php)
+   ============================================================ */
+let MOD_USERS=[];
+let modFilter='';
+
+async function loadModeration(){
+  if(!(AUTH.permissions&&AUTH.permissions.moderate))return;
+  try{
+    const res=await fetch('moderation.php',{credentials:'same-origin'});
+    if(res.status===401||res.status===403)return;
+    const data=await res.json();
+    if(!data.ok)return;
+    MOD_USERS=data.users||[];
+    renderModeration(data.audit||[]);
+  }catch(err){/* panel stays empty until the server answers */}
+}
+
+function renderModeration(audit){
+  const rows=document.querySelector('#mod-rows');
+  if(!rows)return;
+
+  const stats=document.querySelector('#mod-stats');
+  if(stats){
+    const banned=MOD_USERS.filter(u=>u.banned).length;
+    const verified=MOD_USERS.filter(u=>u.verified).length;
+    const providers=MOD_USERS.filter(u=>u.roleKey==='provider'||u.roleKey==='both').length;
+    const silent=MOD_USERS.filter(u=>u.silenceDays!==null&&u.silenceDays>=90).length;
+    stats.innerHTML=`
+      <div class="mod-stat"><strong>${MOD_USERS.length}</strong><span>Total accounts</span></div>
+      <div class="mod-stat good"><strong>${verified}</strong><span>Recommended</span></div>
+      <div class="mod-stat"><strong>${providers}</strong><span>Providers</span></div>
+      <div class="mod-stat ${silent?'warn':''}"><strong>${silent}</strong><span>Inactive 90d+</span></div>
+      <div class="mod-stat ${banned?'warn':''}"><strong>${banned}</strong><span>Banned</span></div>`;
+  }
+
+  const q=modFilter.toLowerCase();
+  const list=MOD_USERS.filter(u=>!q||u.username.toLowerCase().includes(q)||(u.email||'').toLowerCase().includes(q)||(u.name||'').toLowerCase().includes(q));
+
+  const tagFor=u=>{
+    const map={client:'client',provider:'provider',both:'both',creator:'creator',guest:'client'};
+    const label={client:'Student',provider:'Provider',both:'Student + Provider',creator:'Creator',guest:'—'};
+    const k=map[u.roleKey]||'client';
+    return `<span class="mod-tag ${k}">${label[u.roleKey]||'—'}</span>`;
+  };
+
+  rows.innerHTML=list.map(u=>{
+    const initials=(u.name||u.username||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    const isCreator=u.roleKey==='creator';
+    const silent=u.silenceDays!==null&&u.silenceDays>=90;
+    const activity=u.silenceDays===null?'never seen':(u.silenceDays===0?'today':u.silenceDays+'d ago');
+    const avg=u.stats.average!==null?u.stats.average.toFixed(1):'—';
+    return `<tr data-user-row="${u.id}">
+      <td><div class="mod-user"><span class="avatar">${escapeHTML(initials)}</span><span><strong>${escapeHTML(u.name||u.username)}</strong><small>@${escapeHTML(u.username)} · ${escapeHTML(u.email)}</small></span></div></td>
+      <td>${tagFor(u)}${u.verified?' <span class="mod-tag verified">Verified</span>':''}</td>
+      <td>${u.banned?`<span class="mod-tag banned">Banned</span>`:'<span class="mod-tag client">Active</span>'}</td>
+      <td class="mod-activity ${silent?'silent':''}">${activity}</td>
+      <td class="mod-numbers"><b>${u.stats.services}</b> offers · <b>${u.stats.ratings}</b> ratings · <b>${avg}</b> avg</td>
+      <td class="mod-actions-col"><div class="mod-row-actions">
+        ${isCreator?'':`
+        <button type="button" class="${u.banned?'good':'danger'}" data-mod="${u.banned?'unban':'ban'}" data-id="${u.id}">${u.banned?'Unban':'Ban'}</button>
+        <button type="button" class="good" data-mod="verify" data-id="${u.id}" data-on="${u.verified?0:1}">${u.verified?'Unrecommend':'Recommend'}</button>
+        <button type="button" data-mod="role" data-id="${u.id}">Set role</button>`}
+      </div></td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="6" class="mod-audit-empty">No accounts match that search.</td></tr>';
+
+  const auditBox=document.querySelector('#mod-audit-list');
+  if(auditBox){
+    auditBox.innerHTML=audit.length?audit.map(a=>`
+      <div class="audit-row">
+        <span class="a-action">${escapeHTML(a.action)}</span>
+        <span class="a-note">${escapeHTML(a.creator)}${a.targetUserId?` → user #${a.targetUserId}`:''}${a.note?` — ${escapeHTML(a.note)}`:''}</span>
+        <span class="a-when">${escapeHTML(String(a.at||'').slice(0,16))}</span>
+      </div>`).join(''):'<div class="mod-audit-empty">No actions logged yet.</div>';
+  }
+}
+
+const modSearch=document.querySelector('#mod-search');
+if(modSearch){
+  modSearch.addEventListener('input',()=>{modFilter=modSearch.value;renderModeration([]);});
+}
+
+const modRows=document.querySelector('#mod-rows');
+if(modRows){
+  modRows.addEventListener('click',async e=>{
+    const btn=e.target.closest('[data-mod]');
+    if(!btn)return;
+    const id=Number(btn.dataset.id);
+    const kind=btn.dataset.mod;
+    let payload=null;
+
+    if(kind==='ban'){
+      const reason=prompt('Why is this account being banned?','Suspended by a creator');
+      if(reason===null)return;
+      payload={action:'ban',userId:id,reason};
+    }else if(kind==='unban'){
+      payload={action:'unban',userId:id};
+    }else if(kind==='verify'){
+      payload={action:'verify',userId:id,on:btn.dataset.on==='1'};
+    }else if(kind==='role'){
+      const chosen=prompt('New role:\n1 = Student\n2 = Service provider\n3 = Student & Service provider\n4 = Creator','1');
+      if(chosen===null)return;
+      const roles={'1':'Student','2':'Service provider','3':'Student & Service provider','4':'Creator'};
+      if(!roles[chosen]){showToast('Pick 1, 2, 3 or 4');return;}
+      payload={action:'role',userId:id,role:roles[chosen]};
+    }
+    if(!payload)return;
+
+    try{
+      const res=await fetch('moderation.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok){showToast(data.error||'Action failed');return;}
+      showToast(`${kind.charAt(0).toUpperCase()+kind.slice(1)} applied`);
+      loadModeration();
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+/* ============================================================
+   ANIMATED PROFILE BANNER — picked in Settings, saved with the profile
+   ============================================================ */
+function applyBannerStyle(style){
+  const banner=document.querySelector('#profile-banner');
+  const choices=document.querySelector('#banner-choices');
+  if(!banner)return;
+  banner.dataset.style=style||'aurora';
+  if(choices){
+    choices.querySelectorAll('.banner-swatch').forEach(b=>{
+      b.classList.toggle('active',b.dataset.banner===banner.dataset.style);
+    });
+  }
+}
+
+const bannerChoices=document.querySelector('#banner-choices');
+if(bannerChoices){
+  bannerChoices.addEventListener('click',e=>{
+    const b=e.target.closest('[data-banner]');
+    if(!b)return;
+    applyBannerStyle(b.dataset.banner);
+  });
+}
+

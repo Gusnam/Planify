@@ -35,7 +35,7 @@
     <p class="eyebrow">Welcome back</p>
     <h1>Sign in to Planify</h1>
     <p class="lead">Pick up your day exactly where you left off.</p>
-    <p class="auth-note">Front-end prototype — no backend yet. Any valid-looking details will sign you in to the demo workspace.</p>
+    <p class="auth-note">Sign in with your Planify account — your details are checked against the database.</p>
 
     <div class="sso-row">
       <button type="button" class="sso-button" id="sso-outlook"><svg class="ico solid" aria-hidden="true"><use href="#i-microsoft"/></svg> Outlook</button>
@@ -61,6 +61,7 @@
     <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
   </main>
 
+  <script src="assets/js/universities.js"></script>
   <script>
   (function () {
     var form = document.getElementById('login-form');
@@ -77,6 +78,27 @@
     }
 
     identity.addEventListener('input', function () { identity.setCustomValidity(''); });
+
+    /* a university account signs in with its university e-mail — the other
+       methods (Outlook / Gmail / divider) are hidden while that is typed */
+    var ssoRow = document.querySelector('.sso-row');
+    var divider = document.querySelector('.auth-divider');
+    function isUniversityEmail(value) {
+      if (!window.PLANIFY_UNIVERSITIES) return false;
+      var match = /^[^\s@]+@([^\s@]+\.[^\s@]+)$/.exec((value || '').trim().toLowerCase());
+      if (!match) return false;
+      var domain = match[1];
+      return window.PLANIFY_UNIVERSITIES.some(function (u) {
+        return domain === u.domain || domain.slice(-(u.domain.length + 1)) === '.' + u.domain;
+      });
+    }
+    function syncMethods() {
+      var hide = isUniversityEmail(identity.value);
+      ssoRow.hidden = hide;
+      divider.hidden = hide;
+    }
+    identity.addEventListener('input', syncMethods);
+    syncMethods();
 
     /* Outlook / Gmail sign-in — front-end prototype: straight to the workspace */
     document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.php#dashboard'; });

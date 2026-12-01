@@ -66,8 +66,19 @@
         <small class="field-hint" id="auth-email-hint">Pick your university to see the e-mail format.</small>
       </label>
       <label>Password
-        <input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+        <input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" aria-describedby="pw-checks">
       </label>
+      <div class="pw-meter" id="pw-meter" aria-live="polite">
+        <div class="pw-bar"><i id="pw-bar-fill"></i></div>
+        <span class="pw-label" id="pw-label">Password strength</span>
+      </div>
+      <ul class="pw-checks" id="pw-checks">
+        <li data-rule="length">At least 8 characters</li>
+        <li data-rule="upper">One uppercase letter</li>
+        <li data-rule="lower">One lowercase letter</li>
+        <li data-rule="digit">One number</li>
+        <li data-rule="special">One special character</li>
+      </ul>
       <label>Confirm password
         <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password" placeholder="Repeat your password">
       </label>
@@ -115,6 +126,51 @@
       confirm.setCustomValidity(confirm.value && confirm.value !== password.value ? 'Passwords do not match' : '');
     }
 
+    /* ---- strength meter + condition checklist (mirrors the server rules) ---- */
+    var pwMeter = document.getElementById('pw-meter');
+    var pwFill = document.getElementById('pw-bar-fill');
+    var pwLabel = document.getElementById('pw-label');
+    var pwChecks = document.getElementById('pw-checks');
+
+    function pwState(value) {
+      var rules = {
+        length: value.length >= 8,
+        upper: /[A-Z]/.test(value),
+        lower: /[a-z]/.test(value),
+        digit: /[0-9]/.test(value),
+        special: /[^A-Za-z0-9]/.test(value)
+      };
+      var met = 0;
+      for (var key in rules) { if (rules[key]) met++; }
+      return { rules: rules, met: met };
+    }
+    function renderStrength() {
+      var value = password.value;
+      var state = pwState(value);
+      pwChecks.querySelectorAll('li').forEach(function (li) {
+        li.classList.toggle('ok', !!state.rules[li.dataset.rule]);
+      });
+      var level = '', width = '0%', text = 'Password strength';
+      if (value) {
+        if (state.met <= 2) { level = 'weak'; width = '33%'; text = 'Weak password'; }
+        else if (state.met < 5) { level = 'medium'; width = '66%'; text = 'Medium password'; }
+        else { level = 'strong'; width = '100%'; text = 'Strong password'; }
+      }
+      pwMeter.className = 'pw-meter' + (level ? ' ' + level : '');
+      pwFill.style.width = width;
+      pwLabel.textContent = text;
+      return state;
+    }
+
+    /* ---- a university account hides the other sign-up methods ---- */
+    var ssoRow = document.querySelector('.sso-row');
+    var divider = document.querySelector('.auth-divider');
+    function syncMethodVisibility() {
+      var hide = mode === 'university';
+      ssoRow.hidden = hide;
+      divider.hidden = hide;
+    }
+
     methods.addEventListener('click', function (e) {
       var b = e.target.closest('[data-method]');
       if (!b) return;
@@ -125,12 +181,19 @@
       uni.required = mode === 'university';
       email.setCustomValidity('');
       applyHint();
+      syncMethodVisibility();
       if (mode === 'university') validateUniversity();
     });
     uni.addEventListener('change', function () { applyHint(); validateUniversity(); });
     email.addEventListener('input', function () { if (mode === 'university') validateUniversity(); });
-    password.addEventListener('input', validateConfirm);
+    password.addEventListener('input', function () {
+      password.setCustomValidity('');
+      renderStrength();
+      validateConfirm();
+    });
     confirm.addEventListener('input', validateConfirm);
+    renderStrength();
+    syncMethodVisibility();
 
     /* Outlook / Gmail sign-up — front-end prototype: straight to the workspace */
     document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
@@ -140,6 +203,9 @@
     form.addEventListener('submit', function (e) {
     if (mode === 'university') validateUniversity();
     validateConfirm();
+    var state = renderStrength();
+    var allMet = state.rules.length && state.rules.upper && state.rules.lower && state.rules.digit && state.rules.special;
+    password.setCustomValidity(allMet ? '' : 'Use at least 8 characters with an uppercase letter, a lowercase letter, a number and a special character.');
     if (!form.checkValidity()) {
     e.preventDefault();
     form.reportValidity();

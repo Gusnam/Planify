@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-auth="guest">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -48,6 +48,14 @@
     <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.2 1.1 5.9-5.3-2.8-5.3 2.8 1.1-5.9L3.5 9.7l5.9-.8z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.7 0 2.4-1.2 1.7-2.4-.8-1.4.1-3.1 1.7-3.1H18a3 3 0 0 0 3-3c0-5-4-9.5-9-9.5z"/><circle cx="8" cy="10" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1.1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 20.5l1.6-4.4A8.4 8.4 0 0 1 3.5 11 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-3 8.2-7 9.5-4-1.3-7-5.2-7-9.5V6l7-3z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 3.5 10.5 14.5"/><path d="M21.5 3.5l-6.5 17-4-7.5-7.5-4 18-6z"/></symbol>
+    <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-badge" viewBox="0 0 24 24"><path d="M12 3l2.3 1.7 2.8-.2.9 2.7 2.3 1.7-1 2.7 1 2.7-2.3 1.7-.9 2.7-2.8-.2L12 21l-2.3-1.7-2.8.2-.9-2.7L3.7 15l1-2.7-1-2.7 2.3-1.7.9-2.7 2.8.2z"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M9.5 14.5 14.5 9.5"/><path d="m12.5 6.8 1.8-1.8a4.6 4.6 0 0 1 6.5 6.5l-1.8 1.8"/><path d="m11.5 17.2-1.8 1.8a4.6 4.6 0 0 1-6.5-6.5l1.8-1.8"/></symbol>
     <symbol id="i-trending" viewBox="0 0 24 24"><path d="M3.5 16.5 10 10l4 4 6.5-6.5"/><path d="M14.5 7.5H20V13"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
@@ -167,10 +175,11 @@
         <a class="nav-item" href="#calendar" data-page="calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span>My Calendar</span></a>
         <p class="nav-label">Appointments</p>
         <a class="nav-item" href="#booking" data-page="booking"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Book a meeting</span></a>
-        <a class="nav-item" href="#availability" data-page="availability"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>My Availability</span></a>
-        <p class="nav-label">Account</p>
-        <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Profile & Settings</span></a>
-        <a class="nav-item" href="register.php" id="logout-button"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span>Log out</span></a>
+        <a class="nav-item nav-provider" href="#availability" data-page="availability"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>My Availability</span></a>
+        <a class="nav-item" href="#offers" data-page="offers"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>Offers</span><span class="nav-count" id="offer-count" hidden></span></a>
+        <a class="nav-item" href="#messages" data-page="messages"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Messages</span><span class="nav-count" id="message-count" hidden></span></a>
+        <p class="nav-label nav-creator">Creators</p>
+        <a class="nav-item nav-creator" href="#moderation" data-page="moderation"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Moderation</span></a>
       </nav>
 
       <div class="sidebar-card">
@@ -183,7 +192,11 @@
       <div class="user-mini">
         <div class="avatar avatar-purple">P</div>
         <div><strong>Planifier</strong><small>Student · Provider</small></div>
-        <button aria-label="More options"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button>
+        <button aria-label="More options" id="user-menu-button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button>
+        <div class="user-menu" id="user-menu" hidden role="menu">
+          <button type="button" role="menuitem" data-user-action="settings"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg> Profile &amp; Settings</button>
+          <button type="button" role="menuitem" data-user-action="auth"><svg class="ico" aria-hidden="true" id="user-menu-auth-icon"><use href="#i-arrow-r" id="user-menu-auth-use"/></svg> <span id="user-menu-auth-label">Sign in</span></button>
+        </div>
       </div>
     </aside>
 
@@ -330,13 +343,116 @@
         </div>
       </section>
 
+      <!-- OFFERS: the marketplace every role can browse; providers publish -->
+      <section class="page" id="page-offers" data-title="Offers">
+        <div class="page-heading split">
+          <div><p class="eyebrow">Marketplace</p><h1>Offers</h1><p id="offers-lead">Browse what people are offering — book one in a couple of clicks.</p></div>
+          <button class="primary-button nav-provider" id="new-offer" hidden><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New offer</button>
+        </div>
+        <div class="chip-row" id="offer-chips"><button class="active" data-offer-chip="all">All</button><button data-offer-chip="published">Published</button><button data-offer-chip="draft">My drafts</button></div>
+        <div class="offer-grid" id="offer-grid"></div>
+        <div class="panel empty-offers" id="empty-offers" hidden><div><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg></div><h3>No offers yet</h3><p id="empty-offers-text">When someone publishes an offer it shows up here.</p></div>
+
+        <div class="panel bookings-panel" id="bookings-panel" hidden>
+          <div class="panel-head"><div><p class="eyebrow">Appointments</p><h2>Your bookings</h2></div></div>
+          <div class="booking-columns">
+            <div class="booking-column">
+              <p class="pp-subhead booking-subhead">As a client</p>
+              <div id="bookings-as-client"></div>
+            </div>
+            <div class="booking-column">
+              <p class="pp-subhead booking-subhead">On your offers</p>
+              <div id="bookings-as-provider"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MESSAGES: direct chat -->
+      <section class="page" id="page-messages" data-title="Messages">
+        <div class="page-heading"><p class="eyebrow">Conversations</p><h1>Messages</h1><p>Talk to the people you book with — offers, times and details.</p></div>
+        <div class="chat-layout">
+          <aside class="panel chat-list" id="chat-list"><div class="chat-list-empty">No conversations yet.</div></aside>
+          <section class="panel chat-thread" id="chat-thread">
+            <div class="chat-empty" id="chat-empty"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><h3>Pick a conversation</h3><p>Choose someone on the left, or start one from an offer.</p></div>
+            <header class="chat-head" id="chat-head" hidden><div class="avatar" id="chat-avatar">?</div><div><strong id="chat-name">—</strong><small id="chat-handle">—</small></div></header>
+            <div class="chat-body" id="chat-body" hidden></div>
+            <form class="chat-compose" id="chat-compose" hidden><input id="chat-input" maxlength="2000" placeholder="Write a message…" autocomplete="off"><button type="submit" class="primary-button" aria-label="Send"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button></form>
+          </section>
+        </div>
+      </section>
+
+      <!-- MODERATION: creators only -->
+      <section class="page" id="page-moderation" data-title="Moderation">
+        <div class="page-heading"><p class="eyebrow">Creators</p><h1>Moderation</h1><p>Ban, verify and recommend accounts — every action is logged.</p></div>
+        <div class="mod-stats" id="mod-stats"></div>
+        <div class="panel mod-panel">
+          <div class="panel-head"><div><p class="eyebrow">Accounts</p><h2>All users</h2></div><input id="mod-search" placeholder="Search name or e-mail" class="mod-search"></div>
+          <div class="mod-table-wrap"><table class="mod-table"><thead><tr><th>User</th><th>Role</th><th>Status</th><th>Activity</th><th>Stats</th><th class="mod-actions-col">Actions</th></tr></thead><tbody id="mod-rows"></tbody></table></div>
+        </div>
+        <div class="panel mod-audit">
+          <div class="panel-head"><div><p class="eyebrow">Trail</p><h2>Recent actions</h2></div></div>
+          <div id="mod-audit-list"></div>
+        </div>
+      </section>
+
       <!-- SETTINGS -->
       <section class="page" id="page-settings" data-title="Profile & Settings">
         <div class="page-heading"><p class="eyebrow">Account</p><h1>Profile & Settings</h1><p>Manage your identity, preferences and booking profile.</p></div>
         <div class="settings-layout">
-          <nav class="settings-nav"><button class="active" data-settings-tab="profile">Profile</button><button data-settings-tab="appearance">Appearance</button><button data-settings-tab="sounds">Sounds</button><button data-settings-tab="notifications">Notifications</button><button data-settings-tab="booking-prefs">Booking preferences</button><button data-settings-tab="security">Security</button></nav>
+          <nav class="settings-nav"><button class="active" data-settings-tab="profile"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>Profile</button><button data-settings-tab="appearance"><svg class="ico" aria-hidden="true"><use href="#i-palette"/></svg>Appearance</button><button data-settings-tab="sounds"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg>Sounds</button><button data-settings-tab="notifications"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Notifications</button><button data-settings-tab="booking-prefs"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>Booking preferences</button><button data-settings-tab="security"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>Security</button></nav>
           <div class="settings-panels">
-            <form class="panel settings-form" id="settings-form" data-settings-panel="profile"><div class="profile-photo"><div class="avatar avatar-purple large" id="profile-avatar">P</div><div><strong>Profile photo</strong><p>JPG or PNG, maximum 2 MB.</p><input type="file" id="photo-input" accept="image/png,image/jpeg" hidden><button type="button" class="secondary-button" id="change-photo">Change photo</button></div></div><div class="form-grid"><label>First name<input name="firstname" value="Planifier" required autocomplete="given-name"></label><label>Last name<input name="lastname" value="1234" required autocomplete="family-name"></label><label>University<select name="university" id="profile-university"></select></label><label>Email address<input name="email" type="email" value="Planifier.Guest@emsi-edu.ma" required autocomplete="email" aria-describedby="profile-email-hint"><small class="field-hint" id="profile-email-hint">Format: Prenom.Nom@emsi-edu.ma</small></label><label>Role<select name="role"><option>Student & Service provider</option><option>Student</option><option>Service provider</option></select></label><label>Timezone<select name="timezone"><option>Africa/Casablanca (GMT+1)</option></select></label><label class="full-field">Bio<textarea name="bio" rows="4">3IIR student at EMSI. Available for PHP and Unix study sessions.</textarea></label></div><div class="form-actions"><button type="button" class="secondary-button" id="settings-cancel">Cancel</button><button class="primary-button">Save changes</button></div></form>
+            <form class="panel settings-form" id="settings-form" data-settings-panel="profile">
+              <div class="pp-banner" id="profile-banner" data-style="aurora"><div class="pp-banner-layer"></div></div>
+              <div class="panel-head pp-head"><div><p class="eyebrow">Public profile</p><h2>Profile</h2><p class="pp-lead">This is how you appear across Planify — booking pages, appointments and mentions.</p></div></div>
+              <div class="pp-grid">
+                <div class="pp-fields">
+                  <div class="form-grid">
+                    <label>First name<input name="firstname" value="Planifier" required autocomplete="given-name" maxlength="100"></label>
+                    <label>Last name<input name="lastname" value="1234" required autocomplete="family-name" maxlength="100"></label>
+                    <p class="full-name-row full-field">Full name <strong id="full-name-preview">Planifier 1234</strong><small class="field-hint">Your first and last name combined — change it by picking either one.</small></p>
+                    <label>Username<input value="planifier" readonly aria-readonly="true" class="readonly-field"><small class="field-hint">Your public handle — how people find you.</small></label>
+                    <label>University<select name="university" id="profile-university"></select></label>
+                    <label>Email address<input name="email" type="email" value="Planifier.Guest@emsi-edu.ma" required autocomplete="email" maxlength="150" aria-describedby="profile-email-hint"><small class="field-hint" id="profile-email-hint">Format: Prenom.Nom@emsi-edu.ma</small></label>
+                    <label>Role<select name="role" id="profile-role"><option value="Student">Student — browse offers and book</option><option value="Service provider">Service provider — publish offers</option></select><small class="field-hint" id="role-hint">Pick how you use Planify. The combined “Student &amp; Service provider” role is earned — publish 3 offers rated 4.0+ and it is added for you.</small></label>
+                    <label>Timezone<select name="timezone" id="profile-timezone"></select></label>
+                    <label class="full-field">Bio<textarea name="bio" rows="3" maxlength="500" placeholder="A short line about you — what you study, offer or are looking for.">3IIR student at EMSI. Available for PHP and Unix study sessions.</textarea><small class="field-hint"><span id="bio-count">78</span>/500 characters</small></label>
+                    <label>Pronouns<input name="pronouns" maxlength="50" placeholder="e.g. they/them"></label>
+                    <label>Company<input name="company" maxlength="100" placeholder="School, club or company"></label>
+                    <label>Location<input name="location" maxlength="100" placeholder="Casablanca, Morocco"></label>
+                    <label>Website<input name="url" type="url" placeholder="https://your-site.com"></label>
+                    <label>Public email<input name="public_email" type="email" maxlength="150" placeholder="Shown on your public profile" aria-describedby="public-email-hint"><small class="field-hint" id="public-email-hint">Leave empty to keep your contact e-mail private.</small></label>
+                  </div>
+                  <p class="pp-subhead">Social accounts</p>
+                  <div class="form-grid pp-social">
+                    <label>X<input name="social_x" type="url" maxlength="255" placeholder="https://x.com/username"></label>
+                    <label>LinkedIn<input name="social_linkedin" type="url" maxlength="255" placeholder="https://linkedin.com/in/username"></label>
+                    <label>GitHub<input name="social_github" type="url" maxlength="255" placeholder="https://github.com/username"></label>
+                  </div>
+                </div>
+                <aside class="pp-aside">
+                  <div class="avatar avatar-purple large" id="profile-avatar">P</div>
+                  <div class="pp-photo-actions">
+                    <input type="file" id="photo-input" accept="image/png,image/jpeg" hidden>
+                    <button type="button" class="secondary-button" id="change-photo">Change photo</button>
+                    <p>JPG or PNG, maximum 2 MB. You can crop and position it before it is saved.</p>
+                  </div>
+                  <div class="pp-banner-actions">
+                    <p class="pp-subhead">Animated banner</p>
+                    <div class="banner-row" id="banner-choices" role="group" aria-label="Profile banner style">
+                      <button type="button" class="banner-swatch active" data-banner="aurora" style="--bs:linear-gradient(120deg,#1F6F50,#2B5F9E,#6C5CE7)" aria-label="Aurora"></button>
+                      <button type="button" class="banner-swatch" data-banner="sunset" style="--bs:linear-gradient(120deg,#B8455F,#E07A3F,#96680F)" aria-label="Sunset"></button>
+                      <button type="button" class="banner-swatch" data-banner="ocean" style="--bs:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1)" aria-label="Ocean"></button>
+                      <button type="button" class="banner-swatch" data-banner="violet" style="--bs:linear-gradient(120deg,#4A2F8F,#6C5CE7,#B5A0F9)" aria-label="Violet"></button>
+                      <button type="button" class="banner-swatch" data-banner="mono" style="--bs:linear-gradient(120deg,#1B1B1B,#4A4A4A,#8A8A8A)" aria-label="Monochrome"></button>
+                      <button type="button" class="banner-swatch" data-banner="none" style="--bs:linear-gradient(120deg,#D8D4CB,#D8D4CB)" aria-label="No banner"></button>
+                    </div>
+                    <p class="field-hint">The colour drifts slowly across your profile header.</p>
+                  </div>
+                </aside>
+              </div>
+              <div class="form-actions"><button type="button" class="secondary-button" id="settings-cancel">Cancel</button><button class="primary-button">Save changes</button></div>
+            </form>
 
             <section class="panel settings-panel" data-settings-panel="appearance" hidden><div class="panel-head"><div><p class="eyebrow">Make it yours</p><h2>Appearance</h2></div></div><div class="appearance-list"><div class="appearance-row"><div><strong>Theme</strong><p>Light, dark, or follow your system setting.</p></div><div class="segmented" id="theme-segment" role="group" aria-label="Theme"><button data-theme-choice="light" class="active">Light</button><button data-theme-choice="dark">Dark</button><button data-theme-choice="system">System</button></div></div><div class="appearance-row"><div><strong>Accent — light mode</strong><p>The paper palette, used for actions, links and focus rings in light mode.</p></div><div class="swatch-row" id="accent-swatches" role="group" aria-label="Light mode accent colour"><button class="swatch active" data-accent-choice="green" style="--sw:#1F6F50" aria-label="Forest"></button><button class="swatch" data-accent-choice="blue" style="--sw:#2B5F9E" aria-label="Ocean"></button><button class="swatch" data-accent-choice="violet" style="--sw:#6C5CE7" aria-label="Violet"></button><button class="swatch" data-accent-choice="rose" style="--sw:#B8455F" aria-label="Rose"></button><button class="swatch" data-accent-choice="amber" style="--sw:#96680F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Accent — dark mode</strong><p>A separate night palette for dark surfaces — each colour is tuned to read on night paper.</p></div><div class="swatch-row" id="accent-swatches-dark" role="group" aria-label="Dark mode accent colour"><button class="swatch active" data-accent-dark-choice="green" style="--sw:#70A38F" aria-label="Forest"></button><button class="swatch" data-accent-dark-choice="blue" style="--sw:#83ADE3" aria-label="Ocean"></button><button class="swatch" data-accent-dark-choice="violet" style="--sw:#B5A0F9" aria-label="Violet"></button><button class="swatch" data-accent-dark-choice="rose" style="--sw:#EB95A9" aria-label="Rose"></button><button class="swatch" data-accent-dark-choice="amber" style="--sw:#DCB46F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Density</strong><p>Comfortable spacing, or a tighter fit for big lists.</p></div><div class="segmented" id="density-segment" role="group" aria-label="Density"><button data-density-choice="comfortable" class="active">Comfortable</button><button data-density-choice="compact">Compact</button></div></div><div class="appearance-row"><div><strong>Text size</strong><p>Scale the interface text up or down.</p></div><div class="segmented" id="textsize-segment" role="group" aria-label="Text size"><button data-textsize-choice="default" class="active">Default</button><button data-textsize-choice="large">Large</button></div></div></div></section>
 
@@ -403,6 +519,12 @@
   </div>
 
   <div class="modal palette" id="command-palette" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card palette-card" role="dialog" aria-modal="true" aria-label="Command palette"><div class="palette-search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="palette-input" type="text" placeholder="Search pages, tasks and actions…" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div><div class="palette-results" id="palette-results" role="listbox" aria-label="Results"></div><div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>↵</kbd> to run</span></div></section></div>
+
+  <div class="modal" id="photo-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile photo</p><h2 id="photo-modal-title">Position your photo</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="photo-stage" id="photo-stage" role="img" aria-label="Photo positioning preview"></div><label class="photo-zoom">Zoom<input type="range" id="photo-zoom" min="100" max="300" step="5" value="100" aria-label="Zoom the photo"></label><p class="photo-hint">Drag the image to reposition it — it is cropped to a square when saved.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="photo-apply">Save photo</button></div></section></div>
+
+  <div class="modal" id="role-modal" hidden><div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title"><div class="modal-head"><div><p class="eyebrow">Welcome to Planify</p><h2 id="role-modal-title">How will you use Planify?</h2></div></div><p class="role-lead">Pick the role that fits you — you can change it any time in Profile &amp; Settings.</p><div class="role-choices" id="role-choices"><button type="button" class="role-choice" data-role="Student"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg><strong>Student</strong><span>Track tasks, deadlines and your calendar.</span></button><button type="button" class="role-choice" data-role="Service provider"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><strong>Service provider</strong><span>Publish availability and take bookings.</span></button></div><p class="role-earned-note">Publish 3 offers rated 4.0+ and the combined “Student &amp; Service provider” role is added for you automatically.</p></section></div>
+
+  <div class="modal" id="offer-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="offer-modal-title"><div class="modal-head"><div><p class="eyebrow">Offers</p><h2 id="offer-modal-title">New offer</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="offer-form"><label>Title<input id="offer-title" required maxlength="255" placeholder="e.g. Maths tutoring — 45 min"></label><label>Description<textarea id="offer-description" rows="3" required maxlength="2000" placeholder="What you offer, and what the buyer gets."></textarea></label><div class="form-grid"><label>Price (MAD)<input id="offer-price" type="number" min="0" max="999999" step="0.5" value="0" required></label><label>Booking mode<select id="offer-mode"><option>Auto-confirm</option><option>Approve each request</option></select></label></div><label class="switch-row offer-draft"><input type="checkbox" id="offer-draft"><span></span>Save as draft — only you can see it</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="submit" class="primary-button">Publish offer</button></div></form></section></div>
 
   <div class="mobile-overlay" id="mobile-overlay"></div>
 </body>

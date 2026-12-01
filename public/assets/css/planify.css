@@ -1658,3 +1658,385 @@ body.zen-on{overflow:hidden}
   .notif-panel{right:14px;top:72px}
   .sso-row{grid-template-columns:1fr}
 }
+
+
+/* ============================================================
+   AUTH STATE — the intro top bar adapts to the session:
+   guests lose the whole Sign in / Get started pair (the sidebar
+   user menu offers it instead), signed-in users lose the now
+   meaningless "Sign in" link
+   ============================================================ */
+html[data-auth="guest"] .intro-links a[href="login.php"],
+html[data-auth="guest"] .intro-links button[data-enter-app]{display:none}
+html[data-auth="user"] .intro-links a[href="login.php"]{display:none}
+
+/* ---------------- Sidebar: three-dots user menu ---------------- */
+.user-mini{position:relative}
+.user-menu{
+  position:absolute;right:0;bottom:calc(100% + 10px);z-index:60;
+  min-width:196px;padding:6px;border:1px solid var(--rule);
+  border-radius:var(--r);background:var(--card);box-shadow:var(--shadow);
+}
+.user-menu button{
+  display:flex;align-items:center;gap:9px;width:100%;
+  padding:9px 10px;border:0;border-radius:6px;background:none;
+  color:var(--ink);font:600 .78rem var(--sans);text-align:left;cursor:pointer;
+}
+.user-menu button:hover{background:var(--ghost)}
+.user-menu button .ico{width:15px;height:15px;color:var(--muted);flex-shrink:0}
+
+/* ---------------- Settings nav: GitHub-style icon rail ---------------- */
+.settings-nav button{display:flex;align-items:center;gap:9px}
+.settings-nav button .ico{width:15px;height:15px;flex-shrink:0}
+
+/* ---------------- Public profile (Profile tab) ---------------- */
+.pp-lead{margin-top:6px;color:var(--muted);font-size:.76rem;line-height:1.5}
+.pp-grid{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:18px;margin-top:18px;align-items:start}
+.pp-fields .form-grid{margin-top:0;grid-template-columns:1fr}
+.pp-fields .form-grid .field-hint{margin-top:3px}
+.pp-subhead{margin:24px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule);font:700 .95rem var(--serif)}
+.pp-social{margin-top:14px}
+.pp-aside{
+  display:flex;flex-direction:column;align-items:center;gap:14px;
+  text-align:center;position:sticky;top:20px;
+}
+.pp-aside .avatar{width:124px;height:124px;font-size:1.8rem;background-position:center;background-size:cover;
+  margin-top:-62px;border:4px solid var(--card);box-sizing:content-box}
+.pp-photo-actions p{margin:10px 0 0;color:var(--muted);font-size:.68rem;line-height:1.5}
+.full-name-row{margin:0;color:var(--muted);font-size:.76rem}
+.full-name-row strong{display:block;margin-top:3px;color:var(--ink);font:700 1.05rem var(--serif)}
+.readonly-field{background:var(--ghost);color:var(--muted);cursor:not-allowed}
+@media(max-width:1150px){
+  .pp-grid{grid-template-columns:1fr}
+  .pp-aside{flex-direction:row;align-items:center;text-align:left;position:static;gap:18px;order:-1;flex-wrap:wrap}
+  .pp-aside .avatar{margin-top:0}
+  .pp-banner{height:110px}
+  .pp-banner-actions{flex:1 1 240px;text-align:left}
+  .pp-photo-actions p{text-align:left}
+}
+
+/* ---------------- Photo positioning modal ---------------- */
+.photo-stage{
+  width:100%;max-width:280px;aspect-ratio:1;margin:0 auto;
+  border:1px solid var(--rule);border-radius:12px;background:var(--ghost);
+  background-repeat:no-repeat;overflow:hidden;cursor:grab;touch-action:none;
+}
+.photo-stage:active{cursor:grabbing}
+.photo-zoom{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--muted);font-size:.74rem;font-weight:600}
+.photo-zoom input{flex:1;accent-color:var(--green)}
+.photo-hint{margin:8px 0 0;color:var(--muted);font-size:.7rem;text-align:center}
+
+/* ---------------- Role-selection popup (after sign in) ---------------- */
+.role-lead{margin:-6px 0 16px;color:var(--muted);font-size:.82rem;line-height:1.55}
+.role-earned-note{
+  margin:14px 0 0;padding-top:13px;border-top:1px solid var(--rule);
+  color:var(--muted);font-size:.75rem;line-height:1.55;
+}
+.role-choices{display:grid;gap:9px}
+.role-choice{
+  display:grid;grid-template-columns:auto 1fr;gap:2px 11px;align-items:center;
+  padding:13px 14px;border:1px solid var(--rule);border-radius:10px;
+  background:var(--card);text-align:left;cursor:pointer;transition:.15s;
+}
+.role-choice .ico{grid-row:1/3;width:20px;height:20px;color:var(--green)}
+.role-choice strong{font-size:.85rem}
+.role-choice span{grid-column:2;color:var(--muted);font-size:.7rem;line-height:1.4}
+.role-choice:hover{border-color:var(--ink);transform:translateY(-1px)}
+.role-choice.active{border-color:var(--ink);background:var(--ghost)}
+
+/* ---------------- Password strength (register) ---------------- */
+.pw-meter{margin-top:9px}
+.pw-bar{height:6px;border-radius:99px;background:var(--rule);overflow:hidden}
+.pw-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--red);transition:width .25s,background .25s}
+.pw-meter.medium .pw-bar i{background:#C98A16}
+.pw-meter.strong .pw-bar i{background:var(--green)}
+.pw-label{display:block;margin-top:6px;font-size:.66rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.pw-meter.weak .pw-label{color:var(--red)}
+.pw-meter.medium .pw-label{color:#96680F}
+.pw-meter.strong .pw-label{color:var(--green)}
+.pw-checks{display:grid;gap:5px;margin:10px 0 0;padding:0;list-style:none}
+.pw-checks li{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:.7rem}
+.pw-checks li::before{
+  content:"";display:grid;place-items:center;flex-shrink:0;
+  width:14px;height:14px;border-radius:50%;border:1.5px solid var(--rule-2);
+}
+.pw-checks li.ok{color:var(--ink)}
+.pw-checks li.ok::before{
+  content:"\2713";color:var(--on-acc);font-size:.6rem;font-weight:800;
+  background:var(--green);border-color:var(--green);
+}
+
+/* ---------------- Hiding the other sign-in methods ---------------- */
+.sso-row[hidden],.auth-divider[hidden]{display:none}
+
+/* ============================================================
+   ROLE GATING — the sidebar reflects what the role may do.
+   `html[data-role]` is set from session-status.php permissions.
+   Defaults hide privileged items until the role is known.
+   ============================================================ */
+html:not([data-role="provider"]):not([data-role="both"]):not([data-role="creator"]) .nav-provider{display:none}
+html:not([data-role="creator"]) .nav-creator{display:none}
+html[data-role="guest"] .nav-item[data-page="messages"]{display:none}
+html[data-role="guest"] .nav-count{display:none}
+
+/* ============================================================
+   OFFERS — the marketplace
+   ============================================================ */
+.offer-grid{
+  display:grid;gap:16px;margin-top:18px;
+  grid-template-columns:repeat(auto-fill,minmax(260px,1fr));
+}
+.offer-card{
+  display:flex;flex-direction:column;gap:10px;
+  background:var(--panel);border:1px solid var(--rule);border-radius:16px;
+  padding:16px;padding-top:40px;position:relative;
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.offer-card:hover{transform:translateY(-2px);border-color:var(--acc);box-shadow:0 8px 24px rgba(0,0,0,.07)}
+.offer-card.draft{border-style:dashed;opacity:.86}
+.offer-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.offer-card h3{font-size:1rem;margin:0;line-height:1.3}
+.offer-price{
+  font-weight:800;color:var(--acc);white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.offer-price small{font-weight:600;color:var(--muted);font-size:.7rem;display:block;text-align:right}
+.offer-card p{margin:0;color:var(--muted);font-size:.86rem;line-height:1.5;flex:1}
+.offer-provider{display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--muted)}
+.offer-provider .avatar{width:26px;height:26px;font-size:.7rem;flex:none}
+.offer-provider strong{color:var(--ink);font-weight:700}
+.offer-meta{display:flex;align-items:center;gap:12px;font-size:.75rem;color:var(--muted);flex-wrap:wrap}
+.offer-meta .rating{display:inline-flex;align-items:center;gap:3px;color:var(--ink);font-weight:700}
+.offer-meta .rating .ico{width:13px;height:13px;color:var(--acc)}
+.offer-badge{
+  position:absolute;top:12px;right:12px;
+  font-size:.62rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+  padding:3px 8px;border-radius:999px;
+}
+.offer-badge.draft{background:var(--rule-2);color:var(--muted)}
+.offer-badge.published{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.offer-badge.verified{background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
+.offer-actions{display:flex;gap:8px;margin-top:2px}
+.offer-actions button{flex:1;font-size:.8rem;padding:8px 10px}
+.empty-offers{text-align:center;padding:44px 20px;margin-top:18px}
+.empty-offers>div{width:52px;height:52px;margin:0 auto 12px;border-radius:14px;
+  display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc)}
+.empty-offers h3{margin:0 0 6px}
+.empty-offers p{margin:0;color:var(--muted)}
+
+/* ============================================================
+   MESSAGES — two-pane chat
+   ============================================================ */
+.chat-layout{
+  display:grid;grid-template-columns:260px minmax(0,1fr);
+  gap:16px;margin-top:18px;height:calc(100vh - 250px);min-height:430px;
+}
+.chat-list{overflow-y:auto;padding:8px}
+.chat-list-empty{color:var(--muted);font-size:.86rem;padding:18px 12px;text-align:center}
+.chat-contact{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  padding:10px;border-radius:10px;border:0;background:transparent;cursor:pointer;
+  transition:background .15s ease;
+}
+.chat-contact:hover{background:var(--rule-2)}
+.chat-contact.active{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.chat-contact .avatar{width:32px;height:32px;font-size:.78rem;flex:none}
+.chat-contact .cc-body{min-width:0;flex:1}
+.chat-contact .cc-name{display:flex;align-items:center;gap:5px;font-weight:700;font-size:.86rem}
+.chat-contact .cc-last{display:block;color:var(--muted);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-contact .cc-unread{
+  flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:999px;
+  background:var(--acc);color:var(--on-acc);font-size:.66rem;font-weight:800;
+  display:grid;place-items:center;
+}
+.chat-thread{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.chat-empty{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:8px;color:var(--muted);padding:24px;text-align:center;
+}
+.chat-empty .ico{width:34px;height:34px;opacity:.5}
+.chat-empty h3{margin:6px 0 0;color:var(--ink)}
+.chat-empty p{margin:0;font-size:.86rem;max-width:32ch}
+.chat-head{
+  display:flex;align-items:center;gap:10px;padding:14px 16px;
+  border-bottom:1px solid var(--rule);
+}
+.chat-head .avatar{width:34px;height:34px;font-size:.8rem}
+.chat-head strong{display:block;font-size:.92rem}
+.chat-head small{color:var(--muted);font-size:.76rem}
+.chat-body{
+  flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;
+}
+.chat-msg{
+  max-width:74%;padding:9px 13px;border-radius:14px;font-size:.88rem;line-height:1.45;
+  background:var(--rule-2);align-self:flex-start;
+  border-bottom-left-radius:4px;word-break:break-word;
+}
+.chat-msg.mine{
+  background:var(--acc);color:var(--on-acc);align-self:flex-end;
+  border-bottom-left-radius:14px;border-bottom-right-radius:4px;
+}
+.chat-msg-time{font-size:.66rem;opacity:.7;margin-top:3px;display:block}
+.chat-compose{
+  display:flex;gap:8px;padding:12px;border-top:1px solid var(--rule);
+}
+.chat-compose input{
+  flex:1;padding:10px 14px;border:1px solid var(--rule);border-radius:999px;
+  background:var(--bg);color:var(--ink);font-size:.9rem;
+}
+.chat-compose input:focus{outline:2px solid var(--acc);outline-offset:1px;border-color:transparent}
+.chat-compose button{width:40px;height:40px;border-radius:50%;padding:0;display:grid;place-items:center;flex:none}
+
+/* ============================================================
+   MODERATION — creators only
+   ============================================================ */
+.mod-stats{display:grid;gap:12px;margin-top:18px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.mod-stat{
+  background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:14px 16px;
+}
+.mod-stat strong{display:block;font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums}
+.mod-stat span{color:var(--muted);font-size:.78rem}
+.mod-stat.warn strong{color:var(--red,#B8455F)}
+.mod-stat.good strong{color:var(--green)}
+.mod-panel,.mod-audit{margin-top:16px}
+.mod-search{
+  padding:9px 13px;border:1px solid var(--rule);border-radius:10px;
+  background:var(--bg);color:var(--ink);font-size:.86rem;min-width:210px;
+}
+.mod-table-wrap{overflow-x:auto}
+.mod-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.mod-table th{
+  text-align:left;font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--muted);font-weight:700;padding:10px 12px;border-bottom:1px solid var(--rule);
+}
+.mod-table td{padding:11px 12px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.mod-table tr:last-child td{border-bottom:0}
+.mod-user{display:flex;align-items:center;gap:9px}
+.mod-user .avatar{width:30px;height:30px;font-size:.74rem;flex:none}
+.mod-user strong{display:block;font-size:.86rem}
+.mod-user small{color:var(--muted);font-size:.74rem}
+.mod-tag{
+  display:inline-block;font-size:.66rem;font-weight:800;letter-spacing:.05em;
+  text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap;
+}
+.mod-tag.client{background:var(--rule-2);color:var(--muted)}
+.mod-tag.provider{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc)}
+.mod-tag.both{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.mod-tag.creator{background:color-mix(in srgb,#6C5CE7 18%,transparent);color:#6C5CE7}
+.mod-tag.banned{background:color-mix(in srgb,var(--red,#B8455F) 16%,transparent);color:var(--red,#B8455F)}
+.mod-tag.verified{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.mod-activity{font-size:.78rem;color:var(--muted);white-space:nowrap}
+.mod-activity.silent{color:var(--red,#B8455F);font-weight:700}
+.mod-numbers{font-size:.78rem;color:var(--muted);white-space:nowrap}
+.mod-numbers b{color:var(--ink)}
+.mod-actions-col{text-align:right}
+.mod-row-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.mod-row-actions button{
+  font-size:.72rem;padding:5px 9px;border-radius:8px;border:1px solid var(--rule);
+  background:var(--bg);color:var(--ink);cursor:pointer;transition:all .15s ease;
+}
+.mod-row-actions button:hover{border-color:var(--acc);color:var(--acc)}
+.mod-row-actions button.danger:hover{border-color:var(--red,#B8455F);color:var(--red,#B8455F)}
+.mod-row-actions button.good:hover{border-color:var(--green);color:var(--green)}
+.mod-audit-list-row,.audit-row{
+  display:flex;gap:12px;align-items:baseline;padding:9px 0;
+  border-bottom:1px solid var(--rule);font-size:.83rem;
+}
+.audit-row:last-child{border-bottom:0}
+.audit-row .a-action{font-weight:800;color:var(--acc);min-width:88px;font-size:.74rem;
+  text-transform:uppercase;letter-spacing:.05em}
+.audit-row .a-note{color:var(--muted);flex:1}
+.audit-row .a-when{color:var(--muted);font-size:.72rem;white-space:nowrap}
+.mod-audit-empty{color:var(--muted);font-size:.85rem;padding:8px 0}
+
+/* ============================================================
+   BOOKINGS — appointments behind every offer
+   ============================================================ */
+.bookings-panel{margin-top:20px}
+.booking-columns{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:6px}
+.booking-subhead{margin-top:0;font-size:.8rem}
+.appt-row{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:11px 0;border-bottom:1px solid var(--rule);
+}
+.appt-row:last-child{border-bottom:0}
+.appt-main{min-width:0;flex:1 1 180px}
+.appt-main strong{display:block;font-size:.88rem;font-weight:700}
+.appt-main small{color:var(--muted);font-size:.76rem}
+.appt-status{
+  font-size:.66rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+  padding:3px 9px;border-radius:999px;white-space:nowrap;
+}
+.appt-status.pending{background:color-mix(in srgb,#96680F 16%,transparent);color:#96680F}
+.appt-status.confirmed{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.appt-status.completed{background:var(--rule-2);color:var(--muted)}
+.appt-status.cancelled{background:color-mix(in srgb,var(--red,#B8455F) 14%,transparent);color:var(--red,#B8455F)}
+.appt-actions{display:flex;gap:6px;flex:none}
+.appt-actions button{font-size:.74rem;padding:6px 11px}
+.appt-empty{color:var(--muted);font-size:.84rem;margin:6px 0 0}
+
+@media(max-width:900px){
+  .booking-columns{grid-template-columns:1fr;gap:8px}
+}
+
+/* ============================================================
+   ANIMATED PROFILE BANNERS — the header colour drifts slowly
+   ============================================================ */
+.pp-banner{
+  position:relative;width:auto;height:140px;overflow:hidden;
+  margin:-20px -22px 18px;background:var(--rule-2);
+  border-radius:calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0;
+}
+html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
+.pp-banner-layer{
+  position:absolute;inset:-40%;
+  background:linear-gradient(120deg,#1F6F50,#2B5F9E,#6C5CE7,#1F6F50);
+  background-size:300% 300%;
+  animation:banner-drift 14s ease-in-out infinite;
+  opacity:.92;
+}
+@keyframes banner-drift{
+  0%{background-position:0% 50%}
+  50%{background-position:100% 50%}
+  100%{background-position:0% 50%}
+}
+.pp-banner[data-style="sunset"] .pp-banner-layer{background:linear-gradient(120deg,#B8455F,#E07A3F,#96680F,#B8455F)}
+.pp-banner[data-style="ocean"] .pp-banner-layer{background:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1,#0F3D5E)}
+.pp-banner[data-style="violet"] .pp-banner-layer{background:linear-gradient(120deg,#4A2F8F,#6C5CE7,#B5A0F9,#4A2F8F)}
+.pp-banner[data-style="mono"] .pp-banner-layer{background:linear-gradient(120deg,#1B1B1B,#4A4A4A,#8A8A8A,#1B1B1B)}
+.pp-banner[data-style="none"] .pp-banner-layer{animation:none;background:var(--rule-2);opacity:1}
+.pp-banner[data-style="none"]{background:var(--rule-2)}
+
+.banner-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 6px}
+.banner-swatch{
+  width:34px;height:26px;border-radius:7px;border:2px solid transparent;
+  background:var(--bs);cursor:pointer;padding:0;
+  transition:transform .15s ease,border-color .15s ease;
+}
+.banner-swatch:hover{transform:scale(1.08)}
+.banner-swatch.active{border-color:var(--ink)}
+.pp-banner-actions{width:100%}
+.pp-banner-actions .pp-subhead{margin-top:4px}
+
+@media (prefers-reduced-motion:reduce){
+  .pp-banner-layer{animation:none}
+  .offer-card:hover{transform:none}
+}
+
+/* ============================================================
+   RESPONSIVE — chat panes, moderation table, offers grid
+   ============================================================ */
+@media(max-width:1150px){
+  .chat-layout{grid-template-columns:210px minmax(0,1fr);height:calc(100vh - 230px)}
+}
+@media(max-width:900px){
+  .chat-layout{grid-template-columns:1fr;height:auto}
+  .chat-list{max-height:210px}
+  .chat-thread{min-height:340px}
+  .mod-table th:nth-child(5),.mod-table td:nth-child(5){display:none}
+}
+@media(max-width:640px){
+  .chat-msg{max-width:88%}
+  .mod-search{min-width:0;width:100%}
+  .mod-table th:nth-child(4),.mod-table td:nth-child(4){display:none}
+}

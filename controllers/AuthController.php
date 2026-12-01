@@ -119,6 +119,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             exit('Invalid identity or password.');
         }
 
+        // A creator ban locks the account out entirely
+        if (!empty($user['banned'])) {
+            http_response_code(403);
+            $reason = trim((string) ($user['ban_reason'] ?? ''));
+            exit($reason !== '' ? 'Account suspended: ' . $reason : 'This account has been suspended.');
+        }
+
         // Regenerate session ID for security
         session_regenerate_id(true);
 
@@ -126,6 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['username'] = $user['username'];
         $_SESSION['first_name'] = $user['first_name'];
+        $_SESSION['email'] = $user['email'];
+        $_SESSION['role'] = $user['role'] ?? null;
 
         // Redirect to the Planify workspace
         header('Location: ../public/index.php#dashboard');
