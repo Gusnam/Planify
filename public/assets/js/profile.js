@@ -1,4 +1,3 @@
-
 console.log("🔥 PROFILE.JS IS RUNNING!");
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -11,7 +10,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
         const response = await fetch('../controllers/UserController.php');
-
         const data = await response.json();
 
         console.log('Profile API response:', data);
@@ -30,15 +28,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             const universityLabel = universityField.closest('label');
 
             if (user.registration_type === 'normal') {
-
-            // Hide university information for normal accounts
-            if (universityLabel) {
-                universityLabel.hidden = true;
-            }
-
+                // Hide university information for normal accounts
+                if (universityLabel) {
+                    universityLabel.hidden = true;
+                }
             } else {
-
-            // Show university field for university accounts
+                // Show university field for university accounts
                 if (universityLabel) {
                     universityLabel.hidden = false;
                 }
@@ -46,7 +41,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const savedUniversity = user.university;
 
                 if (savedUniversity) {
-
                     // Check whether the university already exists
                     const universityExists = Array.from(
                         universityField.options
@@ -66,8 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // Display the correct registration type
-
+        // Populate profile fields
         const fields = {
             first_name: user.first_name,
             last_name: user.last_name,
@@ -78,17 +71,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         Object.entries(fields).forEach(([name, value]) => {
             const field = profileForm.elements.namedItem(name);
 
-            if (field && value !== null) {
+            if (field && value !== null && value !== undefined) {
                 field.value = value;
             }
         });
-
-        // Restore university selection
-        const universityField = profileForm.elements.namedItem('university');
-
-        if (universityField && user.university) {
-            universityField.value = user.university;
-        }
 
         console.log('✅ Profile fields populated successfully!');
 
@@ -124,5 +110,4 @@ document.addEventListener('DOMContentLoaded', async () => {
             alert('A server error occurred while updating your profile.');
         }
     });
-
 });
