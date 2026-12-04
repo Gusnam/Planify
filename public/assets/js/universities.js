@@ -84,7 +84,7 @@
 
   /* <option> markup for a University select. */
   function optionsHTML(selected, blankLabel) {
-    var html = '<option value="">' + (blankLabel || 'Personal or other e-mail') + '</option>';
+    var html = '<option value="">' + (blankLabel || 'Other / Not listed') + '</option>'; // Gusnam changed it from Personal or other e-mail to Other / Not listed.
     for (var i = 0; i < UNIVERSITIES.length; i++) {
       var u = UNIVERSITIES[i];
       html += '<option value="' + u.id + '"' + (u.id === selected ? ' selected' : '') + '>' + u.label + '</option>';
