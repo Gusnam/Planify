@@ -106,3 +106,66 @@ function findUserByIdentity($identity) {
         return false;
     }
 }
+
+// Retrieve a user's profile using their ID
+function getUserProfile($userId) {
+    try {
+        $cnx = getCnx();
+
+        $query = "SELECT
+                    id,
+                    first_name,
+                    last_name,
+                    username,
+                    email,
+                    phone_number,
+                    registration_type,
+                    university,
+                    date_created_user
+                  FROM users
+                  WHERE id = ?
+                  LIMIT 1";
+
+        $stmt = $cnx->prepare($query);
+        $stmt->execute([$userId]);
+
+        return $stmt->fetch();
+
+    } catch (PDOException $e) {
+        error_log("Profile retrieval failed: " . $e->getMessage());
+        return false;
+    }
+}
+
+// Update a user's profile
+function updateUserProfile($userId, $firstName, $lastName, $username, $email, $university) {
+    try {
+        $cnx = getCnx();
+
+        $query = "UPDATE users
+                  SET first_name = ?,
+                      last_name = ?,
+                      username = ?,
+                      email = ?,
+                      university = ?
+                  WHERE id = ?";
+
+        $stmt = $cnx->prepare($query);
+
+        return $stmt->execute([
+            $firstName,
+            $lastName,
+            $username,
+            $email,
+            $university,
+            $userId
+        ]);
+
+    } catch (PDOException $e) {
+        error_log("Profile update failed: " . $e->getMessage());
+        return false;
+    }
+}
+
+
+?>

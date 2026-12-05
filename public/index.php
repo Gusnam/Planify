@@ -26,6 +26,7 @@
   <script src="assets/js/universities.js" defer></script>
   <script src="assets/js/planify-core.js" defer></script>
   <script src="assets/js/planify.js" defer></script>
+  <script src="assets/js/profile.js" defer></script>
 </head>
 <body class="intro-active">
   <noscript><style>#intro{display:none!important}body.intro-active{overflow:auto}</style></noscript>
@@ -77,7 +78,7 @@
     <header class="intro-nav">
       <a class="brand" href="#intro-top" aria-label="Planify home">
         <span class="brand-mark"><i></i><i></i><i></i></span>
-        <strong>planify</strong>
+        <strong>Planify</strong>
       </a>
       <nav class="intro-links" aria-label="Introduction navigation">
         <a href="#intro-features">Features</a>
@@ -156,7 +157,7 @@
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#dashboard" aria-label="Planify home">
         <span class="brand-mark"><i></i><i></i><i></i></span>
-        <strong>planify</strong>
+        <strong>Planify</strong>
       </a>
 
       <nav aria-label="Main navigation">
@@ -170,7 +171,7 @@
         <a class="nav-item" href="#availability" data-page="availability"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>My Availability</span></a>
         <p class="nav-label">Account</p>
         <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Profile & Settings</span></a>
-        <a class="nav-item" href="register.php" id="logout-button"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span>Log out</span></a>
+        <a class="nav-item" href="logout.php" id="logout-button"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span>Log out</span></a>
       </nav>
 
       <div class="sidebar-card">
@@ -336,7 +337,7 @@
         <div class="settings-layout">
           <nav class="settings-nav"><button class="active" data-settings-tab="profile">Profile</button><button data-settings-tab="appearance">Appearance</button><button data-settings-tab="sounds">Sounds</button><button data-settings-tab="notifications">Notifications</button><button data-settings-tab="booking-prefs">Booking preferences</button><button data-settings-tab="security">Security</button></nav>
           <div class="settings-panels">
-            <form class="panel settings-form" id="settings-form" data-settings-panel="profile"><div class="profile-photo"><div class="avatar avatar-purple large" id="profile-avatar">P</div><div><strong>Profile photo</strong><p>JPG or PNG, maximum 2 MB.</p><input type="file" id="photo-input" accept="image/png,image/jpeg" hidden><button type="button" class="secondary-button" id="change-photo">Change photo</button></div></div><div class="form-grid"><label>First name<input name="firstname" value="Planifier" required autocomplete="given-name"></label><label>Last name<input name="lastname" value="1234" required autocomplete="family-name"></label><label>University<select name="university" id="profile-university"></select></label><label>Email address<input name="email" type="email" value="Planifier.Guest@emsi-edu.ma" required autocomplete="email" aria-describedby="profile-email-hint"><small class="field-hint" id="profile-email-hint">Format: Prenom.Nom@emsi-edu.ma</small></label><label>Role<select name="role"><option>Student & Service provider</option><option>Student</option><option>Service provider</option></select></label><label>Timezone<select name="timezone"><option>Africa/Casablanca (GMT+1)</option></select></label><label class="full-field">Bio<textarea name="bio" rows="4">3IIR student at EMSI. Available for PHP and Unix study sessions.</textarea></label></div><div class="form-actions"><button type="button" class="secondary-button" id="settings-cancel">Cancel</button><button class="primary-button">Save changes</button></div></form>
+            <form class="panel settings-form" id="settings-form" data-settings-panel="profile"><div class="profile-photo"><div class="avatar avatar-purple large" id="profile-avatar">P</div><div><strong>Profile photo</strong><p>JPG or PNG, maximum 2 MB.</p><input type="file" id="photo-input" accept="image/png,image/jpeg" hidden><button type="button" class="secondary-button" id="change-photo">Change photo</button></div></div><div class="form-grid"><label>First name<input name="first_name" value="Planifier" required autocomplete="given-name"></label><label>Last name<input name="last_name" value="1234" required autocomplete="family-name"></label><label>Username<input type="text" name="username" value="planifier01" required></label><label>Email address<input name="email" type="email" value="Planifier@planify.com" required autocomplete="email" aria-describedby="profile-email-hint"><small class="field-hint" id="profile-email-hint">Format: Prenom.Nom@emsi-edu.ma</small></label><label>University<select name="university" id="profile-university"></select></label><label>Role<select name="role"><option>Student & Service provider</option><option>Student</option><option>Service provider</option></select></label><label>Timezone<select name="timezone"><option>Africa/Casablanca (GMT+1)</option></select></label><label class="full-field">Bio<textarea name="bio" rows="4">3IIR student at EMSI. Available for PHP and Unix study sessions.</textarea></label></div><div class="form-actions"><button type="button" class="secondary-button" id="settings-cancel">Cancel</button><button class="primary-button">Save changes</button></div></form>
 
             <section class="panel settings-panel" data-settings-panel="appearance" hidden><div class="panel-head"><div><p class="eyebrow">Make it yours</p><h2>Appearance</h2></div></div><div class="appearance-list"><div class="appearance-row"><div><strong>Theme</strong><p>Light, dark, or follow your system setting.</p></div><div class="segmented" id="theme-segment" role="group" aria-label="Theme"><button data-theme-choice="light" class="active">Light</button><button data-theme-choice="dark">Dark</button><button data-theme-choice="system">System</button></div></div><div class="appearance-row"><div><strong>Accent — light mode</strong><p>The paper palette, used for actions, links and focus rings in light mode.</p></div><div class="swatch-row" id="accent-swatches" role="group" aria-label="Light mode accent colour"><button class="swatch active" data-accent-choice="green" style="--sw:#1F6F50" aria-label="Forest"></button><button class="swatch" data-accent-choice="blue" style="--sw:#2B5F9E" aria-label="Ocean"></button><button class="swatch" data-accent-choice="violet" style="--sw:#6C5CE7" aria-label="Violet"></button><button class="swatch" data-accent-choice="rose" style="--sw:#B8455F" aria-label="Rose"></button><button class="swatch" data-accent-choice="amber" style="--sw:#96680F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Accent — dark mode</strong><p>A separate night palette for dark surfaces — each colour is tuned to read on night paper.</p></div><div class="swatch-row" id="accent-swatches-dark" role="group" aria-label="Dark mode accent colour"><button class="swatch active" data-accent-dark-choice="green" style="--sw:#70A38F" aria-label="Forest"></button><button class="swatch" data-accent-dark-choice="blue" style="--sw:#83ADE3" aria-label="Ocean"></button><button class="swatch" data-accent-dark-choice="violet" style="--sw:#B5A0F9" aria-label="Violet"></button><button class="swatch" data-accent-dark-choice="rose" style="--sw:#EB95A9" aria-label="Rose"></button><button class="swatch" data-accent-dark-choice="amber" style="--sw:#DCB46F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Density</strong><p>Comfortable spacing, or a tighter fit for big lists.</p></div><div class="segmented" id="density-segment" role="group" aria-label="Density"><button data-density-choice="comfortable" class="active">Comfortable</button><button data-density-choice="compact">Compact</button></div></div><div class="appearance-row"><div><strong>Text size</strong><p>Scale the interface text up or down.</p></div><div class="segmented" id="textsize-segment" role="group" aria-label="Text size"><button data-textsize-choice="default" class="active">Default</button><button data-textsize-choice="large">Large</button></div></div></div></section>
 

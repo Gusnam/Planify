@@ -8,10 +8,10 @@ const tasks = [
 ];
 
 const providers = [
-  {id:1,name:'Sara Amrani',initials:'SA',role:'Frontend developer',rating:'4.9',color:'#6c5ce7',skills:['JavaScript','UI review'],tags:['study','career'],bio:'Available for frontend mentoring and collaborative study sessions.',slots:['09:30','11:00','14:30','16:00']},
-  {id:2,name:'Yassine El Mansouri',initials:'YM',role:'PHP tutor',rating:'4.8',color:'#1f6f50',skills:['PHP','MySQL','PDO'],tags:['tutoring'],bio:'I can help with PHP projects, database design and debugging.',slots:['10:00','13:00','15:30']},
-  {id:3,name:'Meryem Alaoui',initials:'MA',role:'Project coach',rating:'5.0',color:'#A8501F',skills:['Agile','Presentations'],tags:['project','career'],bio:'Let’s structure your project, roadmap and final presentation.',slots:['09:00','12:30','17:00']},
-  {id:4,name:'Omar Bennis',initials:'OB',role:'Systems student',rating:'4.7',color:'#4b728c',skills:['Unix','Networks'],tags:['study','tutoring'],bio:'Peer study sessions for Unix commands and network fundamentals.',slots:['11:30','14:00','18:00']}
+  {id:1,name:'M3',initials:'MAEA',role:'Frontend developer',rating:'5.0',color:'#1f6f50 ',skills:['JavaScript','UI review'],tags:['admin', 'study'],bio:'Available for frontend mentoring and collaborative study sessions.',slots:['09:30','11:00','14:30','16:00']},
+  {id:2,name:'Paramos',initials:'MHZ',role:'Data Base constructer & Food eater',rating:'5.0',color:'#6c5ce7',skills:['PHP','MySQL','PDO'],tags:['admin','tutoring'],bio:'I can help with database construction, eat food and eat more food.',slots:['10:00','13:00','15:30']},
+  {id:3,name:'EL Mehdi GUERMAJE',initials:'MG',role:'GTA 6 owner & cofounder',rating:'2.3',color:'#A8501F',skills:['Agile','Presentations'],tags:['project','career'],bio:'I can play GTA 6 all-day.',slots:['09:00','12:30','17:00']},
+  {id:4,name:'Gusnam',initials:'AE',role:'Developper for data building system, PHP',rating:'5.0',color:'#4b728c',skills:['PHP','Backend fucker'],tags:['admin', 'study','tutoring'],bio:'I can show how to fuck the backend and debugging.',slots:['11:30','14:00','18:00']}
 ];
 
 const availability = [
@@ -51,6 +51,35 @@ function guestName(){
   return saved;
 }
 const USER_NAME=guestName();
+
+/* Gusnam put he's touch here */
+/* check session status on page load — if the user is logged in, the server returns their name and email, otherwise it returns a guest identity */
+async function checkSessionStatus() {
+    try {
+        const response = await fetch('session-status.php', {
+            credentials: 'same-origin'
+        });
+
+        if (!response.ok) {
+            throw new Error('Session check failed: ' + response.status);
+        }
+
+        const data = await response.json();
+
+        if (data.authenticated) {
+            console.log('Logged-in user:', data.user);
+        } else {
+            console.log('Visitor is using guest mode.');
+        }
+
+        return data;
+
+    } catch (error) {
+        console.error('Could not check session:', error);
+        return null;
+    }
+}
+
 /* the same generated identity drives the greeting, the sidebar card and the profile form */
 function applyGuestIdentity(){
   const first=(USER_NAME.split(/\s+/)[0]||'Planifier')[0].toUpperCase();
@@ -1877,3 +1906,7 @@ function initIntro(){
 initIntro();
 
 renderTasks();buildCalendar();renderProviders();renderAvailability();renderGreeting();renderInsights();route();
+
+/* Gusnam made his touch here also */ 
+/* Session management (login, logout, token refresh)*/
+checkSessionStatus();
