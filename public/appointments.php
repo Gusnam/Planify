@@ -20,7 +20,7 @@ require_once __DIR__ . '/../models/Role.php';
 
 function fail($code, $message) {
     http_response_code($code);
-    echo json_encode(['error' => $message]);
+    echo json_encode(['success' => false, 'message' => $message]);
     exit;
 }
 
@@ -88,7 +88,7 @@ if ($method === 'GET') {
         };
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'asClient' => array_map(function ($r) use ($shape) { return $shape($r, 'client'); }, $mine),
             'asProvider' => array_map(function ($r) use ($shape) { return $shape($r, 'provider'); }, $theirs),
         ]);
@@ -162,7 +162,7 @@ if ($method === 'POST') {
             $stmt->execute([$serviceId, $userId, $when, $status]);
 
             echo json_encode([
-                'ok' => true,
+                'success' => true,
                 'id' => (int) $cnx->lastInsertId(),
                 'status' => $status,
                 'when' => $when,
@@ -208,7 +208,7 @@ if ($method === 'POST') {
             );
             $stmt->execute([$newStatus, $id]);
 
-            echo json_encode(['ok' => true, 'status' => $newStatus]);
+            echo json_encode(['success' => true, 'status' => $newStatus]);
             exit;
         }
 
@@ -221,4 +221,4 @@ if ($method === 'POST') {
 
 http_response_code(405);
 header('Allow: GET, POST');
-echo json_encode(['error' => 'Method not allowed.']);
+echo json_encode(['success' => false, 'message' => 'Method not allowed.']);

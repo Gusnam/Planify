@@ -1,6 +1,22 @@
+# Dependencies
 node_modules/
 package-lock.json
+
+# Local-only project files
 shots-dark/
-# not part of the project (local-only):
 video-teaser/
-tests/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# IDE settings
+.vscode/

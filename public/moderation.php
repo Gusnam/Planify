@@ -27,7 +27,7 @@ require_once __DIR__ . '/../models/Role.php';
 
 function fail($code, $message) {
     http_response_code($code);
-    echo json_encode(['error' => $message]);
+    echo json_encode(['success' => false, 'message' => $message]);
     exit;
 }
 
@@ -75,7 +75,7 @@ if ($method === 'GET') {
         )->fetchAll();
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'users' => array_map(function ($u) {
                 $lastSeen = $u['last_seen'];
                 $silenceDays = $lastSeen
@@ -125,7 +125,7 @@ if ($method === 'GET') {
 if ($method !== 'POST') {
     http_response_code(405);
     header('Allow: GET, POST');
-    echo json_encode(['error' => 'Method not allowed.']);
+    echo json_encode(['success' => false, 'message' => 'Method not allowed.']);
     exit;
 }
 
@@ -166,7 +166,7 @@ try {
             $stmt = $cnx->prepare("UPDATE users SET banned = ?, ban_reason = ? WHERE id = ?");
             $stmt->execute([$banned, $reason, $targetId]);
             logCreatorAction($userId, $action, $targetId, $reason);
-            echo json_encode(['ok' => true, 'banned' => (bool) $banned]);
+            echo json_encode(['success' => true, 'banned' => (bool) $banned]);
             exit;
         }
 
@@ -176,7 +176,7 @@ try {
             $stmt = $cnx->prepare("UPDATE users SET verified = ? WHERE id = ?");
             $stmt->execute([$on, $targetId]);
             logCreatorAction($userId, $action, $targetId, $on ? 'recommended' : 'unrecommended');
-            echo json_encode(['ok' => true, 'verified' => (bool) $on]);
+            echo json_encode(['success' => true, 'verified' => (bool) $on]);
             exit;
         }
 
@@ -191,7 +191,7 @@ try {
             $stmt = $cnx->prepare("UPDATE users SET role = ? WHERE id = ?");
             $stmt->execute([$newRole, $targetId]);
             logCreatorAction($userId, 'set-role', $targetId, $newRole);
-            echo json_encode(['ok' => true, 'role' => $newRole]);
+            echo json_encode(['success' => true, 'role' => $newRole]);
             exit;
         }
 
@@ -200,7 +200,7 @@ try {
             $stmt = $cnx->prepare("UPDATE users SET role = ? WHERE id = ?");
             $stmt->execute([ROLE_CLIENT, $targetId]);
             logCreatorAction($userId, 'lift-role', $targetId, '-> ' . ROLE_CLIENT);
-            echo json_encode(['ok' => true, 'role' => ROLE_CLIENT]);
+            echo json_encode(['success' => true, 'role' => ROLE_CLIENT]);
             exit;
         }
 

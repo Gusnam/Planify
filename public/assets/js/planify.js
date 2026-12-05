@@ -8,10 +8,10 @@ const tasks = [
 ];
 
 const providers = [
-  {id:1,name:'Sara Amrani',initials:'SA',role:'Frontend developer',rating:'4.9',color:'#6c5ce7',skills:['JavaScript','UI review'],tags:['study','career'],bio:'Available for frontend mentoring and collaborative study sessions.',slots:['09:30','11:00','14:30','16:00']},
-  {id:2,name:'Yassine El Mansouri',initials:'YM',role:'PHP tutor',rating:'4.8',color:'#1f6f50',skills:['PHP','MySQL','PDO'],tags:['tutoring'],bio:'I can help with PHP projects, database design and debugging.',slots:['10:00','13:00','15:30']},
-  {id:3,name:'Meryem Alaoui',initials:'MA',role:'Project coach',rating:'5.0',color:'#A8501F',skills:['Agile','Presentations'],tags:['project','career'],bio:'Let’s structure your project, roadmap and final presentation.',slots:['09:00','12:30','17:00']},
-  {id:4,name:'Omar Bennis',initials:'OB',role:'Systems student',rating:'4.7',color:'#4b728c',skills:['Unix','Networks'],tags:['study','tutoring'],bio:'Peer study sessions for Unix commands and network fundamentals.',slots:['11:30','14:00','18:00']}
+  {id:1,name:'M3',initials:'MAEA',role:'Frontend developer',rating:'5.0',color:'#1f6f50 ',skills:['JavaScript','UI review'],tags:['admin', 'study'],bio:'Available for frontend mentoring and collaborative study sessions.',slots:['09:30','11:00','14:30','16:00']},
+  {id:2,name:'Paramos',initials:'MHZ',role:'Data Base constructer & Food eater',rating:'5.0',color:'#6c5ce7',skills:['PHP','MySQL','PDO'],tags:['admin','tutoring'],bio:'I can help with database construction, eat food and eat more food.',slots:['10:00','13:00','15:30']},
+  {id:3,name:'EL Mehdi GUERMAJE',initials:'MG',role:'GTA 6 owner & cofounder',rating:'2.3',color:'#A8501F',skills:['Agile','Presentations'],tags:['project','career'],bio:'I can play GTA 6 all-day.',slots:['09:00','12:30','17:00']},
+  {id:4,name:'Gusnam',initials:'AE',role:'Developper for data building system, PHP',rating:'5.0',color:'#4b728c',skills:['PHP','Backend fucker'],tags:['admin', 'study','tutoring'],bio:'I can show how to fuck the backend and debugging.',slots:['11:30','14:00','18:00']}
 ];
 
 const availability = [
@@ -53,6 +53,35 @@ function guestName(){
 const USER_NAME=guestName();
 /* what the greeting shows — the signed-in first name once the session resolves */
 let DISPLAY_NAME=USER_NAME;
+
+/* Gusnam put he's touch here */
+/* check session status on page load — if the user is logged in, the server returns their name and email, otherwise it returns a guest identity */
+async function checkSessionStatus() {
+    try {
+        const response = await fetch('session-status.php', {
+            credentials: 'same-origin'
+        });
+
+        if (!response.ok) {
+            throw new Error('Session check failed: ' + response.status);
+        }
+
+        const data = await response.json();
+
+        if (data.authenticated) {
+            console.log('Logged-in user:', data.user);
+        } else {
+            console.log('Visitor is using guest mode.');
+        }
+
+        return data;
+
+    } catch (error) {
+        console.error('Could not check session:', error);
+        return null;
+    }
+}
+
 /* the same generated identity drives the greeting, the sidebar card and the profile form */
 function applyGuestIdentity(){
   const first=(USER_NAME.split(/\s+/)[0]||'Planifier')[0].toUpperCase();
@@ -63,9 +92,9 @@ function applyGuestIdentity(){
   const profileAvatar=document.querySelector('#profile-avatar');
   if(profileAvatar)profileAvatar.textContent=first;
   const nameParts=USER_NAME.split(/\s+/);
-  const firstName=document.querySelector('#settings-form [name="firstname"]');
+  const firstName=document.querySelector('#settings-form [name="first_name"]');
   if(firstName)firstName.value=nameParts[0]||'Planifier';
-  const lastName=document.querySelector('#settings-form [name="lastname"]');
+  const lastName=document.querySelector('#settings-form [name="last_name"]');
   if(lastName)lastName.value=nameParts.slice(1).join(' ');
 }
 applyGuestIdentity();
@@ -1009,13 +1038,13 @@ const fullNamePreview=document.querySelector('#full-name-preview');
 const bioField=settingsForm.elements.namedItem('bio');
 const bioCount=document.querySelector('#bio-count');
 function syncFullName(){
-  const first=(settingsForm.elements.namedItem('firstname').value||'').trim();
-  const last=(settingsForm.elements.namedItem('lastname').value||'').trim();
+  const first=(settingsForm.elements.namedItem('first_name').value||'').trim();
+  const last=(settingsForm.elements.namedItem('last_name').value||'').trim();
   if(fullNamePreview)fullNamePreview.textContent=[first,last].filter(Boolean).join(' ')||'—';
 }
 function syncBioCount(){if(bioCount&&bioField)bioCount.textContent=bioField.value.length;}
 settingsForm.addEventListener('input',e=>{
-  if(e.target.name==='firstname'||e.target.name==='lastname')syncFullName();
+  if(e.target.name==='first_name'||e.target.name==='last_name')syncFullName();
   if(e.target===bioField)syncBioCount();
 });
 syncFullName();
@@ -1024,31 +1053,15 @@ syncBioCount();
 function snapshotForm(){return new FormData(settingsForm)}
 let settingsInitial=snapshotForm();
 
-function profilePayload(){
-  const el=n=>settingsForm.elements.namedItem(n);
-  const text=n=>(el(n)?el(n).value:'').trim();
+/* the settings form posts as multipart form data — the shape the profile controller reads */
+function profileFormData(){
+  const fd=new FormData(settingsForm);
   const activeBanner=document.querySelector('#banner-choices .banner-swatch.active');
-  const roleField=el('role');
-  const payload={
-    first_name:text('firstname'),
-    last_name:text('lastname'),
-    email:text('email'),
-    university:el('university')?el('university').value:'',
-    timezone:el('timezone')?(el('timezone').value||'Africa/Casablanca'):'Africa/Casablanca',
-    banner_style:activeBanner?activeBanner.dataset.banner:'aurora',
-    bio:text('bio'),
-    pronouns:text('pronouns'),
-    company:text('company'),
-    location:text('location'),
-    url:text('url'),
-    public_email:text('public_email'),
-    social_x:text('social_x'),
-    social_linkedin:text('social_linkedin'),
-    social_github:text('social_github')
-  };
+  fd.set('banner_style',activeBanner?activeBanner.dataset.banner:'aurora');
   // A locked select means the role is earned or creator-managed — never re-post it.
-  if(roleField&&!roleField.disabled)payload.role=roleField.value;
-  return payload;
+  const roleField=settingsForm.elements.namedItem('role');
+  if(roleField&&roleField.disabled)fd.delete('role');
+  return fd;
 }
 function setAvatarImage(dataUrl){
   const avatar=document.querySelector('#profile-avatar');
@@ -1058,15 +1071,15 @@ function setAvatarImage(dataUrl){
     avatar.textContent='';
   }else{
     avatar.style.backgroundImage='';
-    const fn=(settingsForm.elements.namedItem('firstname').value||'P').trim();
+    const fn=(settingsForm.elements.namedItem('first_name').value||'P').trim();
     avatar.textContent=(fn[0]||'P').toUpperCase();
   }
 }
 function applyProfileToForm(p){
   if(!p)return;
   const set=(n,v)=>{const f=settingsForm.elements.namedItem(n);if(f)f.value=(v==null?'':v);};
-  set('firstname',p.first_name);
-  set('lastname',p.last_name);
+  set('first_name',p.first_name);
+  set('last_name',p.last_name);
   set('email',p.email);
   set('university',p.university||'');
   set('role',p.role||'');
@@ -1082,8 +1095,7 @@ function applyProfileToForm(p){
   set('social_x',p.social_x||'');
   set('social_linkedin',p.social_linkedin||'');
   set('social_github',p.social_github||'');
-  const usernameField=settingsForm.querySelector('.readonly-field');
-  if(usernameField&&p.username)usernameField.value=p.username;
+  set('username',p.username||'');
   if(p.avatar)setAvatarImage(p.avatar);
   syncProfileEmail();
   syncFullName();
@@ -1091,7 +1103,7 @@ function applyProfileToForm(p){
   settingsInitial=snapshotForm();
 }
 
-/* ---- save / discard (MySQL through profile.php when signed in) ---- */
+/* ---- save / discard (MySQL through controllers/UserController.php) ---- */
 let savingProfile=false;
 settingsForm.addEventListener('submit',async e=>{
   e.preventDefault();
@@ -1101,12 +1113,14 @@ settingsForm.addEventListener('submit',async e=>{
   if(savingProfile)return;
   savingProfile=true;
   try{
-    const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(profilePayload())});
+    const res=await fetch('../controllers/UserController.php',{method:'POST',body:profileFormData()});
     const data=await res.json().catch(()=>({}));
     if(res.status===401){AUTH.authenticated=false;document.documentElement.dataset.auth='guest';syncUserMenu();showToast('Your session expired — sign in again');return;}
-    if(!res.ok){showToast(data.error||'Could not save your profile');return;}
-    AUTH.profile=data.profile;
-    if(AUTH.user){AUTH.user.first_name=data.profile.first_name;applyUserIdentity();}
+    if(!res.ok){showToast(data.message||'Could not save your profile');return;}
+    if(data.user){
+      AUTH.profile=data.user;
+      if(AUTH.user){AUTH.user.first_name=data.user.first_name;AUTH.user.username=data.user.username;applyUserIdentity();}
+    }
     settingsInitial=snapshotForm();
     showToast('Profile changes saved');
   }catch(err){
@@ -1209,10 +1223,12 @@ document.querySelector('#photo-apply').addEventListener('click',async()=>{
   photoInput.value='';
   if(!AUTH.authenticated){showToast('Profile photo updated');return;}
   try{
-    const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({avatar:baked})});
+    const avatarForm=new FormData();
+    avatarForm.append('avatar',baked);
+    const res=await fetch('../controllers/UserController.php',{method:'POST',body:avatarForm});
     const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.error||'Photo could not be saved');return;}
-    AUTH.profile=data.profile;
+    if(!res.ok){showToast(data.message||'Photo could not be saved');return;}
+    if(data.user)AUTH.profile=data.user;
     showToast('Profile photo updated');
   }catch(err){
     showToast('Photo set — could not reach the server');
@@ -1263,13 +1279,16 @@ document.querySelectorAll('#role-choices .role-choice').forEach(btn=>{
     const role=btn.dataset.role;
     document.querySelectorAll('#role-choices .role-choice').forEach(b=>b.classList.toggle('active',b===btn));
     try{
-      const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})});
+      const roleForm=new FormData();
+      roleForm.append('role',role);
+      const res=await fetch('../controllers/UserController.php',{method:'POST',body:roleForm});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok){showToast(data.error||'Could not save your role');return;}
-      AUTH.profile=data.profile;
-      AUTH.role=data.profile.role;
-      AUTH.roleKey=rolePermissionsClient(data.profile.role).roleKey;
-      AUTH.permissions=rolePermissionsClient(data.profile.role);
+      if(!res.ok){showToast(data.message||'Could not save your role');return;}
+      const profile=data.user||{};
+      AUTH.profile=profile;
+      AUTH.role=profile.role;
+      AUTH.roleKey=rolePermissionsClient(profile.role).roleKey;
+      AUTH.permissions=rolePermissionsClient(profile.role);
       document.documentElement.dataset.role=AUTH.roleKey;
       const roleSelect=settingsForm.elements.namedItem('role');
       if(roleSelect)roleSelect.value=role;
@@ -1297,48 +1316,44 @@ function applyUserIdentity(){
 }
 async function loadProfile(){
   try{
-    const res=await fetch('profile.php',{credentials:'same-origin'});
+    const res=await fetch('../controllers/UserController.php',{credentials:'same-origin'});
     if(res.status===401)return;
     const data=await res.json();
-    if(!data.profile)return;
-    AUTH.profile=data.profile;
-    applyProfileToForm(data.profile);
+    if(!data.user)return;
+    AUTH.profile=data.user;
+    applyProfileToForm(data.user);
     maybeRolePopup();
   }catch(err){/* the server is unreachable — keep the demo defaults */}
 }
-fetch('session-status.php',{credentials:'same-origin'})
-  .then(r=>r.json())
-  .then(state=>{
-    if(state.authenticated&&state.user){
-      AUTH.authenticated=true;
-      AUTH.user=state.user;
-      AUTH.role=state.role||null;
-      AUTH.roleKey=state.roleKey||'guest';
-      AUTH.permissions=state.permissions||{};
-      document.documentElement.dataset.auth='user';
-      document.documentElement.dataset.role=AUTH.roleKey;
-      applyUserIdentity();
-      syncUserMenu();
-      syncRoleUI();
-      loadProfile();
-      loadOffers();
-      loadBookings();
-      loadConversations();
-      if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
-    }else{
-      document.documentElement.dataset.auth='guest';
-      document.documentElement.dataset.role='guest';
-      syncUserMenu();
-      syncRoleUI();
-      loadOffers();
-    }
-  })
-  .catch(()=>{
+/* Session management: one session check drives auth, role gating and data loading */
+checkSessionStatus().then(state=>{
+  if(state&&state.authenticated&&state.user){
+    AUTH.authenticated=true;
+    AUTH.user=state.user;
+    AUTH.role=state.role||null;
+    AUTH.roleKey=state.roleKey||'guest';
+    AUTH.permissions=state.permissions||{};
+    document.documentElement.dataset.auth='user';
+    document.documentElement.dataset.role=AUTH.roleKey;
+    applyUserIdentity();
+    syncUserMenu();
+    syncRoleUI();
+    loadProfile();
+    loadOffers();
+    loadBookings();
+    loadConversations();
+    if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
+  }else{
     document.documentElement.dataset.auth='guest';
     document.documentElement.dataset.role='guest';
     syncUserMenu();
     syncRoleUI();
-  });
+    loadOffers();
+  }
+  /* data-auth starts as "guest" in the markup, so data-session is what tells
+     other scripts the session check has actually settled */
+  document.documentElement.dataset.session='ready';
+});
 
 /* ============================================================
    ROLE GATING — nav visibility + the Settings role select
@@ -1397,13 +1412,16 @@ if(roleSelectEl){
     if(roleSelectEl.disabled)return;
     const role=roleSelectEl.value;
     try{
-      const res=await fetch('profile.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})});
+      const roleForm=new FormData();
+      roleForm.append('role',role);
+      const res=await fetch('../controllers/UserController.php',{method:'POST',body:roleForm});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok){showToast(data.error||'Could not save your role');syncRoleUI();return;}
-      AUTH.profile=data.profile;
-      AUTH.role=data.profile.role;
-      AUTH.roleKey=(rolePermissionsClient(data.profile.role)).roleKey;
-      AUTH.permissions=rolePermissionsClient(data.profile.role);
+      if(!res.ok){showToast(data.message||'Could not save your role');syncRoleUI();return;}
+      const profile=data.user||{};
+      AUTH.profile=profile;
+      AUTH.role=profile.role;
+      AUTH.roleKey=(rolePermissionsClient(profile.role)).roleKey;
+      AUTH.permissions=rolePermissionsClient(profile.role);
       document.documentElement.dataset.role=AUTH.roleKey;
       syncRoleUI();
       syncUserMenu();
@@ -2300,11 +2318,13 @@ async function loadOffers(){
   const grid=document.querySelector('#offer-grid');
   const empty=document.querySelector('#empty-offers');
   if(!grid)return;
+  /* the market requires a session — don't fire a request that can only 401 */
+  if(document.documentElement.dataset.auth!=='user'){grid.innerHTML='';if(empty)empty.hidden=false;return;}
   try{
     const res=await fetch('services.php',{credentials:'same-origin'});
     if(res.status===401){grid.innerHTML='';empty.hidden=false;return;}
     const data=await res.json();
-    if(!data.ok){showToast(data.error||'Could not load the offers');return;}
+    if(!data.success){showToast(data.message||'Could not load the offers');return;}
     OFFERS=data.offers||[];
     renderOffers();
   }catch(err){
@@ -2411,7 +2431,7 @@ if(offerForm){
     try{
       const res=await fetch('services.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok){showToast(data.error||'Could not save the offer');return;}
+      if(!res.ok){showToast(data.message||'Could not save the offer');return;}
       closeModals();
       showToast(payload.status==='draft'?'Offer saved as draft':'Offer published');
       loadOffers();
@@ -2433,7 +2453,7 @@ if(offerGrid){
       try{
         const res=await fetch('services.php',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(rm.dataset.offerRemove)})});
         const data=await res.json().catch(()=>({}));
-        if(!res.ok){showToast(data.error||'Could not remove the offer');return;}
+        if(!res.ok){showToast(data.message||'Could not remove the offer');return;}
         showToast('Offer removed');loadOffers();
       }catch(err){showToast('Could not reach the server');}
       return;
@@ -2446,7 +2466,7 @@ async function setStatusOffer(id,status,msg){
   try{
     const res=await fetch('services.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(id),status})});
     const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.error||'Could not update the offer');return;}
+    if(!res.ok){showToast(data.message||'Could not update the offer');return;}
     showToast(msg);loadOffers();
   }catch(err){showToast('Could not reach the server');}
 }
@@ -2465,7 +2485,7 @@ async function bookOffer(serviceId,when){
   try{
     const res=await fetch('appointments.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'book',serviceId:Number(serviceId),when})});
     const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.error||'Could not book that');return;}
+    if(!res.ok){showToast(data.message||'Could not book that');return;}
     showToast(data.status==='pending'?'Booking requested — the provider will confirm':'Appointment booked');
     loadOffers();
     loadBookings();
@@ -2517,7 +2537,7 @@ async function loadBookings(){
     const res=await fetch('appointments.php',{credentials:'same-origin'});
     if(res.status===401)return;
     const data=await res.json();
-    if(!data.ok)return;
+    if(!data.success)return;
     const mine=data.asClient||[];
     const theirs=data.asProvider||[];
     panel.hidden=!(mine.length||theirs.length);
@@ -2550,7 +2570,7 @@ async function apptAction(payload,msg){
   try{
     const res=await fetch('appointments.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.error||'Could not update the appointment');return;}
+    if(!res.ok){showToast(data.message||'Could not update the appointment');return;}
     showToast(msg);
     loadBookings();
     loadOffers();
@@ -2570,7 +2590,7 @@ async function submitRating(serviceId,score){
   try{
     const res=await fetch('ratings.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({serviceId:Number(serviceId),score})});
     const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.error||'Could not save your rating');return;}
+    if(!res.ok){showToast(data.message||'Could not save your rating');return;}
     showToast(`Rated ${score} — average ${data.average}`);
     loadOffers();
     loadBookings();
@@ -2599,7 +2619,7 @@ async function loadConversations(){
     const res=await fetch('messages.php',{credentials:'same-origin'});
     if(res.status===401)return;
     const data=await res.json();
-    if(!data.ok)return;
+    if(!data.success)return;
     CONVERSATIONS=data.conversations||[];
     renderConversations();
     const total=CONVERSATIONS.reduce((n,c)=>n+(c.unread||0),0);
@@ -2663,7 +2683,7 @@ async function loadThread(userId){
   try{
     const res=await fetch(`messages.php?with=${userId}`,{credentials:'same-origin'});
     const data=await res.json();
-    if(!data.ok){showToast(data.error||'Could not load the conversation');return;}
+    if(!data.success){showToast(data.message||'Could not load the conversation');return;}
     body.innerHTML=data.messages.map(m=>{
       const t=new Date(m.at.replace(' ','T'));
       const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
@@ -2692,7 +2712,7 @@ if(chatCompose){
     try{
       const res=await fetch('messages.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:activeThread,body})});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok){showToast(data.error||'Could not send');return;}
+      if(!res.ok){showToast(data.message||'Could not send');return;}
       loadThread(activeThread);
     }catch(err){showToast('Could not reach the server');input.value=body;}
   });
@@ -2710,7 +2730,7 @@ async function loadModeration(){
     const res=await fetch('moderation.php',{credentials:'same-origin'});
     if(res.status===401||res.status===403)return;
     const data=await res.json();
-    if(!data.ok)return;
+    if(!data.success)return;
     MOD_USERS=data.users||[];
     renderModeration(data.audit||[]);
   }catch(err){/* panel stays empty until the server answers */}
@@ -2810,7 +2830,7 @@ if(modRows){
     try{
       const res=await fetch('moderation.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok){showToast(data.error||'Action failed');return;}
+      if(!res.ok){showToast(data.message||'Action failed');return;}
       showToast(`${kind.charAt(0).toUpperCase()+kind.slice(1)} applied`);
       loadModeration();
     }catch(err){showToast('Could not reach the server');}
@@ -2840,4 +2860,3 @@ if(bannerChoices){
     applyBannerStyle(b.dataset.banner);
   });
 }
-

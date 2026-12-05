@@ -1,0 +1,155 @@
+console.log("🔥 PROFILE.JS IS RUNNING!");
+
+// Run once the form exists, whether or not DOMContentLoaded has already fired
+// (a defer script can execute after the event on a fast reload).
+let profileHydrated = false;
+
+async function hydrateProfileForm() {
+    if (profileHydrated) {
+        return;
+    }
+    profileHydrated = true;
+
+    const profileForm = document.getElementById('settings-form');
+
+    if (!profileForm) {
+        console.error('Profile form not found!');
+        return;
+    }
+
+    try {
+        const response = await fetch('../controllers/UserController.php');
+        const data = await response.json();
+
+        console.log('Profile API response:', data);
+
+        // Visitors are not signed in yet — there is nothing to hydrate.
+        if (response.status === 401) {
+            return;
+        }
+
+        if (!response.ok || !data.success) {
+            console.error('Profile loading failed:', data.message);
+            return;
+        }
+
+        const user = data.user;
+
+        // Handle university field according to account type
+        const universityField = profileForm.elements.namedItem('university');
+
+        if (universityField) {
+            const universityLabel = universityField.closest('label');
+
+            if (user.registration_type === 'normal') {
+                // Hide university information for normal accounts
+                if (universityLabel) {
+                    universityLabel.hidden = true;
+                }
+            } else {
+                // Show university field for university accounts
+                if (universityLabel) {
+                    universityLabel.hidden = false;
+                }
+
+                const savedUniversity = user.university;
+
+                if (savedUniversity) {
+                    // Check whether the university already exists
+                    const universityExists = Array.from(
+                        universityField.options
+                    ).some(option => option.value === savedUniversity);
+
+                    // Add unsupported university if necessary
+                    if (!universityExists) {
+                        const option = document.createElement('option');
+                        option.value = savedUniversity;
+                        option.textContent = savedUniversity;
+                        universityField.appendChild(option);
+                    }
+
+                    // Restore saved university
+                    universityField.value = savedUniversity;
+                }
+            }
+        }
+
+        // Populate profile fields
+        const fields = {
+            first_name: user.first_name,
+            last_name: user.last_name,
+            username: user.username,
+            email: user.email
+        };
+
+        Object.entries(fields).forEach(([name, value]) => {
+            const field = profileForm.elements.namedItem(name);
+
+            if (field && value !== null && value !== undefined) {
+                field.value = value;
+            }
+        });
+
+        console.log('✅ Profile fields populated successfully!');
+
+    } catch (error) {
+        console.error('Error loading profile:', error);
+    }
+
+    // Saving is handled by planify.js: it posts this same form to
+    // controllers/UserController.php and refreshes the page state
+    // (sidebar identity, banner, role) from the response.
+}
+
+// planify.js resolves the session first — only signed-in visitors have
+// a profile to hydrate, and guests must not trigger a 401.
+// planify.js resolves the session first — only signed-in visitors have
+// a profile to hydrate, and guests must not trigger a 401.
+function waitForSessionAuth() {
+    return new Promise((resolve) => {
+        if (document.documentElement.dataset.session === 'ready') {
+            resolve();
+            return;
+        }
+
+        const observer = new MutationObserver(() => {
+            if (document.documentElement.dataset.session === 'ready') {
+                observer.disconnect();
+                resolve();
+            }
+        });
+
+        observer.observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['data-session']
+        });
+
+        // Safety net: never let a stalled session check block hydration.
+        setTimeout(() => {
+            observer.disconnect();
+            resolve();
+        }, 5000);
+    });
+}
+
+async function bootProfileForm() {
+    const profileForm = document.getElementById('settings-form');
+
+    if (!profileForm) {
+        return;
+    }
+
+    await waitForSessionAuth();
+
+    if (document.documentElement.dataset.auth !== 'user') {
+        return;
+    }
+
+    await hydrateProfileForm();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootProfileForm, { once: true });
+} else {
+    bootProfileForm();
+}

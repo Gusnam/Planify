@@ -20,7 +20,7 @@ require_once __DIR__ . '/../models/Role.php';
 
 function fail($code, $message) {
     http_response_code($code);
-    echo json_encode(['error' => $message]);
+    echo json_encode(['success' => false, 'message' => $message]);
     exit;
 }
 
@@ -69,7 +69,7 @@ if ($method === 'GET') {
         $avg = $count ? round(array_sum(array_column($list, 'score')) / $count, 2) : null;
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'providerId' => $providerId,
             'ratings' => $list,
             'count' => $count,
@@ -147,7 +147,7 @@ if ($method === 'POST') {
         $stat = $stmt->fetch();
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'providerRole' => $newRole,
             'count' => (int) $stat['n'],
             'average' => round((float) $stat['avg_score'], 2),
@@ -161,4 +161,4 @@ if ($method === 'POST') {
 
 http_response_code(405);
 header('Allow: GET, POST');
-echo json_encode(['error' => 'Method not allowed.']);
+echo json_encode(['success' => false, 'message' => 'Method not allowed.']);

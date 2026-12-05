@@ -26,6 +26,7 @@
   <script src="assets/js/universities.js" defer></script>
   <script src="assets/js/planify-core.js" defer></script>
   <script src="assets/js/planify.js" defer></script>
+  <script src="assets/js/profile.js" defer></script>
 </head>
 <body class="intro-active">
   <noscript><style>#intro{display:none!important}body.intro-active{overflow:auto}</style></noscript>
@@ -85,7 +86,7 @@
     <header class="intro-nav">
       <a class="brand" href="#intro-top" aria-label="Planify home">
         <span class="brand-mark"><i></i><i></i><i></i></span>
-        <strong>planify</strong>
+        <strong>Planify</strong>
       </a>
       <nav class="intro-links" aria-label="Introduction navigation">
         <a href="#intro-features">Features</a>
@@ -164,7 +165,7 @@
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#dashboard" aria-label="Planify home">
         <span class="brand-mark"><i></i><i></i><i></i></span>
-        <strong>planify</strong>
+        <strong>Planify</strong>
       </a>
 
       <nav aria-label="Main navigation">
@@ -180,6 +181,9 @@
         <a class="nav-item" href="#messages" data-page="messages"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Messages</span><span class="nav-count" id="message-count" hidden></span></a>
         <p class="nav-label nav-creator">Creators</p>
         <a class="nav-item nav-creator" href="#moderation" data-page="moderation"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Moderation</span></a>
+        <p class="nav-label">Account</p>
+        <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Profile & Settings</span></a>
+        <a class="nav-item" href="logout.php" id="logout-button"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span>Log out</span></a>
       </nav>
 
       <div class="sidebar-card">
@@ -408,10 +412,10 @@
               <div class="pp-grid">
                 <div class="pp-fields">
                   <div class="form-grid">
-                    <label>First name<input name="firstname" value="Planifier" required autocomplete="given-name" maxlength="100"></label>
-                    <label>Last name<input name="lastname" value="1234" required autocomplete="family-name" maxlength="100"></label>
+                    <label>First name<input name="first_name" value="Planifier" required autocomplete="given-name" maxlength="100"></label>
+                    <label>Last name<input name="last_name" value="1234" required autocomplete="family-name" maxlength="100"></label>
                     <p class="full-name-row full-field">Full name <strong id="full-name-preview">Planifier 1234</strong><small class="field-hint">Your first and last name combined — change it by picking either one.</small></p>
-                    <label>Username<input value="planifier" readonly aria-readonly="true" class="readonly-field"><small class="field-hint">Your public handle — how people find you.</small></label>
+                    <label>Username<input name="username" type="text" value="planifier" required autocomplete="username" maxlength="20" pattern="[a-z0-9][a-z0-9_]{3,18}[a-z0-9]" title="5 to 20 characters: lowercase letters, numbers or underscores" aria-describedby="username-hint"><small class="field-hint" id="username-hint">Your public handle — how people find you: 5–20 lowercase letters, numbers or underscores.</small></label>
                     <label>University<select name="university" id="profile-university"></select></label>
                     <label>Email address<input name="email" type="email" value="Planifier.Guest@emsi-edu.ma" required autocomplete="email" maxlength="150" aria-describedby="profile-email-hint"><small class="field-hint" id="profile-email-hint">Format: Prenom.Nom@emsi-edu.ma</small></label>
                     <label>Role<select name="role" id="profile-role"><option value="Student">Student — browse offers and book</option><option value="Service provider">Service provider — publish offers</option></select><small class="field-hint" id="role-hint">Pick how you use Planify. The combined “Student &amp; Service provider” role is earned — publish 3 offers rated 4.0+ and it is added for you.</small></label>

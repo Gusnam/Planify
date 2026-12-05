@@ -1,0 +1,330 @@
+<?php
+
+require_once __DIR__ . '/../models/User.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+
+// Authentication check
+if (!isset($_SESSION['user_id'])) {
+    http_response_code(401);
+
+    echo json_encode([
+        'success' => false,
+        'message' => 'You must be logged in.'
+    ]);
+
+    exit;
+}
+
+$userId = (int) $_SESSION['user_id'];
+
+// GET: Retrieve profile
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+
+    $user = getUserProfile($userId);
+
+    if ($user === false) {
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Unable to retrieve your profile.'
+        ]);
+        exit;
+    }
+
+    if ($user === null) {
+        http_response_code(404);
+        echo json_encode([
+            'success' => false,
+            'message' => 'User profile not found.'
+        ]);
+        exit;
+    }
+
+    echo json_encode([
+        'success' => true,
+        'user' => $user
+    ]);
+
+    exit;
+}
+
+// Helpers for the optional public-profile fields
+function fail($code, $message) {
+    http_response_code($code);
+    echo json_encode([
+        'success' => false,
+        'message' => $message
+    ]);
+    exit;
+}
+
+function cleanText($value, $max, $label) {
+    $value = trim((string) $value);
+    if (mb_strlen($value) > $max) {
+        fail(400, "$label must be $max characters or fewer.");
+    }
+    return $value;
+}
+
+function cleanUrl($value, $label) {
+    $value = trim((string) $value);
+    if ($value === '') {
+        return '';
+    }
+    if (filter_var($value, FILTER_VALIDATE_URL) === false ||
+        !preg_match('#^https?://#i', $value)) {
+        fail(400, "$label must be a valid http(s) link.");
+    }
+    if (strlen($value) > 255) {
+        fail(400, "$label must be 255 characters or fewer.");
+    }
+    return $value;
+}
+
+// POST: Update profile
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    // The settings form always posts the first name; lighter posts (photo,
+    // role, banner style) only carry the fields they change.
+    $isFullSave = isset($_POST['first_name']);
+
+    $firstName = trim($_POST['first_name'] ?? '');
+    $lastName = trim($_POST['last_name'] ?? '');
+    $username = trim($_POST['username'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $university = trim($_POST['university'] ?? '');
+
+    $universities = [
+        'emsi'  => 'emsi-edu.ma',
+        'um5'   => 'um5.ac.ma',
+        'uae'   => 'etu.uae.ac.ma',
+        'usmba' => 'usmba.ac.ma',
+        'uca'   => 'uca.ac.ma',
+        'h2c'   => 'etu.univh2c.ma',
+        'uit'   => 'uit.ac.ma'
+    ];
+
+    $allowedRoles = ['Student', 'Service provider', 'Student & Service provider'];
+
+    if ($isFullSave) {
+
+        // Required fields
+        if (
+            $firstName === '' ||
+            $lastName === '' ||
+            $username === '' ||
+            $email === ''
+        ) {
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Please complete all required fields.'
+            ]);
+            exit;
+        }
+
+        // Email validation
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Please enter a valid email address.'
+            ]);
+            exit;
+        }
+
+        // Username validation: 5-20 characters, lowercase letters, numbers, underscores, cannot start or end with an underscore
+        if (!preg_match('/^[a-z0-9][a-z0-9_]{3,18}[a-z0-9]$/', $username)) {
+            http_response_code(400);
+
+            echo json_encode([
+                'success' => false,
+                'message' => 'Username must contain 5 to 20 characters, lowercase letters, numbers, underscores, cannot start or end with an underscore.'
+            ]);
+
+            exit;
+        }
+
+        // University must come from the shared list (empty means "none")
+        if ($university !== '' && !isset($universities[$university])) {
+            fail(400, 'Unknown university.');
+        }
+
+        // Check whether email belongs to another user
+        $existingEmail = findUserByEmail($email);
+
+        if (
+            $existingEmail &&
+            (int) $existingEmail['id'] !== $userId
+        ) {
+            http_response_code(409);
+            echo json_encode([
+                'success' => false,
+                'message' => 'This email is already used by another account.'
+            ]);
+            exit;
+        }
+
+        // Check whether username belongs to another user
+        $existingUsername = findUserByUsername($username);
+
+        if (
+            $existingUsername &&
+            (int) $existingUsername['id'] !== $userId
+        ) {
+            http_response_code(409);
+            echo json_encode([
+                'success' => false,
+                'message' => 'This username is already taken.'
+            ]);
+            exit;
+        }
+
+        // Update profile
+        $updated = updateUserProfile(
+            $userId,
+            $firstName,
+            $lastName,
+            $username,
+            $email,
+            $university !== '' ? $university : null
+        );
+
+        if (!$updated) {
+            http_response_code(500);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Unable to update your profile.'
+            ]);
+            exit;
+        }
+
+        // Refresh username stored in session
+        $_SESSION['username'] = $username;
+        $_SESSION['first_name'] = $firstName;
+    }
+
+    // Optional public-profile fields (role, bio, banner, photo, socials...)
+    $fields = [];
+
+    foreach (array_keys($_POST) as $key) {
+        switch ($key) {
+
+            case 'role':
+                $role = trim((string) $_POST[$key]);
+                if ($role !== '' && !in_array($role, $allowedRoles, true)) {
+                    fail(400, 'Unknown role.');
+                }
+                $fields['role'] = $role === '' ? null : $role;
+                break;
+
+            case 'timezone':
+                $timezone = trim((string) $_POST[$key]);
+                if (!in_array($timezone, timezone_identifiers_list(), true)) {
+                    fail(400, 'Unknown timezone.');
+                }
+                $fields['timezone'] = $timezone;
+                break;
+
+            case 'banner_style':
+                $style = trim((string) $_POST[$key]);
+                $allowedBanners = ['aurora', 'sunset', 'ocean', 'violet', 'mono', 'none'];
+                if (!in_array($style, $allowedBanners, true)) {
+                    fail(400, 'Unknown banner style.');
+                }
+                $fields['banner_style'] = $style;
+                break;
+
+            case 'bio':
+                $fields['bio'] = cleanText($_POST[$key], 500, 'Bio');
+                break;
+
+            case 'pronouns':
+                $fields['pronouns'] = cleanText($_POST[$key], 50, 'Pronouns');
+                break;
+
+            case 'company':
+                $fields['company'] = cleanText($_POST[$key], 100, 'Company');
+                break;
+
+            case 'location':
+                $fields['location'] = cleanText($_POST[$key], 100, 'Location');
+                break;
+
+            case 'url':
+                $fields['url'] = cleanUrl($_POST[$key], 'Website');
+                break;
+
+            case 'public_email':
+                $publicEmail = trim((string) $_POST[$key]);
+                if ($publicEmail !== '' && filter_var($publicEmail, FILTER_VALIDATE_EMAIL) === false) {
+                    fail(400, 'Public email must be a valid email address.');
+                }
+                $fields['public_email'] = $publicEmail === '' ? null : $publicEmail;
+                break;
+
+            case 'social_x':
+            case 'social_linkedin':
+            case 'social_github':
+                $fields[$key] = cleanUrl($_POST[$key], 'Social link');
+                break;
+
+            case 'avatar':
+                $avatar = (string) $_POST[$key];
+                if ($avatar === '') {
+                    $fields['avatar'] = null;
+                    break;
+                }
+                // only a real png/jpeg data URL, decoded and size-checked
+                if (strlen($avatar) > 4 * 1024 * 1024) {
+                    fail(400, 'Profile photo must be 2 MB or less.');
+                }
+                if (!preg_match('#^data:image/(png|jpe?g);base64,#', $avatar)) {
+                    fail(400, 'Profile photo must be a JPG or PNG image.');
+                }
+                $binary = base64_decode(substr($avatar, strpos($avatar, ',') + 1), true);
+                if ($binary === false || @getimagesizefromstring($binary) === false) {
+                    fail(400, 'Profile photo could not be read.');
+                }
+                $fields['avatar'] = $avatar;
+                break;
+
+            default:
+                // the identity fields handled above, and anything unknown, are ignored here
+                break;
+        }
+    }
+
+    if (!empty($fields)) {
+        if (updateUserProfileFields($userId, $fields) === false) {
+            fail(500, 'Unable to update your profile.');
+        }
+    } elseif (!$isFullSave) {
+        fail(400, 'Nothing to save.');
+    }
+
+    $user = getUserProfile($userId);
+
+    echo json_encode([
+        'success' => true,
+        'message' => 'Your profile has been updated successfully.',
+        'user' => $user
+    ]);
+
+    exit;
+}
+
+// Unsupported request method
+http_response_code(405);
+
+echo json_encode([
+    'success' => false,
+    'message' => 'Method not allowed.'
+]);
+
+?>

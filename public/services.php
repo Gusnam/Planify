@@ -21,7 +21,7 @@ require_once __DIR__ . '/../models/Role.php';
 
 function fail($code, $message) {
     http_response_code($code);
-    echo json_encode(['error' => $message]);
+    echo json_encode(['success' => false, 'message' => $message]);
     exit;
 }
 
@@ -98,7 +98,7 @@ if ($method === 'GET') {
         }, $rows);
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'offers' => $offers,
             'canPublish' => $perms['manageOffers'],
             'canBook' => $perms['book'] && !$perms['manageOffers'] ? true : $perms['book'],
@@ -154,7 +154,7 @@ if ($method === 'POST') {
         evaluateRole($userId);
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'id' => (int) $cnx->lastInsertId(),
             'status' => $status,
         ]);
@@ -191,7 +191,7 @@ if ($method === 'DELETE') {
 
         logCreatorAction($userId, 'remove-offer', null, "service #$id");
 
-        echo json_encode(['ok' => true]);
+        echo json_encode(['success' => true]);
         exit;
     } catch (PDOException $e) {
         error_log($e->getMessage());
@@ -201,4 +201,4 @@ if ($method === 'DELETE') {
 
 http_response_code(405);
 header('Allow: GET, POST, DELETE');
-echo json_encode(['error' => 'Method not allowed.']);
+echo json_encode(['success' => false, 'message' => 'Method not allowed.']);

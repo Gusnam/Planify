@@ -88,28 +88,36 @@ const PROFILE_COLUMNS = [
     'social_x', 'social_linkedin', 'social_github', 'avatar'
 ];
 
-// Read the full profile of one user
-function getUserProfile($id) {
+// Read the full profile of one user — account details + public profile fields
+function getUserProfile($userId) {
     try {
         $cnx = getCnx();
 
-        $query = "SELECT id, username, " . implode(', ', PROFILE_COLUMNS) . "
-                  FROM users WHERE id = ? LIMIT 1";
+        $columns = array_unique(array_merge(
+            ['id', 'first_name', 'last_name', 'username', 'email',
+             'phone_number', 'registration_type', 'university', 'date_created_user'],
+            PROFILE_COLUMNS
+        ));
+
+        $query = "SELECT " . implode(', ', $columns) . "
+                  FROM users
+                  WHERE id = ?
+                  LIMIT 1";
 
         $stmt = $cnx->prepare($query);
-        $stmt->execute([$id]);
+        $stmt->execute([$userId]);
 
         $row = $stmt->fetch();
-        return $row ?: false;
+        return $row ?: null;
 
     } catch (PDOException $e) {
-        error_log($e->getMessage());
+        error_log("Profile retrieval failed: " . $e->getMessage());
         return false;
     }
 }
 
 // Update the profile fields that were actually sent (partial update)
-function updateUserProfile($id, array $fields) {
+function updateUserProfileFields($userId, array $fields) {
     $known = array_intersect(array_keys($fields), PROFILE_COLUMNS);
     if (empty($known)) {
         return true;
@@ -124,7 +132,7 @@ function updateUserProfile($id, array $fields) {
             $sets[] = "`$column` = ?";
             $values[] = $fields[$column];
         }
-        $values[] = $id;
+        $values[] = $userId;
 
         $query = "UPDATE users SET " . implode(', ', $sets) . " WHERE id = ?";
         $stmt = $cnx->prepare($query);
@@ -165,3 +173,36 @@ function findUserByIdentity($identity) {
         return false;
     }
 }
+
+// Update a user's profile (the full identity block, as posted by the settings form)
+function updateUserProfile($userId, $firstName, $lastName, $username, $email, $university) {
+    try {
+        $cnx = getCnx();
+
+        $query = "UPDATE users
+                  SET first_name = ?,
+                      last_name = ?,
+                      username = ?,
+                      email = ?,
+                      university = ?
+                  WHERE id = ?";
+
+        $stmt = $cnx->prepare($query);
+
+        return $stmt->execute([
+            $firstName,
+            $lastName,
+            $username,
+            $email,
+            $university,
+            $userId
+        ]);
+
+    } catch (PDOException $e) {
+        error_log("Profile update failed: " . $e->getMessage());
+        return false;
+    }
+}
+
+
+?>

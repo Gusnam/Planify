@@ -22,7 +22,7 @@ require_once __DIR__ . '/../models/Role.php';
 
 function fail($code, $message) {
     http_response_code($code);
-    echo json_encode(['error' => $message]);
+    echo json_encode(['success' => false, 'message' => $message]);
     exit;
 }
 
@@ -60,7 +60,7 @@ if ($method === 'GET' && !isset($_GET['with'])) {
         $rows = $stmt->fetchAll();
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'conversations' => array_map(function ($r) use ($userId) {
                 return [
                     'userId' => (int) $r['id'],
@@ -111,7 +111,7 @@ if ($method === 'GET' && isset($_GET['with'])) {
         $stmt->execute([$otherId, $userId]);
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'with' => $otherId,
             'messages' => array_map(function ($r) use ($userId) {
                 return [
@@ -148,7 +148,7 @@ if ($method === 'POST') {
                  WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL"
             );
             $stmt->execute([$otherId, $userId]);
-            echo json_encode(['ok' => true]);
+            echo json_encode(['success' => true]);
             exit;
         }
 
@@ -178,7 +178,7 @@ if ($method === 'POST') {
         $stmt->execute([$userId, $to, $body]);
 
         echo json_encode([
-            'ok' => true,
+            'success' => true,
             'id' => (int) $cnx->lastInsertId(),
             'at' => date('Y-m-d H:i:s'),
         ]);
@@ -191,4 +191,4 @@ if ($method === 'POST') {
 
 http_response_code(405);
 header('Allow: GET, POST');
-echo json_encode(['error' => 'Method not allowed.']);
+echo json_encode(['success' => false, 'message' => 'Method not allowed.']);
