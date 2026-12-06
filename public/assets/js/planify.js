@@ -1779,6 +1779,27 @@ document.querySelector('#textsize-segment').addEventListener('click',e=>{
   showToast(textsizeChoice==='large'?'Larger text on':'Default text size');
 });
 
+/* ---- Design version: original paper + three gallery takes (persisted) ----
+   The early script in index.php applies the saved choice before first paint;
+   this mirrors the Appearance row's segmented control. */
+const VERSIONS=['original','glassy','aiadmin','fluenta'];
+const VERSION_LABELS={original:'Original paper',glassy:'Frosted glass',aiadmin:'Sage admin',fluenta:'Lavender Fluenta'};
+let versionChoice=store.get('planify.version','original');
+if(VERSIONS.indexOf(versionChoice)<0)versionChoice='original';
+function applyVersion(){
+  document.documentElement.dataset.version=versionChoice;
+  store.set('planify.version',versionChoice);
+  document.querySelectorAll('[data-version-choice]').forEach(b=>b.classList.toggle('active',b.dataset.versionChoice===versionChoice));
+}
+applyVersion();
+document.querySelector('#version-segment').addEventListener('click',e=>{
+  const b=e.target.closest('[data-version-choice]');
+  if(!b)return;
+  versionChoice=b.dataset.versionChoice;
+  applyVersion();
+  showToast('Design: '+VERSION_LABELS[versionChoice]);
+});
+
 /* ---------- Sounds: finish cues (WebAudio — synthesised, no audio files) ----------
    Ten cues, generated on the fly so the PWA stays offline-safe with zero assets.
    The chosen cue, its volume and the on/off flag all persist via `store`. */

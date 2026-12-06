@@ -7,6 +7,8 @@
    ============================================================ */
 
 @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap');
+/* design-version type: Manrope drives the sage admin, Plus Jakarta Sans the Fluenta take */
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 :root{
   --paper:#F4F0E7;
@@ -2040,4 +2042,198 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
   .chat-msg{max-width:88%}
   .mod-search{min-width:0;width:100%}
   .mod-table th:nth-child(4),.mod-table td:nth-child(4){display:none}
+}
+
+/* ============================================================
+   DESIGN VERSIONS — <html data-version="original|glassy|aiadmin|fluenta">
+   ------------------------------------------------------------
+   Settings → Appearance holds the switcher; the early script in
+   index.php applies planify.version before first paint. `original`
+   reproduces the paper design (its tokens below equal the :root
+   defaults). Each take re-tunes the palette, type and geometry,
+   and one set of component rules consumes the --v-* tokens, so
+   all four versions share a single code path. Dark mode pairs
+   each take with html[data-version][data-theme="dark"] — that
+   selector outranks the plain [data-theme="dark"] block, so the
+   night palette keeps winning when both are present.
+   ============================================================ */
+
+/* shared version tokens — the defaults equal the original design */
+:root{
+  --vbg:var(--paper);
+  --v-card-bg:var(--card);
+  --v-card-line:var(--rule);
+  --v-card-shadow:none;
+  --v-card-blur:none;
+  --v-side:var(--paper-2);
+  --v-side-line:var(--rule);
+  --v-top:var(--paper);
+  --v-top-line:var(--rule);
+  --v-active:var(--ink);
+  --v-active-fg:var(--card);
+  --v-metric-dark:var(--ink);
+  --v-search-r:4px;
+  --v-search-shadow:none;
+}
+
+/* ---- Glassy — visionOS-style glass floating over a sunlit room ---- */
+html[data-version="glassy"]{
+  --r:18px;
+  --serif:'Archivo','Helvetica Neue',Arial,sans-serif;
+  --paper:#E8D6BD;--card:#FFFAF2;--ink:#2C2118;--muted:#7B6A55;--rule:#FFF5E8;
+  --vbg:
+    radial-gradient(130% 95% at 78% -20%,rgba(255,238,210,.95),rgba(255,238,210,0) 55%),
+    radial-gradient(75% 60% at 8% 2%,rgba(255,255,255,.8),rgba(255,255,255,0) 62%),
+    linear-gradient(166deg,#F3E2C9 0%,#E5CBA6 40%,#CBA67E 74%,#A67E5A 100%);
+  --v-card-bg:rgba(255,250,242,.55);
+  --v-card-line:rgba(255,255,255,.65);
+  --v-card-shadow:0 16px 36px rgba(74,50,27,.16);
+  --v-card-blur:blur(16px) saturate(1.5);
+  --v-side:rgba(255,250,242,.42);
+  --v-side-line:rgba(255,255,255,.55);
+  --v-top:rgba(255,250,242,.38);
+  --v-top-line:rgba(255,255,255,.5);
+  --v-active:rgba(44,33,24,.8);
+  --v-active-fg:#FFF7EC;
+  --v-metric-dark:rgba(48,35,24,.72);
+  --v-search-r:999px;
+  --v-search-shadow:0 10px 24px rgba(74,50,27,.14);
+}
+html[data-version="glassy"][data-theme="dark"]{
+  --paper:#16110B;--card:#261D14;--ink:#F6EBDB;--muted:#AD9B84;--rule:rgba(255,236,210,.18);
+  --vbg:
+    radial-gradient(130% 95% at 78% -20%,rgba(146,101,55,.5),rgba(146,101,55,0) 55%),
+    radial-gradient(75% 60% at 8% 2%,rgba(255,214,164,.16),rgba(255,214,164,0) 62%),
+    linear-gradient(166deg,#221912 0%,#191209 46%,#110C07 100%);
+  --v-card-bg:rgba(38,29,20,.55);
+  --v-card-line:rgba(255,236,210,.26);
+  --v-card-shadow:0 16px 36px rgba(0,0,0,.42);
+  --v-card-blur:blur(16px) saturate(1.4);
+  --v-side:rgba(34,25,17,.5);
+  --v-side-line:rgba(255,236,210,.22);
+  --v-top:rgba(34,25,17,.45);
+  --v-top-line:rgba(255,236,210,.2);
+  --v-active:rgba(247,237,222,.92);
+  --v-active-fg:#241A11;
+  --v-metric-dark:rgba(247,237,222,.9);
+}
+
+/* ---- AI Admin — the sage admin: cream ground, white cards, sage highlights ---- */
+html[data-version="aiadmin"]{
+  --r:14px;
+  --serif:'Manrope','Helvetica Neue',Arial,sans-serif;
+  --paper:#F6F5F1;--card:#FFFFFF;--ink:#1B1A17;--muted:#6E6C63;--rule:#ECEAE3;
+  --vbg:linear-gradient(180deg,#F8F7F3 0%,#F4F3ED 100%);
+  --v-card-bg:#FFFFFF;
+  --v-card-line:#EEEDE7;
+  --v-card-shadow:0 12px 30px rgba(30,29,24,.07);
+  --v-side:#F1F0EB;
+  --v-side-line:#E7E5DE;
+  --v-top:#F6F5F1;
+  --v-top-line:#E7E5DE;
+  --v-active:#3F6150;
+  --v-active-fg:#F2FBF6;
+  --v-metric-dark:#4F6B58;
+  --v-search-r:12px;
+  --v-search-shadow:0 6px 18px rgba(30,29,24,.06);
+}
+html[data-version="aiadmin"][data-theme="dark"]{
+  --paper:#151513;--card:#232321;--ink:#F2F1EC;--muted:#9C9A91;--rule:#2E2E2B;
+  --vbg:linear-gradient(180deg,#171715 0%,#131312 100%);
+  --v-card-bg:#232321;
+  --v-card-line:#33332F;
+  --v-card-shadow:0 12px 30px rgba(0,0,0,.35);
+  --v-side:#1D1D1B;
+  --v-side-line:#2C2C29;
+  --v-top:#151513;
+  --v-top-line:#2C2C29;
+  --v-active:#8FBFA3;
+  --v-active-fg:#12211A;
+  --v-metric-dark:#CFE0D6;
+}
+
+/* ---- Fluenta — lavender ground, floating white cards, black pill nav ---- */
+html[data-version="fluenta"]{
+  --r:22px;
+  --serif:'Plus Jakarta Sans','Helvetica Neue',Arial,sans-serif;
+  --paper:#EAE8FB;--card:#FFFFFF;--ink:#17162B;--muted:#6A6785;--rule:#E4E1F7;
+  --vbg:
+    radial-gradient(95% 75% at 100% 0%,rgba(190,186,250,.8),rgba(190,186,250,0) 62%),
+    linear-gradient(165deg,#F0EEFD 0%,#E8E5FA 48%,#DFDBF8 100%);
+  --v-card-bg:#FFFFFF;
+  --v-card-line:rgba(23,22,43,.07);
+  --v-card-shadow:0 14px 34px rgba(52,46,120,.12);
+  --v-side:rgba(255,255,255,.75);
+  --v-side-line:rgba(255,255,255,.95);
+  --v-top:rgba(255,255,255,.72);
+  --v-top-line:rgba(23,22,43,.07);
+  --v-active:#17161D;
+  --v-active-fg:#FFFFFF;
+  --v-metric-dark:#2A2845;
+  --v-search-r:999px;
+  --v-search-shadow:0 8px 22px rgba(52,46,120,.12);
+}
+html[data-version="fluenta"][data-theme="dark"]{
+  --paper:#141325;--card:#1F1E33;--ink:#EFEFF9;--muted:#A2A0C0;--rule:#2E2C48;
+  --vbg:
+    radial-gradient(95% 75% at 100% 0%,rgba(96,88,190,.38),rgba(96,88,190,0) 62%),
+    linear-gradient(165deg,#1A1931 0%,#15142A 50%,#121123 100%);
+  --v-card-bg:#1F1E33;
+  --v-card-line:rgba(255,255,255,.09);
+  --v-card-shadow:0 14px 34px rgba(0,0,0,.42);
+  --v-side:rgba(31,30,51,.78);
+  --v-side-line:rgba(255,255,255,.12);
+  --v-top:rgba(20,19,37,.75);
+  --v-top-line:rgba(255,255,255,.1);
+  --v-active:#F2F1FB;
+  --v-active-fg:#17162B;
+  --v-metric-dark:#E9E7FB;
+}
+
+/* type: each take picks its own display family (see the @import above) */
+html[data-version="fluenta"] h1,html[data-version="fluenta"] h2,html[data-version="fluenta"] h3{font-weight:800;letter-spacing:-.035em}
+html[data-version="fluenta"] .page-heading h1{font-size:clamp(2.1rem,4.4vw,3.1rem)}
+
+/* components consume the version tokens — one code path for all four takes */
+html[data-version] body{background:var(--vbg)}
+html[data-version] .intro{background:repeating-linear-gradient(to bottom,transparent 0 31px,var(--intro-line) 31px 32px) 0 0/100% 32px,var(--vbg)}
+html[data-version] .sidebar{background:var(--v-side);border-right-color:var(--v-side-line);backdrop-filter:var(--v-card-blur);-webkit-backdrop-filter:var(--v-card-blur)}
+html[data-version] .topbar{background:var(--v-top);border-bottom-color:var(--v-top-line);backdrop-filter:var(--v-card-blur);-webkit-backdrop-filter:var(--v-card-blur)}
+html[data-version] .panel{background:var(--v-card-bg);border-color:var(--v-card-line);box-shadow:var(--v-card-shadow);backdrop-filter:var(--v-card-blur);-webkit-backdrop-filter:var(--v-card-blur)}
+html[data-version] .modal-card{background:var(--v-card-bg);border-color:var(--v-card-line);backdrop-filter:var(--v-card-blur);-webkit-backdrop-filter:var(--v-card-blur)}
+html[data-version] .sidebar-card{background:var(--v-card-bg);border-color:var(--v-card-line)}
+html[data-version] .global-search{background:var(--v-card-bg);border-color:var(--v-card-line);border-radius:var(--v-search-r);box-shadow:var(--v-search-shadow)}
+html[data-version] .nav-item.active{background:var(--v-active);border-color:var(--v-active);color:var(--v-active-fg)}
+html[data-version] .nav-item.active .nav-count{color:var(--v-active);background:var(--v-active-fg)}
+html[data-version] .segmented button.active{background:var(--v-active);color:var(--v-active-fg)}
+html[data-version] .metric-card{background:var(--v-card-bg)}
+html[data-version] .metric-card.dark{background:var(--v-metric-dark)}
+html[data-version]:not([data-version="original"]) .metric-card{border-radius:var(--r)}
+html[data-version]:not([data-version="original"]) .toast{border-radius:var(--r)}
+
+/* the metric strip becomes floating cards in the sage and Fluenta takes */
+html[data-version="aiadmin"] .metrics-grid,
+html[data-version="fluenta"] .metrics-grid{gap:12px;background:transparent;border:0;overflow:visible}
+html[data-version="aiadmin"] .metric-card,
+html[data-version="fluenta"] .metric-card{border:1px solid var(--v-card-line);box-shadow:var(--v-card-shadow)}
+html[data-version="aiadmin"] .metric-card.dark,
+html[data-version="fluenta"] .metric-card.dark{border-color:transparent}
+
+/* Fluenta's bar stays translucent as content scrolls beneath it */
+html[data-version="fluenta"] .topbar{backdrop-filter:blur(12px) saturate(1.4);-webkit-backdrop-filter:blur(12px) saturate(1.4)}
+
+/* the switch crossfades; the global prefers-reduced-motion rule neutralises it */
+html[data-version] body,html[data-version] .sidebar,html[data-version] .topbar,
+html[data-version] .panel,html[data-version] .metric-card,html[data-version] .modal-card{
+  transition:background .35s ease,border-color .35s ease,box-shadow .35s ease;
+}
+
+/* ============================================================
+   APPEARANCE ROWS — four version buttons do not fit beside the
+   copy on narrow screens, so the control drops to its own line
+   ============================================================ */
+@media(max-width:900px){
+  .version-row{flex-wrap:wrap;gap:12px}
+  .version-row .segmented{width:100%}
+  .version-row .segmented button{flex:1;padding:7px 8px}
 }
