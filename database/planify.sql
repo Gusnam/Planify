@@ -123,6 +123,8 @@ CREATE TABLE `tasks` (
   `description` text NOT NULL,
   `status` varchar(50) NOT NULL,
   `priority` varchar(20) NOT NULL,
+  `category` varchar(50) NOT NULL DEFAULT 'Study',
+  `repeat` tinyint(1) NOT NULL DEFAULT 0,
   `due_date` datetime NOT NULL,
   `Date_created_Task` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
@@ -162,7 +164,8 @@ CREATE TABLE `users` (
   `verified` tinyint(1) NOT NULL DEFAULT 0,
   `banned` tinyint(1) NOT NULL DEFAULT 0,
   `ban_reason` varchar(255) DEFAULT NULL,
-  `last_seen` datetime DEFAULT NULL
+  `last_seen` datetime DEFAULT NULL,
+  `seeded_tasks` tinyint(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------

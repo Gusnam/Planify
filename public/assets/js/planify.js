@@ -14,14 +14,16 @@ const providers = [
   {id:4,name:'Gusnam',initials:'AE',role:'Developper for data building system, PHP',rating:'5.0',color:'#4b728c',skills:['PHP','Backend fucker'],tags:['admin', 'study','tutoring'],bio:'I can show how to fuck the backend and debugging.',slots:['11:30','14:00','18:00']}
 ];
 
+// Weekly hours shown on My Availability. `dow` is provider_availability's
+// day_of_week: 0 = Sunday .. 6 = Saturday (JavaScript Date.getDay()).
 const availability = [
-  {day:'Monday',enabled:true,start:'09:00',end:'16:00'},
-  {day:'Tuesday',enabled:true,start:'10:00',end:'18:00'},
-  {day:'Wednesday',enabled:true,start:'09:00',end:'15:00'},
-  {day:'Thursday',enabled:false,start:'09:00',end:'17:00'},
-  {day:'Friday',enabled:true,start:'14:00',end:'18:00'},
-  {day:'Saturday',enabled:false,start:'09:00',end:'12:00'},
-  {day:'Sunday',enabled:false,start:'09:00',end:'12:00'}
+  {day:'Monday',dow:1,enabled:true,start:'09:00',end:'16:00'},
+  {day:'Tuesday',dow:2,enabled:true,start:'10:00',end:'18:00'},
+  {day:'Wednesday',dow:3,enabled:true,start:'09:00',end:'15:00'},
+  {day:'Thursday',dow:4,enabled:false,start:'09:00',end:'17:00'},
+  {day:'Friday',dow:5,enabled:true,start:'14:00',end:'18:00'},
+  {day:'Saturday',dow:6,enabled:false,start:'09:00',end:'12:00'},
+  {day:'Sunday',dow:0,enabled:false,start:'09:00',end:'12:00'}
 ];
 
 // Booked appointments — seeded demo meetings plus anything confirmed on the booking page.
@@ -156,6 +158,9 @@ document.querySelectorAll('[data-page-link]').forEach(btn=>btn.addEventListener(
 
 function priorityClass(priority){return priority.toLowerCase()}
 function formatDate(value){return new Date(`${value}T12:00:00`).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
+/* Guests keep the seeded demo arrays at the top of this file; a signed-in
+   session swaps them for the rows the server stores (loadTasks / loadAvailability). */
+const isSignedIn=()=>document.documentElement.dataset.auth==='user';
 
 function renderDashboardTasks(){
   const list=document.querySelector('#dashboard-task-list');
@@ -512,6 +517,88 @@ window.__reminders={
 };
 setInterval(()=>checkReminders(false),60000);
 
+/* ============================================================
+   TASK PERSISTENCE — the kanban posts every change to tasks.php
+   Guests skip all of it and keep the demo board above.
+   ============================================================ */
+async function loadTasks(){
+  if(!isSignedIn())return;
+  try{
+    const res=await fetch('tasks.php',{credentials:'same-origin'});
+    if(res.status===401)return;
+    const data=await res.json();
+    if(!data.success)return;
+    tasks.splice(0,tasks.length,...(data.tasks||[]));
+    renderTasks();
+    buildCalendar();
+  }catch(err){/* offline — the demo board stays up */}
+}
+
+/* Adds a locally-built task (create form, delete undo, weekly copy) and gives
+   it a real id. On failure the task is dropped again so the board never shows
+   something the server refused to store. */
+function createTaskOnServer(task){
+  if(!isSignedIn())return Promise.resolve(null);
+  const sentStatus=task.status;
+  task.serverPending=true;
+  task._create=fetch('tasks.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    action:'create',title:task.title,description:task.description,deadline:task.deadline,
+    priority:task.priority,status:sentStatus,category:task.category,repeat:!!task.repeat
+  })}).then(async res=>{
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){
+      const i=tasks.indexOf(task);
+      if(i>-1)tasks.splice(i,1);
+      task.serverPending=false;
+      renderTasks();
+      showToast(data.message||'Could not save the task');
+      return null;
+    }
+    task.id=data.task.id;
+    task.serverPending=false;
+    // the status may have moved while the create was still in flight
+    if(task.status!==sentStatus)saveTaskStatus(task,task.status);
+    renderTasks();
+    return task.id;
+  }).catch(()=>{
+    task.serverPending=false;
+    const i=tasks.indexOf(task);
+    if(i>-1)tasks.splice(i,1);
+    renderTasks();
+    showToast('Could not reach the server');
+    return null;
+  });
+  return task._create;
+}
+
+/* Drag & drop, the list dropdown, the check buttons and zen mode all land
+   here, so this is the single place a status change reaches the server. */
+async function saveTaskStatus(task,status){
+  if(!isSignedIn()||task.serverPending)return;
+  try{
+    const res=await fetch('tasks.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status',id:task.id,status})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success)throw new Error(data.message||'save failed');
+  }catch(err){
+    // the board is ahead of the database — put it back in step
+    showToast('Could not save that change');
+    loadTasks();
+  }
+}
+
+async function deleteTaskOnServer(task){
+  if(!isSignedIn())return;
+  let id=task.id;
+  if(task.serverPending&&task._create){
+    // wait for the create to land so we delete the row it actually made
+    id=await task._create;
+    if(!id)return;
+  }
+  try{
+    await fetch('tasks.php',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  }catch(err){/* the next loadTasks() re-syncs the board */}
+}
+
 function filteredTasks(){
   const search=(document.querySelector('#task-search')?.value||'').toLowerCase();
   const priority=document.querySelector('#priority-filter')?.value||'all';
@@ -551,12 +638,15 @@ function spawnRecurring(task){
   if(!task||!task.repeat)return null;
   const spawned=CORE.recurringCopy(task,Date.now()+(recurringSeq++));
   tasks.push(spawned);
+  createTaskOnServer(spawned);
   return spawned;
 }
 function unspawnRecurring(spawned){
   if(!spawned)return;
   const i=tasks.indexOf(spawned);
   if(i>-1)tasks.splice(i,1);
+  // undoing a completion must not leave next week's copy behind on the server
+  deleteTaskOnServer(spawned);
 }
 /* shared transition used by every completion path (check, drop, list, zen):
    applies the status change, spawns the weekly copy when needed, plays the
@@ -565,18 +655,30 @@ function transitionTask(task,nextStatus,message){
   const prev=task.status;
   if(prev===nextStatus)return {undo:null,changed:false};
   task.status=nextStatus;
+  saveTaskStatus(task,nextStatus);
   const spawned=nextStatus==='Completed'?spawnRecurring(task):null;
   renderTasks();
   if(nextStatus==='Completed')playTaskSound();
   const finalMessage=spawned?'Task completed — next week’s copy is scheduled':message;
-  return {changed:true,undo:()=>{task.status=prev;unspawnRecurring(spawned);renderTasks();},message:finalMessage};
+  return {changed:true,undo:()=>{task.status=prev;saveTaskStatus(task,prev);unspawnRecurring(spawned);renderTasks();},message:finalMessage};
 }
 
 document.addEventListener('click',e=>{
   const complete=e.target.closest('[data-complete]');
   if(complete){const task=tasks.find(t=>t.id===Number(complete.dataset.complete));if(task){const next=task.status==='Completed'?'To do':'Completed';const t=transitionTask(task,next,next==='Completed'?'Task completed — nice work!':'Task moved back to your list');if(t.changed)showToast(t.message,t.undo);}}
   const del=e.target.closest('[data-delete-task]');
-  if(del){const index=tasks.findIndex(t=>t.id===Number(del.dataset.deleteTask));const [removed]=tasks.splice(index,1);renderTasks();showToast('Task deleted',()=>{tasks.splice(index,0,removed);renderTasks();});}
+  if(del){
+    const index=tasks.findIndex(t=>t.id===Number(del.dataset.deleteTask));
+    if(index<0)return;
+    const [removed]=tasks.splice(index,1);
+    renderTasks();
+    deleteTaskOnServer(removed);
+    showToast('Task deleted',()=>{
+      tasks.splice(index,0,removed);
+      renderTasks();
+      createTaskOnServer(removed);
+    });
+  }
 });
 
 // Kanban drag & drop — dropping a card into another column changes its status
@@ -663,7 +765,23 @@ document.querySelectorAll('[data-action="new-task"]').forEach(b=>b.addEventListe
 document.querySelectorAll('[data-action="new-slot"]').forEach(b=>b.addEventListener('click',()=>openModal('#slot-modal')));
 document.querySelectorAll('[data-close-modal]').forEach(b=>b.addEventListener('click',closeModals));
 
-document.querySelector('#task-form').addEventListener('submit',e=>{e.preventDefault();tasks.unshift({id:Date.now(),title:document.querySelector('#new-task-title').value,description:document.querySelector('#new-task-description').value||'No description added.',deadline:document.querySelector('#new-task-deadline').value,priority:document.querySelector('#new-task-priority').value,status:document.querySelector('#new-task-status').value,category:document.querySelector('#new-task-category').value,repeat:document.querySelector('#new-task-repeat')?.checked||false});e.target.reset();closeModals();renderTasks();showToast('Task created successfully');});
+document.querySelector('#task-form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const task={
+    id:Date.now(),
+    title:document.querySelector('#new-task-title').value,
+    description:document.querySelector('#new-task-description').value||'No description added.',
+    deadline:document.querySelector('#new-task-deadline').value||TODAY,
+    priority:document.querySelector('#new-task-priority').value,
+    status:document.querySelector('#new-task-status').value,
+    category:document.querySelector('#new-task-category').value,
+    repeat:document.querySelector('#new-task-repeat')?.checked||false
+  };
+  tasks.unshift(task);
+  e.target.reset();closeModals();renderTasks();
+  createTaskOnServer(task);
+  showToast('Task created successfully');
+});
 
 document.querySelector('#slot-form').addEventListener('submit',e=>{e.preventDefault();const date=document.querySelector('#slot-date').value;const start=document.querySelector('#slot-start').value;const end=document.querySelector('#slot-end').value;if(end<=start){showToast('End time must be after the start time');return}e.target.reset();closeModals();showToast(`Availability published for ${formatDate(date)}, ${start}–${end}`);});
 
@@ -975,8 +1093,69 @@ document.querySelector('#provider-chips').addEventListener('click',e=>{
   renderProviders(filteredProviders());
 });
 
-function renderAvailability(){document.querySelector('#availability-days').innerHTML=availability.map((d,i)=>`<div class="availability-day"><strong>${d.day}</strong><label class="switch-row"><input data-day-toggle="${i}" type="checkbox" ${d.enabled?'checked':''} aria-label="Enable ${d.day}"><span></span></label><div class="hours"><input type="time" value="${d.start}" aria-label="${d.day} start time" ${d.enabled?'':'disabled style="opacity:.4"'}><span>to</span><input type="time" value="${d.end}" aria-label="${d.day} end time" ${d.enabled?'':'disabled style="opacity:.4"'}></div><button class="remove-hour" aria-label="Remove ${d.day} hours"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('')}
-document.querySelector('#availability-days').addEventListener('change',e=>{if(e.target.matches('[data-day-toggle]')){availability[Number(e.target.dataset.dayToggle)].enabled=e.target.checked;renderAvailability();showToast('Availability updated');}});
+/* ============================================================
+   AVAILABILITY PERSISTENCE — My Availability posts the whole week
+   to availability.php (one row per weekday, 0 = Sunday).
+   ============================================================ */
+function renderAvailability(){document.querySelector('#availability-days').innerHTML=availability.map((d,i)=>`<div class="availability-day"><strong>${d.day}</strong><label class="switch-row"><input data-day-toggle="${i}" type="checkbox" ${d.enabled?'checked':''} aria-label="Enable ${d.day}"><span></span></label><div class="hours"><input type="time" data-day-time="${i}" data-part="start" value="${d.start}" aria-label="${d.day} start time" ${d.enabled?'':'disabled style="opacity:.4"'}><span>to</span><input type="time" data-day-time="${i}" data-part="end" value="${d.end}" aria-label="${d.day} end time" ${d.enabled?'':'disabled style="opacity:.4"'}></div><button class="remove-hour" aria-label="Remove ${d.day} hours"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('')}
+
+/* Merges the stored week into the seven slots above. Days the server has not
+   seen yet keep the demo hours, so a provider opens a sensible schedule and
+   their first save persists all seven rows. */
+async function loadAvailability(){
+  if(!isSignedIn()||!(AUTH.permissions&&AUTH.permissions.manageOffers))return;
+  try{
+    const res=await fetch('availability.php',{credentials:'same-origin'});
+    if(res.status!==200)return;
+    const data=await res.json();
+    if(!data.success||!Array.isArray(data.days))return;
+    data.days.forEach(row=>{
+      const slot=availability.find(d=>d.dow===row.day);
+      if(slot){slot.enabled=!!row.enabled;slot.start=row.start;slot.end=row.end;}
+    });
+    renderAvailability();
+  }catch(err){/* offline — the demo week stays up */}
+}
+
+async function saveAvailability(){
+  /* the demo week still toasts for guests, it just has nowhere to go */
+  if(!isSignedIn()||!(AUTH.permissions&&AUTH.permissions.manageOffers)){
+    showToast('Availability updated');
+    return;
+  }
+  const days=availability.map(d=>({day:d.dow,enabled:!!d.enabled,start:d.start,end:d.end}));
+  try{
+    const res=await fetch('availability.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({days})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){showToast(data.message||'Could not save your availability');return;}
+    showToast(data.message||'Availability updated');
+  }catch(err){showToast('Could not reach the server');}
+}
+
+document.querySelector('#availability-days').addEventListener('change',e=>{
+  const toggle=e.target.closest('[data-day-toggle]');
+  if(toggle){
+    availability[Number(toggle.dataset.dayToggle)].enabled=toggle.checked;
+    renderAvailability();
+    saveAvailability();
+    return;
+  }
+  const time=e.target.closest('[data-day-time]');
+  if(!time)return;
+  const day=availability[Number(time.dataset.dayTime)];
+  if(!day||!time.value)return;
+  const part=time.dataset.part==='end'?'end':'start';
+  const previous=day[part];
+  day[part]=time.value;
+  if(day.start>=day.end){
+    // reject it the way the slot form does, and put the old hours back
+    day[part]=previous;
+    showToast('End time must be after the start time');
+    renderAvailability();
+    return;
+  }
+  saveAvailability();
+});
 document.querySelector('#copy-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText('https://planify.ma/abderrahmane')}catch{}showToast('Booking link copied');});
 
 // ---- Settings: tab switching ----
@@ -1342,6 +1521,8 @@ checkSessionStatus().then(state=>{
     loadOffers();
     loadBookings();
     loadConversations();
+    loadTasks();
+    loadAvailability();
     if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
   }else{
     document.documentElement.dataset.auth='guest';
