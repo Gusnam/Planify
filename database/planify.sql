@@ -227,6 +227,7 @@ CREATE TABLE `creator_actions` (
 
 ALTER TABLE `appointments`
   ADD PRIMARY KEY (`appointments_id`),
+  ADD UNIQUE KEY `uq_appointment_slot` (`service_id`,`student_id`,`appointment_datetime`),
   ADD KEY `appointments_id` (`appointments_id`),
   ADD KEY `student_id` (`student_id`),
   ADD KEY `fk_appointments_service` (`service_id`);

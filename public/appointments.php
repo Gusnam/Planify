@@ -145,6 +145,9 @@ if ($method === 'POST') {
                 fail(400, 'You cannot book your own offer.');
             }
 
+            // The friendly pre-check: it answers the common case with a clean
+            // 409. It is not the guarantee — two requests can both read zero
+            // here, which is why uq_appointment_slot is what actually says no.
             $stmt = $cnx->prepare(
                 "SELECT COUNT(*) FROM appointments
                  WHERE service_id = ? AND student_id = ? AND appointment_datetime = ?"
@@ -159,7 +162,17 @@ if ($method === 'POST') {
                 "INSERT INTO appointments (service_id, student_id, appointment_datetime, status)
                  VALUES (?, ?, ?, ?)"
             );
-            $stmt->execute([$serviceId, $userId, $when, $status]);
+            try {
+                $stmt->execute([$serviceId, $userId, $when, $status]);
+            } catch (PDOException $e) {
+                // Lost the race — the unique key rejected the second insert.
+                // 1062 is MySQL/MariaDB's duplicate-entry code; anything else
+                // still falls through to the 500 below.
+                if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                    fail(409, 'You already booked that slot.');
+                }
+                throw $e;
+            }
 
             echo json_encode([
                 'success' => true,
