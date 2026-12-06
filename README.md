@@ -111,7 +111,6 @@ Planify/
 │   ├── index.php              # intro + app shell (SVG sprite, hash-routed pages)
 │   ├── login.php              # sign in — one field: e-mail / phone / username + SSO
 │   ├── register.php           # sign up — first/last name, username, e-mail, confirm password + SSO
-│   ├── dashboard.php          # dashboard view
 │   ├── manifest.json · icons/ # PWA manifest + 192/512/maskable icons
 │   └── assets/
 │       ├── css/planify.css    # tokens, themes, glass, print
