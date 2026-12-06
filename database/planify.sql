@@ -217,6 +217,20 @@ CREATE TABLE `creator_actions` (
   `Date_created_Action` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `login_attempts`
+-- (rejected sign-ins, one row per wrong password — the sign-in throttle)
+--
+
+CREATE TABLE `login_attempts` (
+  `id` int(11) NOT NULL,
+  `identity` varchar(150) NOT NULL,
+  `ip` varchar(45) NOT NULL DEFAULT '',
+  `attempted_at` datetime NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 --
 -- Indexes for dumped tables
 --
@@ -310,6 +324,15 @@ ALTER TABLE `creator_actions`
   ADD KEY `creator_actions_target` (`target_user_id`);
 
 --
+-- Indexes for table `login_attempts`
+--
+ALTER TABLE `login_attempts`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_login_attempts_identity` (`identity`,`attempted_at`),
+  ADD KEY `idx_login_attempts_ip` (`ip`,`attempted_at`),
+  ADD KEY `idx_login_attempts_at` (`attempted_at`);
+
+--
 -- AUTO_INCREMENT for dumped tables
 --
 
@@ -378,6 +401,12 @@ ALTER TABLE `messages`
 -- AUTO_INCREMENT for table `creator_actions`
 --
 ALTER TABLE `creator_actions`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `login_attempts`
+--
+ALTER TABLE `login_attempts`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --

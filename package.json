@@ -2,11 +2,12 @@
   "name": "planify-front-end",
   "version": "1.0.0",
   "private": true,
-  "description": "Planify front-end prototype — unit tests (node:test) + Playwright e2e smoke",
+  "description": "Planify front-end prototype — unit tests (node:test) + e2e suites over HTTP",
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
-    "test:e2e": "node tests/e2e/smoke.js"
+    "test:e2e": "node tests/e2e/smoke.js && node tests/e2e/rate-limit.js",
+    "test:ratelimit": "node tests/e2e/rate-limit.js"
   },
   "license": "MIT"
 }

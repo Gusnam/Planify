@@ -2,6 +2,7 @@
 // controllers/AuthController.php
 // connect to the database
 require_once __DIR__ . '/../models/User.php';
+require_once __DIR__ . '/../models/LoginAttempt.php';
 
 function verifyEmail($email, $registrationType, $university = null) {
     $email = strtolower(trim($email));
@@ -110,14 +111,37 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             exit('Please enter your identity and password.');
         }
 
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+
+        // Too many recent failures for this identity or this address: refuse
+        // before the account is looked up or the hash is touched, and do NOT
+        // record the refusal — recording it would let anyone keep a victim
+        // locked out forever by hammering their name.
+        $lockout = loginLockoutState($identity, $ip);
+        if ($lockout['retry'] > 0) {
+            http_response_code(429);
+            header('Retry-After: ' . $lockout['retry']);
+            exit('Too many failed sign-in attempts. Try again in ' . $lockout['retry'] . ' seconds.');
+        }
+
         // Find account using email, username or phone number
         $user = findUserByIdentity($identity);
 
+        // An unknown name still pays for one hash comparison (against a decoy),
+        // so reply timing cannot be used to probe which accounts exist.
+        $hash = $user ? $user['password_hash'] : LOGIN_DECOY_HASH;
+        $verified = password_verify($password, $hash);
+
         // Verify account and password
-        if (!$user || !password_verify($password, $user['password_hash'])) {
+        if (!$user || !$verified) {
+            recordLoginFailure($identity, $ip);
             http_response_code(401);
             exit('Invalid identity or password.');
         }
+
+        // A correct password empties this identity's slate of failures, so a
+        // user who mistyped a few times is never left waiting out a lockout.
+        clearLoginFailures($identity);
 
         // A creator ban locks the account out entirely
         if (!empty($user['banned'])) {
