@@ -39,7 +39,7 @@ if (isset($_SESSION['user_id'])) {
     $_SESSION['role'] = $role;
     touchActivity($userId);
 
-    // Creators get one extra capability flag the front-end gates on.
+    // Creators get one extra capability flag the interface gates on.
     $permissions = rolePermissions($role);
 
     echo json_encode([

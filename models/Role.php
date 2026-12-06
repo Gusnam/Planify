@@ -285,7 +285,7 @@ function recordRoleChange($userId, $action, $from, $to) {
 }
 
 /* ------------------------------------------------------------------
-   What each role is allowed to do — the front-end gates on this.
+   What each role is allowed to do — the interface gates on this.
    ------------------------------------------------------------------ */
 function rolePermissions($role) {
     $role = roleNormalize($role);

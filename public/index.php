@@ -105,7 +105,7 @@
         <a class="secondary-button lg" href="#intro-features">See how it works</a>
       </div>
       <div class="dateline reveal" style="--d:.32s" aria-hidden="true">
-        <span>Est. 2026</span><span>6 connected screens</span><span>Front-end prototype</span><span>Built for focus</span>
+        <span>Est. 2026</span><span>6 connected screens</span><span>PHP + MySQL</span><span>Built for focus</span>
       </div>
       <div class="scroll-cue reveal" style="--d:.4s"><span class="mouse"><i></i></span><small>Scroll to explore</small></div>
     </section>
@@ -138,7 +138,7 @@
       <div class="preview-stage">
         <div class="preview-window reveal" data-tilt style="--d:.16s">
           <div class="pw-top"><i></i><i></i><i></i><span>planify — live dashboard</span></div>
-          <iframe class="preview-frame" src="index.php#dashboard" title="Interactive Planify dashboard prototype" loading="lazy"></iframe>
+          <iframe class="preview-frame" src="index.php#dashboard" title="Interactive Planify dashboard" loading="lazy"></iframe>
         </div>
       </div>
     </section>

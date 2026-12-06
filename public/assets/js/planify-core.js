@@ -200,7 +200,7 @@
     var fmtDate = function (d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()); };
     var stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + 'T' +
       pad(now.getUTCHours()) + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + 'Z';
-    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Planify//Front-end prototype//EN',
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Planify//Task and Appointment Management System//EN',
       'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Planify'];
     meetings.forEach(function (m) {
       var start = new Date(m.date + 'T' + m.time + ':00');

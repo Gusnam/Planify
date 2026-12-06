@@ -957,7 +957,7 @@ function buildICS(){
   const fmtDate=d=>`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
   const now=new Date();
   const stamp=`${now.getUTCFullYear()}${p(now.getUTCMonth()+1)}${p(now.getUTCDate())}T${p(now.getUTCHours())}${p(now.getUTCMinutes())}${p(now.getUTCSeconds())}Z`;
-  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planify//Front-end prototype//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Planify'];
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Planify//Task and Appointment Management System//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Planify'];
   meetings.forEach(m=>{
     const start=new Date(`${m.date}T${m.time}:00`);
     const end=new Date(start.getTime()+60*60*1000);

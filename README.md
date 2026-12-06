@@ -3,7 +3,7 @@
   <h1>Planify</h1>
   <p><strong>Task &amp; Appointment Management System</strong></p>
   <p>Paper-warm, keyboard-first workspace for tasks, appointments, calendars and deep focus.<br/>
-  A dependency-free front-end prototype — real interactions, real data flow, no frameworks.</p>
+  A dependency-free full-stack application — real interactions, real data flow, no frameworks.</p>
 
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=dark&amp;theme=neutral&amp;font=fira-code"><img alt="Branches" src="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=light&amp;theme=neutral&amp;font=fira-code"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=dark&amp;font=fira-code"><img alt="Contributors" src="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=light&amp;font=fira-code"></picture>
@@ -34,7 +34,7 @@ Planify is a study-planner for students: track assignments on a kanban board, ke
 - **Reminders & sound** — Web Notifications for deadlines and meetings (once per event), configurable cue sounds, a sound *target* (timer vs. task events) and optional quiet hours.
 - **Real authentication screens** — sign-up with **first name + last name**, a username and confirm password, sign-in through a single field that accepts **e-mail, phone or username**, plus Outlook/Gmail SSO. University sign-up still validates the address against the student format of **7 Moroccan institutions** (EMSI, UM5, UCA, UAE, USMBA, H2C, UIT), and the phone number moved to **Settings → Security**, where it works as a second-factor verification tool.
 - **Keyboard-first** — `⌘K` command palette over pages, tasks and actions, a `?` help sheet, and `G`-chords to jump anywhere.
-- **A demo that ships no personal data** — boot as a generated guest, `Planifier 5426`, persisted locally across the greeting, sidebar and profile.
+- **Guest mode ships no personal data** — boot without an account as a generated guest, `Planifier 5426`, persisted locally across the greeting, sidebar and profile.
 
 ## A look inside
 
@@ -79,23 +79,23 @@ Planify is a study-planner for students: track assignments on a kanban board, ke
 
 ## Built without a build step
 
-Plain HTML, CSS and JavaScript — no framework, no bundler, no dependencies at runtime.
+Plain PHP, CSS and JavaScript — no framework, no bundler, no dependencies at runtime.
 
 - `planify-core.js` — pure logic (ranking, stats, focus summaries, ICS, reminders) as a UMD module.
 - `universities.js` — the 7-institution e-mail rulebook (domain, separator, case), also UMD.
 - `planify.js` — UI wiring: hash routing, views, kanban, booking, zen mode, palette, theming.
 - `planify.css` — design tokens, light/dark re-declarations, glass recipe, print rules.
-- State persists in `localStorage`; the demo workspace is seeded (deadlines, meetings, focus history) so every screen has something real to show.
+- Signed-in work — tasks, availability, offers, appointments and messages — lives in MySQL; UI preferences and focus history persist in `localStorage`, and seeded sample data keeps every screen populated from the first run.
 
 ## Getting started
 
 ```bash
 git clone https://github.com/Gusnam/Planify-Task-Appointment-Management-System.git
 cd Planify-Task-Appointment-Management-System
-php -S localhost:8000 -t public
+php -S localhost:8000
 ```
 
-Open **http://localhost:8000/index.php** — the intro plays once, then the workspace. The pages are plain HTML; PHP is only the file server. Auth screens: `/login.php` (one field — e-mail, phone or username) and `/register.php` (username + confirm password); any valid-looking details sign you straight in.
+Open **http://localhost:8000/public/index.php** — the intro plays once, then the workspace. The server runs from the repository root so the pages can reach `controllers/` (schema in `database/`). Auth is real: `/public/login.php` (one field — e-mail, phone or username) and `/public/register.php` (first and last name, username, e-mail, password + confirmation), validated server-side.
 
 ## Testing
 
@@ -107,18 +107,26 @@ Beyond automation, the UI passes a manual battery at 1440 / 820 / 390 px — int
 
 ```
 Planify/
-├── public/
-│   ├── index.php              # intro + app shell (SVG sprite, hash-routed pages)
-│   ├── login.php              # sign in — one field: e-mail / phone / username + SSO
-│   ├── register.php           # sign up — first/last name, username, e-mail, confirm password + SSO
-│   ├── manifest.json · icons/ # PWA manifest + 192/512/maskable icons
+├── public/                     # web root — pages, assets, PWA manifest
+│   ├── index.php               # intro + app shell (SVG sprite, hash-routed pages)
+│   ├── login.php               # sign in — one field: e-mail / phone / username + SSO
+│   ├── register.php            # sign up — first/last name, username, e-mail, confirm password + SSO
+│   ├── tasks.php · availability.php · appointments.php    # JSON endpoints
+│   ├── messages.php · ratings.php · services.php · moderation.php
+│   ├── session-status.php · logout.php
+│   ├── manifest.json           # PWA manifest (icons in assets/icons/)
 │   └── assets/
-│       ├── css/planify.css    # tokens, themes, glass, print
+│       ├── css/planify.css     # tokens, themes, glass, print
 │       └── js/
-│           ├── planify-core.js    # pure logic (UMD)
-│           ├── universities.js    # institution rules + validators (UMD)
-│           └── planify.js         # UI wiring and views
+│           ├── planify-core.js # pure logic (UMD)
+│           ├── universities.js # institution rules + validators (UMD)
+│           ├── planify.js      # UI wiring and views
+│           └── profile.js      # profile & settings forms
+├── controllers/                # Auth + User endpoints (sessions, validation)
+├── models/                     # User · Role · LoginAttempt
+├── config/database.php         # PDO connection
+├── database/                   # schema + migrations
+├── tests/                      # unit (node:test) + e2e over HTTP
 ├── media/                      # gallery stills + teaser renders (GIF / MP4)
-├── .github/workflows/ci.yml   # JS syntax check on every push
-└── FRONTEND.md                # full design-system & feature documentation
+└── .github/workflows/ci.yml    # JS syntax check on every push
 ```

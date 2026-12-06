@@ -195,7 +195,7 @@
     renderStrength();
     syncMethodVisibility();
 
-    /* Outlook / Gmail sign-up — front-end prototype: straight to the workspace */
+    /* Outlook / Gmail sign-up — straight to the workspace */
     document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
     document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
 
