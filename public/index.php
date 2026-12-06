@@ -99,7 +99,18 @@
       </nav>
     </header>
 
+    <!-- category chips — filter the browse grid below (DesignBookmark layout) -->
+    <div class="intro-chips reveal" role="group" aria-label="Categories">
+      <button type="button" class="intro-chip active" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="intro-chip" data-filter="tasks" aria-pressed="false">Tasks</button>
+      <button type="button" class="intro-chip" data-filter="calendar" aria-pressed="false">Calendar</button>
+      <button type="button" class="intro-chip" data-filter="booking" aria-pressed="false">Booking</button>
+      <button type="button" class="intro-chip" data-filter="insights" aria-pressed="false">Insights</button>
+      <button type="button" class="intro-chip" data-filter="account" aria-pressed="false">Account</button>
+    </div>
+
     <section class="intro-hero" id="intro-top">
+      <div class="intro-blobs" aria-hidden="true"><i></i><i></i></div>
       <span class="kicker reveal">Tasks · Calendar · Booking in one place</span>
       <h1 class="reveal" style="--d:.08s">Plan your day.<br><em>Own your time.</em></h1>
       <p class="reveal" style="--d:.16s">Planify keeps your assignments, appointments and availability in one calm workspace — built for students and service providers who juggle everything at once.</p>
@@ -107,11 +118,31 @@
         <button class="primary-button lg" data-enter-app>Open Planify <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
         <a class="secondary-button lg" href="#intro-features">See how it works</a>
       </div>
+      <div class="hero-figures reveal" style="--d:.3s">
+        <figure class="hero-figure"><strong data-count="7">0</strong><figcaption>people already planning</figcaption></figure>
+        <figure class="hero-figure"><strong data-count="3">0</strong><figcaption>providers ready to book</figcaption></figure>
+        <figure class="hero-figure"><strong data-count="6">0</strong><figcaption>connected screens</figcaption></figure>
+      </div>
       <div class="dateline reveal" style="--d:.32s" aria-hidden="true">
         <span>Est. 2026</span><span>6 connected screens</span><span>PHP + MySQL</span><span>Built for focus</span>
       </div>
       <div class="scroll-cue reveal" style="--d:.4s"><span class="mouse"><i></i></span><small>Scroll to explore</small></div>
     </section>
+
+    <!-- "what's new" marquee strip — pauses on hover, static under reduced motion -->
+    <div class="intro-ticker reveal">
+      <span class="strip-label">Fresh in Planify</span>
+      <div class="ticker-viewport">
+        <div class="ticker-track">
+          <div class="ticker-seq">
+            <span>Dark mode</span><i></i><span>Zen focus mode</span><i></i><span>4 design versions</span><i></i><span>Role-based access</span><i></i><span>Live availability links</span><i></i><span>Offer booking</span><i></i><span>Team chat</span><i></i><span>Insights &amp; trends</span><i></i><span>Profile banners</span><i></i><span>Phone verification</span><i></i><span>Toasts with undo</span><i></i><span>Keyboard-first board</span><i></i>
+          </div>
+          <div class="ticker-seq" aria-hidden="true">
+            <span>Dark mode</span><i></i><span>Zen focus mode</span><i></i><span>4 design versions</span><i></i><span>Role-based access</span><i></i><span>Live availability links</span><i></i><span>Offer booking</span><i></i><span>Team chat</span><i></i><span>Insights &amp; trends</span><i></i><span>Profile banners</span><i></i><span>Phone verification</span><i></i><span>Toasts with undo</span><i></i><span>Keyboard-first board</span><i></i>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <section class="intro-section" id="intro-features">
       <p class="eyebrow reveal">Everything you need</p>
@@ -135,6 +166,53 @@
       </div>
     </section>
 
+    <!-- browse grid — chips above filter these cards; each jumps into the app -->
+    <section class="intro-section" id="intro-browse">
+      <p class="eyebrow reveal">Browse the workspace</p>
+      <div class="browse-head reveal" style="--d:.08s">
+        <h2>Jump to any corner</h2>
+        <span class="browse-state" id="browse-state" aria-live="polite">6 areas</span>
+      </div>
+      <div class="browse-grid">
+        <a class="browse-card reveal" href="#tasks" data-goto="tasks" data-cat="tasks" style="--d:.06s">
+          <span class="browse-tag">Tasks</span>
+          <h3>Smart tasks</h3>
+          <p>Board or list, priorities, deadlines and categories — auto-ranked into an “Up next” queue so nothing slips.</p>
+          <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
+        </a>
+        <a class="browse-card reveal" href="#calendar" data-goto="calendar" data-cat="calendar" style="--d:.12s">
+          <span class="browse-tag">Calendar</span>
+          <h3>Shared calendar</h3>
+          <p>One timeline for classes, syncs and study sessions — sitting right beside the tasks they belong to.</p>
+          <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
+        </a>
+        <a class="browse-card reveal" href="#booking" data-goto="booking" data-cat="booking" style="--d:.18s">
+          <span class="browse-tag">Booking</span>
+          <h3>Book a meeting</h3>
+          <p>See who is free this week and grab a slot that works for both sides — no back-and-forth messages.</p>
+          <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
+        </a>
+        <a class="browse-card reveal" href="#offers" data-goto="offers" data-cat="booking" style="--d:.24s">
+          <span class="browse-tag">Booking</span>
+          <h3>Offers &amp; services</h3>
+          <p>Publish what you offer and take bookings that land straight in your calendar.</p>
+          <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
+        </a>
+        <a class="browse-card reveal" href="#insights" data-goto="insights" data-cat="insights" style="--d:.3s">
+          <span class="browse-tag">Insights</span>
+          <h3>Insights &amp; trends</h3>
+          <p>Completion rates, busy days and booking momentum — the numbers behind your week.</p>
+          <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
+        </a>
+        <a class="browse-card reveal" href="#settings" data-goto="settings" data-cat="account" style="--d:.36s">
+          <span class="browse-tag">Account</span>
+          <h3>Roles &amp; settings</h3>
+          <p>Student, service provider or the earned combination — each role sees its own tools, theme and text size.</p>
+          <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
+        </a>
+      </div>
+    </section>
+
     <section class="intro-section" id="intro-preview">
       <p class="eyebrow reveal">A look inside</p>
       <h2 class="reveal" style="--d:.08s">Designed to feel effortless</h2>
@@ -146,10 +224,28 @@
       </div>
     </section>
 
-    <section class="intro-section intro-stats">
+    <section class="intro-section intro-stats" id="intro-stats">
       <div class="stat reveal"><strong data-count="6">0</strong><span>connected screens</span></div>
       <div class="stat reveal" style="--d:.1s"><strong data-count="72" data-suffix="%">0</strong><span>weekly plan completed</span></div>
       <div class="stat reveal" style="--d:.2s"><strong data-count="8" data-suffix="+">0</strong><span>bookings every month</span></div>
+    </section>
+
+    <!-- "the weekly drop" newsletter block (DesignBookmark layout) -->
+    <section class="intro-section intro-drop">
+      <div class="drop-card reveal">
+        <div class="drop-copy">
+          <p class="eyebrow">The weekly drop</p>
+          <h2>One email, every Friday.</h2>
+          <p>Release notes, booking tips and new templates — the week worth of Planify in a two-minute read.</p>
+        </div>
+        <form class="drop-form" id="drop-form">
+          <label class="drop-label" for="drop-email">Email address</label>
+          <input id="drop-email" name="email" type="email" required placeholder="you@campus.edu" autocomplete="email">
+          <button class="primary-button" type="submit">Join the list</button>
+          <p class="drop-note">No spam, no sharing. One drop a week — unsubscribe any time.</p>
+          <p class="drop-sent" role="status"><i aria-hidden="true"></i>You're on the list — first drop lands Friday.</p>
+        </form>
+      </div>
     </section>
 
     <section class="intro-section intro-final">
@@ -161,7 +257,43 @@
       </div>
     </section>
 
-    <footer class="intro-footer"><span>© 2026 Planify</span><span>Tasks · Appointments · Availability</span></footer>
+    <footer class="intro-footer">
+      <div class="foot-brand">
+        <a class="brand" href="#intro-top" aria-label="Planify home">
+          <span class="brand-mark"><i></i><i></i><i></i></span>
+          <strong>Planify</strong>
+        </a>
+        <p>Tasks · Appointments · Availability — one calm workspace for students and service providers.</p>
+      </div>
+      <nav class="foot-col" aria-label="Guides">
+        <strong>Guides</strong>
+        <a href="#intro-features">How it works</a>
+        <a href="#intro-browse">Browse the app</a>
+        <a href="#intro-preview">Live preview</a>
+        <a href="#intro-stats">By the numbers</a>
+      </nav>
+      <nav class="foot-col" aria-label="Legal">
+        <strong>Legal</strong>
+        <button type="button" data-legal="privacy">Privacy</button>
+        <button type="button" data-legal="terms">Terms</button>
+        <button type="button" data-legal="cookies">Cookies</button>
+      </nav>
+      <div class="foot-base">
+        <span>© 2026 Planify</span>
+        <span>Tasks · Appointments · Availability</span>
+      </div>
+    </footer>
+
+    <!-- legal notices open above the intro -->
+    <div class="legal-pop" id="legal-pop" hidden>
+      <div class="legal-backdrop" data-legal-close></div>
+      <section class="legal-card" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+        <button type="button" class="legal-x" data-legal-close aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+        <p class="eyebrow">Legal</p>
+        <h2 id="legal-title">Privacy</h2>
+        <div class="legal-body" id="legal-body"></div>
+      </section>
+    </div>
   </div>
 
   <div class="app-shell">

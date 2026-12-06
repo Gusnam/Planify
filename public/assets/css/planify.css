@@ -1327,14 +1327,238 @@ a.primary-button,a.secondary-button{text-decoration:none}
 .intro-final .intro-cta{justify-content:center}
 
 .intro-footer{
-  position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;
-  max-width:1080px;margin:0 auto;padding:24px clamp(20px,6vw,40px) 44px;
+  position:relative;z-index:2;display:grid;
+  grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(140px,1fr));
+  gap:clamp(24px,4vw,48px);
+  max-width:1080px;margin:0 auto;padding:36px clamp(20px,6vw,40px) 44px;
   border-top:1px solid var(--ink);color:var(--muted);font-size:.75rem;
+}
+.foot-brand .brand{margin:0 0 10px}
+.foot-brand p{margin:0;max-width:36ch;line-height:1.65}
+.foot-col{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+.foot-col strong{
+  color:var(--ink);font-size:.66rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+}
+.foot-col a,.foot-col button{
+  padding:0;border:0;background:none;color:var(--muted);
+  font:600 .8rem var(--sans);text-decoration:none;cursor:pointer;
+  transition:color .18s ease,transform .18s ease;
+}
+.foot-col a:hover,.foot-col button:hover{color:var(--ink);transform:translateX(3px)}
+.foot-base{
+  grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;
+  padding-top:18px;border-top:1px solid var(--rule);
 }
 
 /* scroll reveal */
 .reveal{opacity:0;transform:translateY(26px);transition:opacity .8s ease var(--d,0s),transform .8s ease var(--d,0s)}
 .reveal.in{opacity:1;transform:none}
+
+/* ============================================================
+   INTRO EXTRAS — category chips, hero figures, "fresh" marquee,
+   browse grid, weekly-drop block, footer columns, legal pop
+   ============================================================ */
+/* category chips strip under the sticky nav */
+.intro-chips{
+  position:relative;z-index:4;display:flex;gap:8px;
+  padding:12px clamp(20px,5vw,64px);
+  border-bottom:1px solid var(--rule);background:var(--paper);
+  overflow-x:auto;scrollbar-width:none;
+}
+.intro-chips::-webkit-scrollbar{display:none}
+.intro-chip{
+  flex:none;padding:7px 15px;border:1px solid var(--rule-2);border-radius:999px;
+  background:var(--card);color:var(--muted);
+  font:700 .68rem var(--sans);letter-spacing:.1em;text-transform:uppercase;
+  white-space:nowrap;cursor:pointer;
+  transition:background .2s ease,color .2s ease,border-color .2s ease,transform .2s ease;
+}
+.intro-chip:hover{transform:translateY(-2px);color:var(--ink);border-color:var(--ink)}
+.intro-chip.active{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+
+/* inline hero proof figures (count-up rides the reveal observer) */
+.hero-figures{
+  display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:30px;
+}
+.hero-figure{
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  min-width:156px;margin:0;padding:14px 22px;
+  border:1px solid var(--rule);border-radius:var(--r);background:var(--card);
+  box-shadow:6px 6px 0 color-mix(in srgb,var(--ink),transparent 92%);
+  transition:transform .25s ease,box-shadow .25s ease;
+}
+.hero-figure:hover{
+  transform:translateY(-4px);
+  box-shadow:8px 11px 0 color-mix(in srgb,var(--ink),transparent 90%);
+}
+.hero-figure strong{font:700 1.7rem var(--serif);letter-spacing:-.02em;line-height:1}
+.hero-figure figcaption{
+  color:var(--muted);font-size:.63rem;font-weight:700;
+  letter-spacing:.1em;text-transform:uppercase;text-align:center;
+}
+
+/* "Fresh in Planify" marquee strip */
+.intro-ticker{
+  position:relative;z-index:2;display:flex;align-items:stretch;
+  max-width:1080px;margin:0 auto;
+  border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);
+}
+.strip-label{
+  flex:none;display:flex;align-items:center;padding:12px 20px;
+  border-right:1px solid var(--ink);background:var(--ink);color:var(--card);
+  font:700 .66rem var(--sans);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;
+}
+.ticker-viewport{flex:1;min-width:0;overflow:hidden;display:flex;align-items:center}
+.ticker-track{display:flex;width:max-content;animation:ticker 36s linear infinite}
+.ticker-viewport:hover .ticker-track{animation-play-state:paused}
+.ticker-seq{display:flex;align-items:center;gap:26px;padding-right:26px}
+.ticker-seq span{
+  color:var(--muted);font-size:.74rem;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;
+}
+.ticker-seq i{width:5px;height:5px;flex:none;border-radius:50%;background:var(--green)}
+@keyframes ticker{from{transform:none}to{transform:translateX(-50%)}}
+
+/* browse grid — filterable cards that jump into the app */
+.browse-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.browse-head h2{margin:0;font:700 clamp(1.9rem,4.2vw,3rem)/1.1 var(--serif);letter-spacing:-.03em}
+.browse-state{
+  color:var(--muted);font-size:.68rem;font-weight:700;
+  letter-spacing:.12em;text-transform:uppercase;
+}
+.browse-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+  gap:14px;margin-top:30px;
+}
+.browse-card{
+  display:flex;flex-direction:column;align-items:flex-start;gap:8px;
+  padding:22px 20px 18px;border:1px solid var(--rule);border-radius:var(--r);
+  background:var(--card);color:inherit;text-align:left;text-decoration:none;cursor:pointer;
+  transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease;
+}
+.browse-card:hover{
+  transform:translateY(-5px);border-color:var(--ink);
+  box-shadow:8px 11px 0 color-mix(in srgb,var(--ink),transparent 90%);
+}
+.browse-card.off{display:none}
+.browse-card.pop{animation:cardPop .45s ease}
+@keyframes cardPop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.browse-tag{
+  padding:4px 10px;border-radius:999px;background:var(--hover-glass);
+  color:var(--green);font-size:.62rem;font-weight:700;
+  letter-spacing:.12em;text-transform:uppercase;
+}
+.browse-card h3{margin:4px 0 0;font:700 1.25rem var(--serif);letter-spacing:-.02em}
+.browse-card p{margin:0;color:var(--muted);font-size:.86rem;line-height:1.6;flex:1}
+.browse-go{
+  display:inline-flex;align-items:center;gap:7px;margin-top:12px;
+  color:var(--ink);font-size:.74rem;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;
+}
+.browse-go .ico{width:14px;height:14px;transition:transform .2s ease}
+.browse-card:hover .browse-go .ico{transform:translateX(4px)}
+
+/* "the weekly drop" newsletter block */
+.intro-drop{max-width:980px}
+.drop-card{
+  display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(24px,4vw,48px);align-items:center;
+  padding:clamp(28px,4vw,44px);border:1px solid var(--ink);border-radius:var(--r);
+  background:var(--card);
+  box-shadow:14px 14px 0 color-mix(in srgb,var(--ink),transparent 90%);
+}
+.drop-copy h2{margin:8px 0 0;font:700 clamp(1.6rem,3vw,2.2rem)/1.12 var(--serif);letter-spacing:-.03em}
+.drop-copy p:not(.eyebrow){margin:14px 0 0;color:var(--muted);font-size:.92rem;line-height:1.65}
+.drop-form{display:flex;flex-direction:column;gap:10px}
+.drop-label{
+  color:var(--ink);font-size:.66rem;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;
+}
+.drop-form input{
+  width:100%;padding:13px 16px;border:1px solid var(--rule-2);border-radius:var(--r);
+  background:var(--paper);color:var(--ink);font:500 .92rem var(--sans);
+}
+.drop-form input:focus{outline:2px solid var(--green);outline-offset:1px;border-color:var(--green)}
+.drop-form .primary-button{width:100%}
+.drop-note{margin:0;color:var(--muted);font-size:.72rem;line-height:1.5}
+.drop-sent{
+  display:none;align-items:center;gap:10px;margin:0;padding:14px 16px;
+  border:1px solid var(--green);border-radius:var(--r);
+  background:color-mix(in srgb,var(--green),transparent 92%);
+  color:var(--ink);font-size:.88rem;font-weight:600;
+}
+.drop-form.sent input,.drop-form.sent .drop-label,
+.drop-form.sent button,.drop-form.sent .drop-note{display:none}
+.drop-form.sent .drop-sent{display:flex;animation:sentPop .5s ease}
+.drop-sent i{
+  width:9px;height:15px;flex:none;
+  border:solid var(--green);border-width:0 2.5px 2.5px 0;
+  transform:rotate(45deg) translateY(-1px);
+}
+@keyframes sentPop{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+
+/* legal notices over the intro */
+.legal-pop{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px}
+.legal-pop[hidden]{display:none}
+.legal-backdrop{
+  position:absolute;inset:0;background:color-mix(in srgb,var(--ink),transparent 45%);
+  animation:fadeIn .25s ease;
+}
+.legal-card{
+  position:relative;width:min(520px,100%);max-height:80vh;overflow:auto;
+  padding:32px 28px 28px;border:1px solid var(--ink);border-radius:var(--r);
+  background:var(--card);box-shadow:var(--shadow);animation:legalIn .3s ease;
+}
+.legal-card h2{margin:6px 0 0;font:700 1.6rem var(--serif);letter-spacing:-.02em}
+.legal-body{margin-top:14px;color:var(--muted);font-size:.88rem;line-height:1.7}
+.legal-body p{margin:0 0 10px}
+.legal-body p:last-child{margin-bottom:0}
+.legal-x{
+  position:absolute;top:14px;right:14px;display:grid;place-items:center;
+  width:34px;height:34px;border:1px solid var(--rule);border-radius:50%;
+  background:var(--paper);color:var(--ink);cursor:pointer;transition:.2s ease;
+}
+.legal-x .ico{width:14px;height:14px}
+.legal-x:hover{border-color:var(--ink);transform:rotate(90deg)}
+@keyframes legalIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* hero background blobs — scroll parallax is driven by initIntro() */
+.intro-blobs{
+  position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;
+}
+.intro-blobs i{
+  position:absolute;border-radius:50%;filter:blur(46px);opacity:.5;
+  background:radial-gradient(circle,color-mix(in srgb,var(--green),transparent 55%),transparent 70%);
+  animation:blobDrift 16s ease-in-out infinite alternate;
+}
+.intro-blobs i:nth-child(1){width:min(46vw,460px);aspect-ratio:1;top:-6%;left:-8%}
+.intro-blobs i:nth-child(2){
+  width:min(38vw,380px);aspect-ratio:1;bottom:2%;right:-6%;animation-delay:-7s;
+  background:radial-gradient(circle,color-mix(in srgb,#E3C070,transparent 60%),transparent 70%);
+}
+@keyframes blobDrift{
+  from{transform:translate3d(0,0,0) scale(1)}
+  to{transform:translate3d(26px,34px,0) scale(1.08)}
+}
+
+/* the intro extras stay still when the user asks for less motion */
+@media(prefers-reduced-motion:reduce){
+  .ticker-track{animation:none}
+  .browse-card.pop{animation:none}
+  .drop-form.sent .drop-sent{animation:none}
+  .legal-card,.legal-backdrop{animation:none}
+  .intro-blobs i{animation:none}
+}
+
+@media(max-width:760px){
+  .drop-card{grid-template-columns:1fr}
+  .intro-footer{grid-template-columns:1fr 1fr}
+  .foot-brand{grid-column:1/-1}
+}
+@media(max-width:480px){
+  .intro-footer{grid-template-columns:1fr}
+  .hero-figure{min-width:0;flex:1 1 140px}
+}
 
 /* ---------------- Auth pages (login / signup) ---------------- */
 .auth-card{

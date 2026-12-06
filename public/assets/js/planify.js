@@ -2501,6 +2501,72 @@ function initIntro(){
 
   intro.querySelectorAll('[data-enter-app]').forEach(btn=>btn.addEventListener('click',e=>{e.preventDefault();finish(false)}));
 
+  /* DesignBookmark-style category chips filter the browse grid */
+  const chips=intro.querySelectorAll('[data-filter]');
+  const cards=intro.querySelectorAll('.browse-card');
+  const browseState=intro.querySelector('#browse-state');
+  chips.forEach(chip=>chip.addEventListener('click',()=>{
+    const filter=chip.dataset.filter;
+    chips.forEach(c=>{
+      const on=c===chip;
+      c.classList.toggle('active',on);
+      c.setAttribute('aria-pressed',on?'true':'false');
+    });
+    let shown=0;
+    cards.forEach(card=>{
+      const show=filter==='all'||card.dataset.cat===filter;
+      card.classList.toggle('off',!show);
+      if(!show)return;
+      shown++;
+      if(!reduce){
+        card.classList.remove('pop');void card.offsetWidth;card.classList.add('pop');
+      }
+    });
+    if(browseState)browseState.textContent=`${shown} ${shown===1?'area':'areas'}`;
+    const browse=intro.querySelector('#intro-browse');
+    if(browse){
+      const r=browse.getBoundingClientRect();
+      if(r.top<0||r.top>window.innerHeight*.6)browse.scrollIntoView({behavior:reduce?'auto':'smooth',block:'start'});
+    }
+  }));
+
+  /* Browse cards jump straight into the app on the page they name */
+  intro.querySelectorAll('[data-goto]').forEach(link=>link.addEventListener('click',()=>finish(false)));
+
+  /* Weekly-drop signup confirms inline — the toast sits under the intro overlay */
+  const dropForm=intro.querySelector('#drop-form');
+  if(dropForm)dropForm.addEventListener('submit',e=>{e.preventDefault();dropForm.classList.add('sent')});
+
+  /* Footer legal notices open above the intro with focus handling */
+  const legalPop=intro.querySelector('#legal-pop');
+  const legalTitle=intro.querySelector('#legal-title');
+  const legalBody=intro.querySelector('#legal-body');
+  const LEGAL={
+    privacy:'<p>Planify keeps everything on the machine it runs on. Accounts, tasks, appointments and availability live in a local MySQL database — nothing is sent to third parties, and there are no analytics, ad trackers or external APIs.</p><p>Passwords are stored as bcrypt hashes through PHP&rsquo;s password_hash and never in plain text. Your name, university and phone number stay in the same local database.</p>',
+    terms:'<p>Planify is provided as-is for planning your own studies, work and appointments. You are responsible for the tasks, messages and availability you publish, and for keeping your sign-in details to yourself.</p><p>Accounts that misuse the platform — harassment in chat, fake offers or attempts to disrupt the service — can be moderated by creators. These terms may change as the app evolves.</p>',
+    cookies:'<p>Planify sets one session cookie (PHPSESSID) to keep you signed in. No advertising or tracking cookies are ever set.</p><p>Your display preferences — theme, accent, density, text size and design version — are stored in your browser&rsquo;s localStorage on this device.</p>'
+  };
+  let legalReturn=null;
+  function closeLegal(){
+    if(!legalPop||legalPop.hidden)return;
+    legalPop.hidden=true;intro.style.overflow='';
+    if(legalReturn)legalReturn.focus();
+  }
+  if(legalPop){
+    intro.querySelectorAll('[data-legal]').forEach(btn=>btn.addEventListener('click',()=>{
+      const doc=LEGAL[btn.dataset.legal];
+      if(!doc)return;
+      legalTitle.textContent=btn.textContent.trim();
+      legalBody.innerHTML=doc;
+      legalPop.hidden=false;intro.style.overflow='hidden';
+      legalReturn=btn;
+      const close=legalPop.querySelector('.legal-x');
+      if(close)close.focus();
+    }));
+    legalPop.querySelectorAll('[data-legal-close]').forEach(el=>el.addEventListener('click',closeLegal));
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLegal()});
+  }
+
   const hash=location.hash.replace('#','');
   if(hash&&document.querySelector(`#page-${hash}`))finish(true);
 }
