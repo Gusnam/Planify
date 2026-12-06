@@ -78,10 +78,72 @@ function checkRequiredFields($firstName, $lastName, $username, $email, $password
     return true;
 }
 
+/* Refusals used to drop the browser onto raw text against a blank page.
+   Same status code, same message — now presented on a Planify card with
+   a way back to the form that was being filled in. */
+function authErrorPage($status, $message, $back = 'login') {
+    http_response_code($status);
+
+    $backHref = $back === 'register' ? 'register.php' : 'login.php';
+    $backLabel = $back === 'register' ? 'Back to registration' : 'Back to sign in';
+
+    $heads = [
+        400 => ['Check the form', 'Something needs another look'],
+        401 => ['Sign-in refused', 'We could not sign you in'],
+        403 => ['Access denied', 'This account cannot continue'],
+        405 => ['Not allowed', 'That action is not available'],
+        409 => ['Already in use', 'That detail is already taken'],
+        429 => ['Slow down', 'Too many failed attempts'],
+        500 => ['Something went wrong', 'Please try again in a moment'],
+    ];
+    $head = $heads[$status] ?? ['Error', 'Something went wrong'];
+    $eyebrow = $head[0];
+    $title = $head[1];
+    $message = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
+
+    header('Content-Type: text/html; charset=utf-8');
+
+    echo '<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>' . $title . ' | Planify</title>
+  <meta name="theme-color" content="#F4F0E7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="../public/assets/css/planify.css">
+  <script>
+  (function(){try{
+    var d=document.documentElement;
+    var t=localStorage.getItem(\'planify.theme\')||\'light\';
+    d.dataset.theme=t===\'system\'?(window.matchMedia(\'(prefers-color-scheme: dark)\').matches?\'dark\':\'light\'):t;
+    d.dataset.accent=localStorage.getItem(\'planify.accent.\'+(d.dataset.theme===\'dark\'?\'dark\':\'light\'))||localStorage.getItem(\'planify.accent\')||\'green\';
+    d.dataset.density=localStorage.getItem(\'planify.density\')||\'comfortable\';
+    d.dataset.textsize=localStorage.getItem(\'planify.textsize\')||\'default\';
+  }catch(e){}})();
+  </script>
+  <style>.auth-card a.primary-button{text-decoration:none}</style>
+</head>
+<body class="redirect-body">
+  <main class="auth-card">
+    <a class="brand" href="index.php" aria-label="Planify home">
+      <span class="brand-mark"><i></i><i></i><i></i></span>
+      <strong>Planify</strong>
+    </a>
+    <p class="eyebrow">' . $eyebrow . '</p>
+    <h1>' . $title . '</h1>
+    <p class="lead">' . $message . '</p>
+    <a class="primary-button full lg" href="' . $backHref . '">' . $backLabel . '</a>
+    <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
+  </main>
+</body>
+</html>';
+    exit;
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
     header('Allow: POST');
-    exit('Please submit the registration form.');
+    authErrorPage(405, 'Please submit the registration form.');
 
 }
     // Determine which form was submitted
@@ -107,8 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
         // Check required fields
         if ($identity === '' || $password === '') {
-            http_response_code(400);
-            exit('Please enter your identity and password.');
+            authErrorPage(400, 'Please enter your identity and password.');
         }
 
         $ip = $_SERVER['REMOTE_ADDR'] ?? '';
@@ -119,9 +180,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         // locked out forever by hammering their name.
         $lockout = loginLockoutState($identity, $ip);
         if ($lockout['retry'] > 0) {
-            http_response_code(429);
             header('Retry-After: ' . $lockout['retry']);
-            exit('Too many failed sign-in attempts. Try again in ' . $lockout['retry'] . ' seconds.');
+            authErrorPage(429, 'Too many failed sign-in attempts. Try again in ' . $lockout['retry'] . ' seconds.');
         }
 
         // Find account using email, username or phone number
@@ -135,8 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         // Verify account and password
         if (!$user || !$verified) {
             recordLoginFailure($identity, $ip);
-            http_response_code(401);
-            exit('Invalid identity or password.');
+            authErrorPage(401, 'Invalid identity or password.');
         }
 
         // A correct password empties this identity's slate of failures, so a
@@ -145,9 +204,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
         // A creator ban locks the account out entirely
         if (!empty($user['banned'])) {
-            http_response_code(403);
             $reason = trim((string) ($user['ban_reason'] ?? ''));
-            exit($reason !== '' ? 'Account suspended: ' . $reason : 'This account has been suspended.');
+            authErrorPage(403, $reason !== '' ? 'Account suspended: ' . $reason : 'This account has been suspended.');
         }
 
         // Regenerate session ID for security
@@ -180,49 +238,41 @@ if ($university === '') {
 }
 
 if (!checkRequiredFields($firstName, $lastName, $username, $email, $password, $confirmPassword)) {
-    http_response_code(400);
-    exit('Please complete all required fields.');
+    authErrorPage(400, 'Please complete all required fields.', 'register');
 }
 
 if (!verifyUsername($username)) {
-    http_response_code(400);
-    exit('Username must be 5-20 characters and contain only lowercase letters, numbers, and don\'t start or end with an underscore.');
+    authErrorPage(400, 'Username must be 5-20 characters and contain only lowercase letters, numbers, and don\'t start or end with an underscore.', 'register');
 }
 
 if (!verifyPassword($password)) {
-    http_response_code(400);
-    exit('Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one special character.');
+    authErrorPage(400, 'Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number, and one special character.', 'register');
 }
 
 if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-    http_response_code(400);
-    exit('Please enter a valid email address.');
+    authErrorPage(400, 'Please enter a valid email address.', 'register');
 }
 
 if (!checkPasswordMatch($password, $confirmPassword)) {
-    http_response_code(400);
-    exit('Passwords do not match.');
+    authErrorPage(400, 'Passwords do not match.', 'register');
 }
 
 if (!verifyEmail($email, $registrationType, $university)) {
-    http_response_code(400);
-    exit($registrationType === 'university'
+    authErrorPage(400, $registrationType === 'university'
         ? 'Please use an email address belonging to the selected university.'
-        : 'Please choose a valid registration method and email address.');
+        : 'Please choose a valid registration method and email address.', 'register');
 }
 
 
 
 // Check whether the email is already registered
 if (findUserByEmail($email)) {
-    http_response_code(409);
-    exit('This email is already registered.');
+    authErrorPage(409, 'This email is already registered.', 'register');
 }
 
 // Check whether the username is already taken
 if (findUserByUsername($username)) {
-    http_response_code(409);
-    exit('This username is already taken.');
+    authErrorPage(409, 'This username is already taken.', 'register');
 }
 
 // Save the new account
@@ -237,8 +287,7 @@ $userId = addUser(
 );
 
 if ($userId === false) {
-    http_response_code(500);
-    exit('Something went wrong while creating your account.');
+    authErrorPage(500, 'Something went wrong while creating your account.', 'register');
 }
 
 // Registration successful

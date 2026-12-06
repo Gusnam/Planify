@@ -1974,6 +1974,7 @@ html[data-role="guest"] .nav-count{display:none}
 .appt-actions{display:flex;gap:6px;flex:none}
 .appt-actions button{font-size:.74rem;padding:6px 11px}
 .appt-empty{color:var(--muted);font-size:.84rem;margin:6px 0 0}
+.table-empty{color:var(--muted);font-size:.85rem;text-align:center;padding:26px 12px}
 
 @media(max-width:900px){
   .booking-columns{grid-template-columns:1fr;gap:8px}
