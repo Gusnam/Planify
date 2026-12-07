@@ -7,6 +7,100 @@ const tasks = [
   {id:6,title:'Submit database exercise',description:'ER diagram and SQL queries submitted.',deadline:'2026-11-09',priority:'Medium',status:'Completed',category:'Study'}
 ];
 
+
+/* ===== Planify Task API (By Gusnam)===== */
+
+const TASK_API = '../controllers/TaskController.php';
+
+function toDatabaseStatus(status) {
+  return {
+    'To do': 'pending',
+    'In progress': 'in_progress',
+    'Completed': 'completed'
+  }[status] || 'pending';
+}
+
+function toDisplayStatus(status) {
+  return {
+    pending: 'To do',
+    in_progress: 'In progress',
+    completed: 'Completed'
+  }[status] || 'To do';
+}
+
+function toDatabasePriority(priority) {
+  return String(priority || 'Medium').toLowerCase();
+}
+
+function taskFromDatabase(row) {
+  return {
+    id: Number(row.id),
+    title: row.title,
+    description: row.description || '',
+    deadline: String(row.due_date).slice(0, 10),
+    priority: row.priority.charAt(0).toUpperCase() + row.priority.slice(1),
+    status: toDisplayStatus(row.status),
+    category: 'Study',
+    repeat: false
+  };
+}
+
+async function taskApi(action, values = {}) {
+  const body = new URLSearchParams({ action, ...values });
+
+  const response = await fetch(TASK_API, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.message || 'Task request failed.');
+  }
+
+  return data;
+}
+
+let tasksAreRemote = false;
+
+
+async function loadTasksFromDatabase() {
+  const response = await fetch(TASK_API, {
+    method: 'GET',
+    credentials: 'same-origin'
+  });
+
+  const data = await response.json();
+
+  if (response.status === 401) {
+    tasksAreRemote = false;
+    return false;
+  }
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.message || 'Could not load tasks.');
+  }
+
+  tasksAreRemote = true;
+
+  tasks.splice(
+    0,
+    tasks.length,
+    ...data.tasks.map(taskFromDatabase)
+  );
+
+  renderTasks();
+  buildCalendar();
+  renderInsights();
+
+  return true;
+}
+
 const providers = [
   {id:1,name:'M3',initials:'MAEA',role:'Frontend developer',rating:'5.0',color:'#1f6f50 ',skills:['JavaScript','UI review'],tags:['admin', 'study'],bio:'Available for frontend mentoring and collaborative study sessions.',slots:['09:30','11:00','14:30','16:00']},
   {id:2,name:'Paramos',initials:'MHZ',role:'Data Base constructer & Food eater',rating:'5.0',color:'#6c5ce7',skills:['PHP','MySQL','PDO'],tags:['admin','tutoring'],bio:'I can help with database construction, eat food and eat more food.',slots:['10:00','13:00','15:30']},
@@ -556,25 +650,93 @@ function unspawnRecurring(spawned){
   const i=tasks.indexOf(spawned);
   if(i>-1)tasks.splice(i,1);
 }
-/* shared transition used by every completion path (check, drop, list, zen):
-   applies the status change, spawns the weekly copy when needed, plays the
-   task cue, and returns an undo that reverts both status and spawn. */
-function transitionTask(task,nextStatus,message){
-  const prev=task.status;
-  if(prev===nextStatus)return {undo:null,changed:false};
-  task.status=nextStatus;
-  const spawned=nextStatus==='Completed'?spawnRecurring(task):null;
+
+/* Task transition function (Updated By Gusnam)*/
+function transitionTask(task, nextStatus, message) {
+  const prev = task.status;
+
+  if (prev === nextStatus) {
+    return { undo: null, changed: false };
+  }
+
+  task.status = nextStatus;
   renderTasks();
-  if(nextStatus==='Completed')playTaskSound();
-  const finalMessage=spawned?'Task completed — next week’s copy is scheduled':message;
-  return {changed:true,undo:()=>{task.status=prev;unspawnRecurring(spawned);renderTasks();},message:finalMessage};
+
+  // Save the new status in the database for logged-in users.
+  if (tasksAreRemote) {
+    taskApi('update', {
+      id: String(task.id),
+      title: task.title,
+      description: task.description || 'No description added.',
+      status: toDatabaseStatus(nextStatus),
+      priority: toDatabasePriority(task.priority),
+      due_date: task.deadline
+    }).catch(error => {
+      task.status = prev;
+      renderTasks();
+      showToast('Could not save task status: ' + error.message);
+    });
+  }
+
+  const spawned = nextStatus === 'Completed'
+    ? spawnRecurring(task)
+    : null;
+
+  if (nextStatus === 'Completed') {
+    playTaskSound();
+  }
+
+  const finalMessage = spawned
+    ? 'Task completed — next week’s copy is scheduled'
+    : message;
+
+  return {
+    changed: true,
+    message: finalMessage,
+    undo: () => {
+      task.status = prev;
+      unspawnRecurring(spawned);
+      renderTasks();
+
+      // The next step will also persist undo actions.
+    }
+  };
 }
 
 document.addEventListener('click',e=>{
   const complete=e.target.closest('[data-complete]');
   if(complete){const task=tasks.find(t=>t.id===Number(complete.dataset.complete));if(task){const next=task.status==='Completed'?'To do':'Completed';const t=transitionTask(task,next,next==='Completed'?'Task completed — nice work!':'Task moved back to your list');if(t.changed)showToast(t.message,t.undo);}}
-  const del=e.target.closest('[data-delete-task]');
-  if(del){const index=tasks.findIndex(t=>t.id===Number(del.dataset.deleteTask));const [removed]=tasks.splice(index,1);renderTasks();showToast('Task deleted',()=>{tasks.splice(index,0,removed);renderTasks();});}
+  
+  // delete task (Updated By Gusnam)
+  const del = e.target.closest('[data-delete-task]');
+
+  if (del) {
+    const index = tasks.findIndex(
+      t => t.id === Number(del.dataset.deleteTask)
+    );
+
+    if (index === -1) return;
+
+    const removed = tasks[index];
+
+    if (tasksAreRemote) {
+      taskApi('delete', { id: String(removed.id) })
+        .then(async () => {
+          await loadTasksFromDatabase();
+          showToast('Task deleted');
+        })
+        .catch(error => showToast(error.message));
+    } else {
+      tasks.splice(index, 1);
+      renderTasks();
+
+      showToast('Task deleted', () => {
+        tasks.splice(index, 0, removed);
+        renderTasks();
+      });
+    }
+  }
+
 });
 
 // Kanban drag & drop — dropping a card into another column changes its status
@@ -661,7 +823,58 @@ document.querySelectorAll('[data-action="new-task"]').forEach(b=>b.addEventListe
 document.querySelectorAll('[data-action="new-slot"]').forEach(b=>b.addEventListener('click',()=>openModal('#slot-modal')));
 document.querySelectorAll('[data-close-modal]').forEach(b=>b.addEventListener('click',closeModals));
 
-document.querySelector('#task-form').addEventListener('submit',e=>{e.preventDefault();tasks.unshift({id:Date.now(),title:document.querySelector('#new-task-title').value,description:document.querySelector('#new-task-description').value||'No description added.',deadline:document.querySelector('#new-task-deadline').value,priority:document.querySelector('#new-task-priority').value,status:document.querySelector('#new-task-status').value,category:document.querySelector('#new-task-category').value,repeat:document.querySelector('#new-task-repeat')?.checked||false});e.target.reset();closeModals();renderTasks();showToast('Task created successfully');});
+
+// new task form: validate, send to API, refresh board, reset form, close modal, show toast (By Gusnam)
+document.querySelector('#task-form').addEventListener('submit', async e => {
+  e.preventDefault();
+
+  const title = document.querySelector('#new-task-title').value.trim();
+  const description =
+    document.querySelector('#new-task-description').value.trim() ||
+    'No description added.';
+
+  const deadline = document.querySelector('#new-task-deadline').value;
+  const priority = document.querySelector('#new-task-priority').value;
+  const status = document.querySelector('#new-task-status').value;
+
+  try {
+    if (!tasksAreRemote) {
+      tasks.unshift({
+        id: Date.now(),
+        title,
+        description,
+        deadline,
+        priority,
+        status,
+        category: document.querySelector('#new-task-category').value,
+        repeat: document.querySelector('#new-task-repeat')?.checked || false
+      });
+
+      e.target.reset();
+      closeModals();
+      renderTasks();
+      showToast('Task created in guest mode');
+      return;
+    }
+
+    await taskApi('create', {
+      title,
+      description,
+      due_date: deadline,
+      priority: toDatabasePriority(priority),
+      status: toDatabaseStatus(status)
+    });
+
+    await loadTasksFromDatabase();
+
+    e.target.reset();
+    closeModals();
+    showToast('Task created successfully');
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
 
 document.querySelector('#slot-form').addEventListener('submit',e=>{e.preventDefault();const date=document.querySelector('#slot-date').value;const start=document.querySelector('#slot-start').value;const end=document.querySelector('#slot-end').value;if(end<=start){showToast('End time must be after the start time');return}e.target.reset();closeModals();showToast(`Availability published for ${formatDate(date)}, ${start}–${end}`);});
 
@@ -1907,6 +2120,18 @@ initIntro();
 
 renderTasks();buildCalendar();renderProviders();renderAvailability();renderGreeting();renderInsights();route();
 
-/* Gusnam made his touch here also */ 
+/* Gusnam made his touch here also */
 /* Session management (login, logout, token refresh)*/
-checkSessionStatus();
+(async function initializeTaskBackend() {
+  const session = await checkSessionStatus();
+
+  if (session?.authenticated) {
+    try {
+      await loadTasksFromDatabase();
+      showToast('Your tasks have been loaded');
+    } catch (error) {
+      console.error('Task loading failed:', error);
+      showToast('Could not load your tasks. Please refresh.');
+    }
+  }
+})();
