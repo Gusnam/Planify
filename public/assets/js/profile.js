@@ -19,7 +19,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
+        
         const user = data.user;
+
+        const isUniversityAccount =
+            user.registration_type === 'university';
+
+        // Lock university email
+        const emailField = profileForm.elements.namedItem('email');
+
+        if (emailField) {
+            emailField.readOnly = isUniversityAccount;
+        }
 
         // Handle university field according to account type
         const universityField = profileForm.elements.namedItem('university');
@@ -27,13 +38,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (universityField) {
             const universityLabel = universityField.closest('label');
 
-            if (user.registration_type === 'normal') {
-                // Hide university information for normal accounts
-                if (universityLabel) {
-                    universityLabel.hidden = true;
-                }
-            } else {
-                // Show university field for university accounts
+            if (isUniversityAccount) {
+                // Show university field
                 if (universityLabel) {
                     universityLabel.hidden = false;
                 }
@@ -54,11 +60,22 @@ document.addEventListener('DOMContentLoaded', async () => {
                         universityField.appendChild(option);
                     }
 
-                    // Restore saved university
                     universityField.value = savedUniversity;
                 }
+
+                // Prevent university selection changes
+                universityField.disabled = true;
+
+            } else {
+                // Hide university field for normal accounts
+                if (universityLabel) {
+                    universityLabel.hidden = true;
+                }
+
+                universityField.disabled = false;
             }
         }
+
 
         // Populate profile fields
         const fields = {
