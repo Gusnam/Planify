@@ -364,7 +364,8 @@ nav{display:grid;gap:2px}
   color:inherit;font:600 .74rem var(--sans);letter-spacing:.02em;cursor:pointer;
   transition:.15s;
 }
-.toast-undo:hover{background:color-mix(in srgb,currentColor,transparent 78%)}
+.toast-undo:hover{background:color-mix(in srgb,currentColor,transparent 78%);transform:translateY(-1px) scale(1.05)}
+.toast-undo:active{transform:scale(.95)}
 
 /* ---------------- Page scaffold ---------------- */
 .page{display:none;padding:clamp(26px,4vw,44px) clamp(20px,4vw,48px) 60px;animation:pageIn .34s cubic-bezier(.2,.85,.3,1)}
@@ -434,7 +435,7 @@ nav{display:grid;gap:2px}
 .dashboard-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:16px}
 .panel{
   padding:20px 22px;border:1px solid var(--rule);border-radius:var(--r);
-  background:var(--card);
+  background:var(--card);position:relative;
 }
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
 .panel-head h2{margin:0;font:700 1.3rem var(--serif)}
@@ -556,7 +557,7 @@ textarea{resize:vertical}
 .card-menu:hover{color:var(--ink);text-decoration:underline}
 .kanban-card{
   margin-bottom:10px;padding:14px;border:1px solid var(--rule);border-radius:4px;
-  background:var(--card);transition:border-color .15s,transform .15s;
+  background:var(--card);position:relative;transition:border-color .15s,transform .15s;
 }
 .kanban-card:hover{border-color:var(--ink);transform:translateY(-1px)}
 .kanban-card[draggable="true"]{cursor:grab;user-select:none}
@@ -772,6 +773,11 @@ textarea{resize:vertical}
   backdrop-filter:blur(14px) saturate(1.6);
 }
 .slot:hover{border-color:var(--ink);color:var(--ink)}
+.slot:hover:not(:disabled){
+  transform:translateY(-2px);
+  box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 0 0 .5px var(--glass-edge),
+    0 7px 14px -7px rgba(28,26,21,.4);
+}
 .slot.selected{color:var(--card);border-color:var(--ink);background:var(--ink)}
 .slot:disabled{opacity:.4;cursor:not-allowed}
 .booking-confirm{margin-top:16px}
@@ -2559,10 +2565,12 @@ html[data-version="fluenta"][data-theme="dark"] .eyebrow{color:#A9A2F5}
 /* ============================================================
    MOTION — entrances, presses and pulses across the app
    ------------------------------------------------------------
-   Page opens cascade: heading settles, ledger cards rise in
-   sequence, chart bars grow from the baseline. Lists fade up
-   row by row, the active nav slides in, checkboxes pop their
-   tick, segmented options snap, the notification dot pings.
+   Page opens cascade: heading settles first, ledger cards rise in
+   sequence behind it, toolbars and chips slide up, kanban column
+   heads announce themselves, chart bars grow from the baseline.
+   Lists fade up row by row, the active nav slides in, checkboxes
+   pop their tick, segmented options snap, the notification dot
+   pings and a soft spotlight follows the cursor across cards.
    The prefers-reduced-motion block at the end switches every
    one of these off; the global rule near the top of the file
    already neutralises transitions.
@@ -2573,19 +2581,24 @@ html[data-version="fluenta"][data-theme="dark"] .eyebrow{color:#A9A2F5}
 @keyframes checkPop{0%{transform:scale(.35)}55%{transform:scale(1.2)}100%{transform:scale(1)}}
 @keyframes segPop{from{transform:scale(.82);opacity:.4}to{transform:none;opacity:1}}
 @keyframes barGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-@keyframes barSweep{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes progGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes sparkRise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 @keyframes dotPing{
   0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--red),transparent 55%)}
   70%,100%{box-shadow:0 0 0 7px color-mix(in srgb,var(--red),transparent 100%)}
 }
 
-/* page opens: the ledger cards rise in sequence behind the heading */
+/* the heading lands first, then the ledger cards rise in sequence behind it */
+.page.active .page-heading{animation:rowIn .45s cubic-bezier(.2,.85,.3,1) 0s backwards}
 .page.active .metrics-grid .metric-card{animation:riseIn .5s cubic-bezier(.2,.85,.3,1) backwards}
-.page.active .metrics-grid .metric-card:nth-child(1){animation-delay:.07s}
-.page.active .metrics-grid .metric-card:nth-child(2){animation-delay:.13s}
-.page.active .metrics-grid .metric-card:nth-child(3){animation-delay:.19s}
-.page.active .metrics-grid .metric-card:nth-child(4){animation-delay:.25s}
+.page.active .metrics-grid .metric-card:nth-child(1){animation-delay:.09s}
+.page.active .metrics-grid .metric-card:nth-child(2){animation-delay:.15s}
+.page.active .metrics-grid .metric-card:nth-child(3){animation-delay:.21s}
+.page.active .metrics-grid .metric-card:nth-child(4){animation-delay:.27s}
+
+/* toolbars and filter chips follow the heading up */
+.page.active .toolbar{animation:riseIn .4s cubic-bezier(.2,.85,.3,1) .14s backwards}
+.page.active .chip-row{animation:riseIn .4s cubic-bezier(.2,.85,.3,1) .18s backwards}
 
 /* lists cascade row by row */
 .page.active .task-row{animation:rowIn .3s ease backwards}
@@ -2596,6 +2609,12 @@ html[data-version="fluenta"][data-theme="dark"] .eyebrow{color:#A9A2F5}
 .page.active .task-row:nth-child(6){animation-delay:.2s}
 .page.active .task-row:nth-child(7){animation-delay:.24s}
 .page.active .task-row:nth-child(8){animation-delay:.28s}
+
+/* kanban columns announce themselves one after another */
+.page.active .column-head{animation:rowIn .4s ease backwards}
+.page.active .kanban-column:nth-child(1) .column-head{animation-delay:.12s}
+.page.active .kanban-column:nth-child(2) .column-head{animation-delay:.18s}
+.page.active .kanban-column:nth-child(3) .column-head{animation-delay:.24s}
 
 /* insight chart grows from the baseline, spark bars follow */
 .focus-chart i{transform-origin:bottom}
@@ -2616,8 +2635,8 @@ html[data-version="fluenta"][data-theme="dark"] .eyebrow{color:#A9A2F5}
 .page.active .spark-bars i:nth-child(6){animation-delay:.35s}
 .page.active .spark-bars i:nth-child(7){animation-delay:.4s}
 
-/* progress tracks sweep open */
-.page.active .progress i{animation:barSweep .8s cubic-bezier(.2,.9,.3,1) .15s backwards;transform-origin:left}
+/* progress tracks grow from the left edge */
+.page.active .progress i{animation:progGrow .7s ease .2s backwards;transform-origin:left}
 
 /* navigation and control feedback */
 .nav-item.active{animation:navPop .22s ease}
@@ -2626,16 +2645,54 @@ html[data-version="fluenta"][data-theme="dark"] .eyebrow{color:#A9A2F5}
 .primary-button:active,.secondary-button:active,.icon-button:active,.round-button:active{transform:scale(.96)}
 .notification-dot{animation:dotPing 2.8s ease-out infinite}
 
+/* cursor spotlight — a soft sheen rides the pointer across cards */
+.metric-card::after,.panel::after,.kanban-card::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:
+    radial-gradient(300px circle at var(--mx,50%) var(--my,35%),rgba(255,255,255,.07),transparent 62%),
+    radial-gradient(360px circle at var(--mx,50%) var(--my,35%),color-mix(in srgb,var(--ink),transparent 94%),transparent 68%);
+  opacity:0;transition:opacity .4s ease;
+}
+.metric-card:hover::after,.panel:hover::after,.kanban-card:hover::after{opacity:1}
+
+/* panels lift a touch under the pointer (merged with the version
+   crossfade so the lift eases instead of snapping) */
+.panel,html[data-version] .panel{
+  transition:transform .28s ease,background .35s ease,border-color .35s ease,box-shadow .35s ease;
+}
+.panel:hover{
+  transform:translateY(-2px);
+  border-color:color-mix(in srgb,var(--ink),transparent 72%);
+  box-shadow:0 14px 26px -16px rgba(28,26,21,.32);
+}
+html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16px rgba(28,26,21,.32)}
+
+/* the bell breathes a soft halo while something is unread */
+#notification-button:has(.notification-dot:not([hidden]))::before{
+  content:"";position:absolute;top:5px;right:5px;width:10px;height:10px;border-radius:50%;
+  background:color-mix(in srgb,var(--red),transparent 45%);pointer-events:none;
+  animation:dotPing 2.8s ease-out infinite;
+}
+
 /* ============================================================
    GUARDS — new motion obeys the same opt-outs as the old
    ============================================================ */
 @media(prefers-reduced-motion:reduce){
-  .page.active .metrics-grid .metric-card,.page.active .task-row,.page.active .focus-chart i,
-  .page.active .spark-bars i,.page.active .progress i,
+  .page.active .page-heading,.page.active .metrics-grid .metric-card,.page.active .task-row,
+  .page.active .focus-chart i,.page.active .spark-bars i,.page.active .progress i,
+  .page.active .toolbar,.page.active .chip-row,.page.active .column-head,
   .nav-item.active,.task-check.checked::after,.segmented button.active,
-  .modal-backdrop,.notification-dot{animation:none}
+  .modal-backdrop,.notification-dot,
+  #notification-button:has(.notification-dot:not([hidden]))::before{animation:none}
+  .metric-card::after,.panel::after,.kanban-card::after{content:none}
+  .panel:hover{transform:none}
+  .slot:hover:not(:disabled),.toast-undo:hover,.toast-undo:active{transform:none}
 }
 @media print{
-  .page.active .metrics-grid .metric-card,.page.active .task-row,.page.active .focus-chart i,
-  .page.active .spark-bars i,.page.active .progress i,.nav-item.active{animation:none}
+  .page.active .page-heading,.page.active .metrics-grid .metric-card,.page.active .task-row,
+  .page.active .focus-chart i,.page.active .spark-bars i,.page.active .progress i,
+  .page.active .toolbar,.page.active .chip-row,.page.active .column-head,
+  .nav-item.active{animation:none}
+  .metric-card::after,.panel::after,.kanban-card::after,
+  #notification-button:has(.notification-dot:not([hidden]))::before{content:none}
 }

@@ -142,6 +142,7 @@ function showToast(message,undo){
 function openPage(name){
   pages.forEach(page=>page.classList.toggle('active',page.id===`page-${name}`));
   navItems.forEach(item=>item.classList.toggle('active',item.dataset.page===name));
+  if(name==='dashboard')countUpMetrics();
   document.querySelector('#sidebar').classList.remove('open');
   document.querySelector('#mobile-overlay').classList.remove('show');
   window.scrollTo({top:0,behavior:'smooth'});
@@ -155,6 +156,25 @@ function route(){
 window.addEventListener('hashchange',()=>{if(!zen.active)route()});
 navItems.forEach(item=>item.addEventListener('click',()=>openPage(item.dataset.page)));
 document.querySelectorAll('[data-page-link]').forEach(btn=>btn.addEventListener('click',()=>{location.hash=btn.dataset.pageLink}));
+
+/* cursor spotlight — a soft sheen follows the pointer across cards */
+const SPOT_SELECTOR='.metric-card,.panel,.kanban-card';
+let spotCard=null,spotX=0,spotY=0,spotFrame=0;
+document.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch')return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  spotCard=e.target.closest?e.target.closest(SPOT_SELECTOR):null;
+  if(!spotCard)return;
+  spotX=e.clientX;spotY=e.clientY;
+  if(spotFrame)return;
+  spotFrame=requestAnimationFrame(()=>{
+    spotFrame=0;
+    if(!spotCard)return;
+    const r=spotCard.getBoundingClientRect();
+    spotCard.style.setProperty('--mx',((spotX-r.left)/r.width*100).toFixed(2)+'%');
+    spotCard.style.setProperty('--my',((spotY-r.top)/r.height*100).toFixed(2)+'%');
+  });
+},{passive:true});
 
 function priorityClass(priority){return priority.toLowerCase()}
 function formatDate(value){return new Date(`${value}T12:00:00`).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
@@ -268,6 +288,53 @@ function renderDashboardStats(){
   const upcoming=meetings.filter(m=>m.date>=TODAY).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   setText('#appointments-metric',upcoming.length);
   setText('#appointments-next',nextAppointmentLabel(upcoming));
+}
+
+/* metric values roll up from zero each time the dashboard opens,
+   landing with the card stagger. One authoritative target per element:
+   a re-trigger adopts the in-flight count's target (never a mid-flight
+   eased value), a token kills the older loop, and a live setText()
+   that lands mid-flight wins the race. */
+function countUpMetrics(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  ['#completed-metric','#focus-metric','#productivity-metric','#productivity-ring','#appointments-metric'].forEach(sel=>{
+    const el=document.querySelector(sel);
+    if(!el)return;
+    const card=el.closest('.metric-card');
+    const idx=card&&card.parentElement?[...card.parentElement.children].indexOf(card):0;
+    setTimeout(()=>{
+      let target,decimals;
+      if(el._counting&&el._countLast===el.textContent){
+        target=el._countTarget;
+        decimals=el._countDecimals;
+      }else{
+        const raw=el.textContent.trim();
+        target=parseFloat(raw);
+        if(!Number.isFinite(target))return;
+        decimals=raw.includes('.')?1:0;
+      }
+      const token=(el._countToken=(el._countToken||0)+1);
+      el._counting=true;el._countTarget=target;el._countDecimals=decimals;
+      const start=performance.now(),duration=700;
+      let prev='';
+      (function tick(now){
+        if(el._countToken!==token)return;
+        if(prev&&el.textContent!==prev){
+          el._counting=false;delete el._countTarget;delete el._countDecimals;delete el._countLast;
+          return;
+        }
+        const p=Math.min(1,(now-start)/duration);
+        const eased=1-Math.pow(1-p,3);
+        el.textContent=(target*eased).toFixed(decimals);
+        prev=el.textContent;el._countLast=prev;
+        if(p<1)requestAnimationFrame(tick);
+        else{
+          el.textContent=target.toFixed(decimals);
+          el._counting=false;delete el._countTarget;delete el._countDecimals;delete el._countLast;
+        }
+      })(start);
+    },[90,150,210,270][Math.min(idx,3)]||90);
+  });
 }
 
 /* ---- Insights page: focus statistics + week in review ---- */
