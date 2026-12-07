@@ -1813,7 +1813,9 @@ const SOUND_CUES=[
   {id:'pop',     name:'Quick Pop',    hint:'Snappy and minimal'},
   {id:'alarm',   name:'Gentle Alarm', hint:'Two soft pulses'},
   {id:'sparkle', name:'Sparkle',      hint:'Tiny glockenspiel cascade'},
-  {id:'gong',    name:'Deep Gong',    hint:'Long, low resonance'}
+  {id:'gong',    name:'Deep Gong',    hint:'Long, low resonance'},
+  {id:'marimba', name:'Soft Marimba', hint:'Woody two-note pluck'},
+  {id:'orbit',   name:'Orbit Ping',   hint:'Three tones lifting away'}
 ];
 let soundCue=store.get('planify.sound.cue','chime');
 let soundTaskCue=store.get('planify.sound.cueTask','ding');
@@ -1847,62 +1849,123 @@ function getAudioCtx(){
 /* browsers gate audio behind a gesture — unlock the context on the first interaction */
 document.addEventListener('pointerdown',()=>{if(soundOn)getAudioCtx();},{once:true,passive:true});
 
-function tone(ctx,dest,{freq,to,dur,type='sine',gain=.3,at=0,attack=.006}){
+/* ---------- Synth engine: shaped partials through a small room ----------
+   Every cue is built from partial() voices — a slightly detuned
+   oscillator pair with an exponential envelope — routed through a
+   shared chain: bus -> gentle lowpass -> dry/wet split (convolver
+   fed with a decaying noise impulse, rendered once) -> master.
+   The room gives the cues a warm tail that raw oscillators lack. */
+let roomIR=null;
+function roomBuffer(ctx){
+  /* the impulse belongs to the rate it was rendered at — a 44100 buffer
+     is rejected by a 48000 context, so re-render whenever rate differs */
+  if(roomIR&&roomIR.rate===ctx.sampleRate)return roomIR.buf;
+  const len=Math.floor(ctx.sampleRate*1.3);
+  const buf=ctx.createBuffer(2,len,ctx.sampleRate);
+  for(let ch=0;ch<2;ch++){
+    const d=buf.getChannelData(ch);
+    for(let i=0;i<len;i++){
+      const t=i/len;
+      /* fade in fast so the first reflection is not a click, then decay */
+      d[i]=(Math.random()*2-1)*Math.pow(1-t,2.4)*(1-Math.exp(-i/300));
+    }
+  }
+  roomIR={rate:ctx.sampleRate,buf};
+  return buf;
+}
+function partial(ctx,dest,{freq,to,dur,type='sine',gain=.3,at=0,attack=.005,detune=5}){
   const t0=ctx.currentTime+at;
-  const osc=ctx.createOscillator();
-  const g=ctx.createGain();
-  osc.type=type;
-  osc.frequency.setValueAtTime(freq,t0);
-  if(to)osc.frequency.exponentialRampToValueAtTime(to,t0+dur);
-  g.gain.setValueAtTime(.0001,t0);
-  g.gain.exponentialRampToValueAtTime(Math.max(.001,gain),t0+attack);
-  g.gain.exponentialRampToValueAtTime(.0001,t0+attack+dur);
-  osc.connect(g);
-  g.connect(dest);
-  osc.start(t0);
-  osc.stop(t0+attack+dur+.06);
+  const a=ctx.createGain();
+  const o1=ctx.createOscillator(),o2=ctx.createOscillator();
+  o1.type=type;o2.type=type;
+  o1.frequency.setValueAtTime(freq,t0);
+  o2.frequency.setValueAtTime(freq,t0);
+  o1.detune.value=-detune;o2.detune.value=detune;
+  if(to){
+    o1.frequency.exponentialRampToValueAtTime(to,t0+dur);
+    o2.frequency.exponentialRampToValueAtTime(to,t0+dur);
+  }
+  a.gain.setValueAtTime(.0001,t0);
+  a.gain.exponentialRampToValueAtTime(Math.max(.002,gain),t0+attack);
+  a.gain.exponentialRampToValueAtTime(.0001,t0+attack+dur);
+  o1.connect(a);o2.connect(a);a.connect(dest);
+  o1.start(t0);o2.start(t0);
+  o1.stop(t0+attack+dur+.05);o2.stop(t0+attack+dur+.05);
+}
+/* inharmonic partial stack — the metallic edge of ding/bell/gong */
+function bellVoice(ctx,dest,{fund,gains,ratios,durs,at=0}){
+  ratios.forEach((r,i)=>partial(ctx,dest,{
+    freq:fund*r,dur:(Array.isArray(durs)?durs[i]:durs)??.6,
+    gain:gains[i],at,attack:.003,detune:3
+  }));
+}
+/* filtered noise burst — the attack click under pops and drops */
+function breath(ctx,dest,{at=0,dur=.04,gain=.1,hp=1600}){
+  const t0=ctx.currentTime+at;
+  const n=Math.max(1,Math.floor(ctx.sampleRate*dur));
+  const buf=ctx.createBuffer(1,n,ctx.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const src=ctx.createBufferSource();src.buffer=buf;
+  const f=ctx.createBiquadFilter();f.type='highpass';f.frequency.value=hp;
+  const g=ctx.createGain();g.gain.value=gain;
+  src.connect(f);f.connect(g);g.connect(dest);
+  src.start(t0);
 }
 function renderCue(ctx,dest,id){
   switch(id){
     case 'ding':
-      tone(ctx,dest,{freq:1568,dur:.45,type:'triangle',gain:.32});
-      tone(ctx,dest,{freq:3136,dur:.28,gain:.1,attack:.004});
+      bellVoice(ctx,dest,{fund:1174.66,gains:[.34,.15,.07],ratios:[1,2.76,5.4],durs:[.5,.34,.22]});
+      breath(ctx,dest,{dur:.03,gain:.06,hp:2600});
       break;
     case 'bell':
-      [[523.25,.26,.9],[784,.18,.8],[1046.5,.13,.7],[1568,.07,.6]].forEach(([f,g,d],i)=>
-        tone(ctx,dest,{freq:f,dur:d,gain:g,at:i*.02}));
+      bellVoice(ctx,dest,{fund:523.25,gains:[.3,.17,.1,.06],ratios:[1,2,2.99,4.2],durs:[1.1,.85,.6,.45]});
       break;
     case 'chord':
-      [523.25,659.25,783.99].forEach((f,i)=>tone(ctx,dest,{freq:f,dur:.85,type:'triangle',gain:.16,at:i*.09}));
+      [523.25,659.25,783.99].forEach((f,i)=>partial(ctx,dest,{freq:f,dur:1.1,type:'triangle',gain:.15,at:i*.07,attack:.05}));
+      partial(ctx,dest,{freq:1046.5,dur:.9,gain:.05,at:.16,attack:.09});
       break;
     case 'droplet':
-      tone(ctx,dest,{freq:1245,to:392,dur:.32,gain:.34});
+      partial(ctx,dest,{freq:1320,to:392,dur:.3,gain:.3});
+      partial(ctx,dest,{freq:784,to:196,dur:.36,gain:.1,at:.03,attack:.01});
+      breath(ctx,dest,{dur:.02,gain:.05,hp:3000});
       break;
     case 'rise':
-      tone(ctx,dest,{freq:220,to:880,dur:.5,type:'sawtooth',gain:.13,attack:.03});
+      partial(ctx,dest,{freq:220,to:880,dur:.55,type:'sawtooth',gain:.11,attack:.04});
+      partial(ctx,dest,{freq:440,to:1760,dur:.55,type:'triangle',gain:.07,at:.03,attack:.06});
       break;
     case 'pop':
-      tone(ctx,dest,{freq:392,to:740,dur:.14,type:'square',gain:.18});
+      partial(ctx,dest,{freq:340,to:760,dur:.13,gain:.3,attack:.003});
+      breath(ctx,dest,{dur:.025,gain:.09,hp:1800});
       break;
     case 'alarm':
-      [0,.26].forEach(at=>{
-        tone(ctx,dest,{freq:880,dur:.14,gain:.24,at,attack:.01});
-        tone(ctx,dest,{freq:660,dur:.14,gain:.2,at:at+.14,attack:.01});
+      [0,.3].forEach(at=>{
+        partial(ctx,dest,{freq:880,dur:.15,gain:.22,at,attack:.012});
+        partial(ctx,dest,{freq:1760,dur:.12,gain:.06,at,attack:.012});
+        partial(ctx,dest,{freq:660,dur:.15,gain:.16,at:at+.15,attack:.012});
       });
       break;
     case 'sparkle':
       [1046.5,1318.5,1174.7,1568,1318.5,1760].forEach((f,i)=>
-        tone(ctx,dest,{freq:f,dur:.5,type:'triangle',gain:.13,at:i*.055,attack:.004}));
+        partial(ctx,dest,{freq:f,dur:.55,gain:.12,at:i*.05,attack:.003,detune:7}));
       break;
     case 'gong':
-      tone(ctx,dest,{freq:130.8,dur:1.6,gain:.3,attack:.01});
-      tone(ctx,dest,{freq:196,dur:1.4,gain:.16,attack:.02});
-      tone(ctx,dest,{freq:261.6,dur:1.2,gain:.09,at:.05,attack:.02});
+      bellVoice(ctx,dest,{fund:130.81,gains:[.3,.17,.1,.06,.04],ratios:[1,1.51,2.02,2.67,3.4],durs:[1.9,1.6,1.3,1.1,.9]});
+      break;
+    case 'marimba':
+      partial(ctx,dest,{freq:523.25,dur:.4,type:'triangle',gain:.3,attack:.004});
+      partial(ctx,dest,{freq:1046.5,dur:.22,gain:.1,at:.01,attack:.003});
+      partial(ctx,dest,{freq:1568,dur:.14,gain:.05,at:.02,attack:.003});
+      break;
+    case 'orbit':
+      partial(ctx,dest,{freq:659.25,dur:.22,gain:.24,attack:.006});
+      partial(ctx,dest,{freq:987.77,dur:.3,gain:.2,at:.13,attack:.006});
+      partial(ctx,dest,{freq:1318.51,dur:.4,gain:.14,at:.26,attack:.006});
       break;
     default: /* chime */
-      tone(ctx,dest,{freq:880,dur:.9,gain:.26});
-      tone(ctx,dest,{freq:1174.7,dur:.8,gain:.18,at:.14});
-      tone(ctx,dest,{freq:1760,dur:.65,gain:.07,at:.14});
+      partial(ctx,dest,{freq:880,dur:1,gain:.24,attack:.008});
+      partial(ctx,dest,{freq:1174.66,dur:.9,gain:.16,at:.13,attack:.008});
+      partial(ctx,dest,{freq:1760,dur:.7,gain:.06,at:.13,attack:.008});
       break;
   }
 }
@@ -1911,13 +1974,22 @@ function playCue(id){
   if(!ctx)return false;
   try{
     const master=ctx.createGain();
-    master.gain.value=(soundVolume/100)*.6;
+    master.gain.value=(soundVolume/100)*.55;
+    master.connect(ctx.destination);
     const lp=ctx.createBiquadFilter();
     lp.type='lowpass';
-    lp.frequency.value=9000;
+    lp.frequency.value=9500;
+    lp.Q.value=.4;
     lp.connect(master);
-    master.connect(ctx.destination);
-    renderCue(ctx,lp,id||soundCue);
+    const dry=ctx.createGain();dry.gain.value=.8;
+    dry.connect(lp);
+    const wet=ctx.createGain();wet.gain.value=.24;
+    const conv=ctx.createConvolver();
+    conv.buffer=roomBuffer(ctx);
+    conv.connect(wet);wet.connect(lp);
+    const bus=ctx.createGain();
+    bus.connect(dry);bus.connect(conv);
+    renderCue(ctx,bus,id||soundCue);
     window.__sounds.played++;
   }catch{return false;}
   return true;
