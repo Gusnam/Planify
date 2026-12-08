@@ -9,6 +9,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap');
 /* design-version type: Manrope drives the sage admin, Plus Jakarta Sans the Fluenta take */
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+/* the three lab takes: Syne + Space Grotesk sign ink noir, IBM Plex the blueprint grid, Outfit the citrus pop */
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
 
 :root{
   --paper:#F4F0E7;
@@ -2276,14 +2278,15 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
 }
 
 /* ============================================================
-   DESIGN VERSIONS — <html data-version="original|glassy|aiadmin|fluenta">
+   DESIGN VERSIONS — <html data-version="original|glassy|aiadmin|fluenta
+   |noir|blueprint|citrus">
    ------------------------------------------------------------
    Settings → Appearance holds the switcher; the early script in
    index.php applies planify.version before first paint. `original`
    reproduces the paper design (its tokens below equal the :root
    defaults). Each take re-tunes the palette, type and geometry,
    and one set of component rules consumes the --v-* tokens, so
-   all four versions share a single code path. Dark mode pairs
+   all seven versions share a single code path. Dark mode pairs
    each take with html[data-version][data-theme="dark"] — that
    selector outranks the plain [data-theme="dark"] block, so the
    night palette keeps winning when both are present.
@@ -2305,6 +2308,7 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
   --v-metric-dark:var(--ink);
   --v-search-r:4px;
   --v-search-shadow:none;
+  --v-hard:var(--ink);
 }
 
 /* ---- Glassy — visionOS-style glass floating over a sunlit room ---- */
@@ -2421,9 +2425,149 @@ html[data-version="fluenta"][data-theme="dark"]{
   --v-metric-dark:#E9E7FB;
 }
 
+/* ---- Ink Noir — a monochrome editorial spread: printed rules,
+       sharp corners everywhere, one red signature ---- */
+html[data-version="noir"]{
+  --r:0px;
+  --serif:'Syne','Helvetica Neue',Arial,sans-serif;
+  --sans:'Space Grotesk','Helvetica Neue',Arial,sans-serif;
+  --paper:#F5F4F1;--card:#FFFFFF;--ink:#131313;--muted:#6B6B68;--rule:#E3E2DE;
+  --vbg:#F5F4F1;
+  --v-card-bg:#FFFFFF;
+  --v-card-line:#131313;
+  --v-card-shadow:none;
+  --v-side:#EDECE8;
+  --v-side-line:#131313;
+  --v-top:#F5F4F1;
+  --v-top-line:#131313;
+  --v-active:#131313;
+  --v-active-fg:#FFFFFF;
+  --v-metric-dark:#131313;
+  --v-search-r:0px;
+  --v-search-shadow:none;
+  --v-hard:#131313;
+}
+html[data-version="noir"][data-theme="dark"]{
+  --paper:#0E0E0E;--card:#171717;--ink:#F4F3F1;--muted:#9C9B97;--rule:#2B2B2A;
+  --vbg:#0E0E0E;
+  --v-card-bg:#171717;
+  --v-card-line:#3A3A38;
+  --v-side:#131313;
+  --v-side-line:#3A3A38;
+  --v-top:#0E0E0E;
+  --v-top-line:#3A3A38;
+  --v-active:#F4F3F1;
+  --v-active-fg:#0E0E0E;
+  --v-metric-dark:#F4F3F1;
+}
+
+/* ---- Blueprint — engineering grid paper: navy ink, cyan lines,
+       IBM Plex, hard offset shadows under everything you press ---- */
+html[data-version="blueprint"]{
+  --r:4px;
+  --serif:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --sans:'IBM Plex Sans','Helvetica Neue',Arial,sans-serif;
+  --paper:#E8EFF6;--card:#FFFFFF;--ink:#0F2138;--muted:#5A6E82;--rule:#C9D8E6;
+  --vbg:
+    linear-gradient(rgba(21,84,192,.06) 1px,transparent 1px) 0 0/100% 28px,
+    linear-gradient(90deg,rgba(21,84,192,.06) 1px,transparent 1px) 0 0/28px 100%,
+    #E8EFF6;
+  --v-card-bg:#FFFFFF;
+  --v-card-line:#B9CBDD;
+  --v-card-shadow:0 10px 24px rgba(15,33,56,.10);
+  --v-side:#F3F7FB;
+  --v-side-line:#B9CBDD;
+  --v-top:rgba(232,239,246,.86);
+  --v-top-line:#B9CBDD;
+  --v-active:var(--acc);
+  --v-active-fg:var(--on-acc);
+  --v-metric-dark:#0F2138;
+  --v-search-r:4px;
+  --v-search-shadow:none;
+  --v-hard:#0F2138;
+}
+html[data-version="blueprint"][data-theme="dark"]{
+  --paper:#0A1626;--card:#12233A;--ink:#E4EEF8;--muted:#8FA6BC;--rule:#1E3552;
+  --vbg:
+    linear-gradient(rgba(78,144,245,.08) 1px,transparent 1px) 0 0/100% 28px,
+    linear-gradient(90deg,rgba(78,144,245,.08) 1px,transparent 1px) 0 0/28px 100%,
+    #0A1626;
+  --v-card-bg:#12233A;
+  --v-card-line:#24405F;
+  --v-card-shadow:0 10px 24px rgba(0,0,0,.35);
+  --v-side:#0D1B2E;
+  --v-side-line:#24405F;
+  --v-top:rgba(10,22,38,.86);
+  --v-top-line:#24405F;
+  --v-active:var(--acc);
+  --v-active-fg:var(--on-acc);
+  --v-metric-dark:#D8E6F5;
+  --v-search-r:4px;
+  --v-hard:#040B14;
+}
+
+/* ---- Citrus pop — sticker book: cream ground with fruit-warm
+       blooms, Outfit type, ink outlines on everything you touch ---- */
+html[data-version="citrus"]{
+  --r:16px;
+  --serif:'Outfit','Helvetica Neue',Arial,sans-serif;
+  --sans:'Outfit','Helvetica Neue',Arial,sans-serif;
+  --paper:#FFF7E0;--card:#FFFFFF;--ink:#1F1A0E;--muted:#7A704F;--rule:#F0E2B8;
+  --vbg:
+    radial-gradient(65% 50% at 8% -5%,rgba(255,205,60,.45),rgba(255,205,60,0) 60%),
+    radial-gradient(55% 45% at 100% 8%,rgba(255,138,60,.22),rgba(255,138,60,0) 62%),
+    radial-gradient(50% 40% at 50% 105%,rgba(120,200,90,.16),rgba(120,200,90,0) 60%),
+    #FFF7E0;
+  --v-card-bg:#FFFFFF;
+  --v-card-line:#F1E3BC;
+  --v-card-shadow:0 6px 0 rgba(31,26,14,.08);
+  --v-side:#FFF2CE;
+  --v-side-line:#F1E3BC;
+  --v-top:rgba(255,247,224,.85);
+  --v-top-line:#F1E3BC;
+  --v-active:#1F1A0E;
+  --v-active-fg:#FFD84D;
+  --v-metric-dark:#1F1A0E;
+  --v-search-r:999px;
+  --v-search-shadow:none;
+  --v-hard:#1F1A0E;
+}
+html[data-version="citrus"][data-theme="dark"]{
+  --paper:#16130A;--card:#221D10;--ink:#FFF6DF;--muted:#B3A576;--rule:#3A3319;
+  --vbg:
+    radial-gradient(65% 50% at 8% -5%,rgba(255,205,60,.16),rgba(255,205,60,0) 60%),
+    radial-gradient(55% 45% at 100% 8%,rgba(255,138,60,.10),rgba(255,138,60,0) 62%),
+    #16130A;
+  --v-card-bg:#221D10;
+  --v-card-line:#3A3319;
+  --v-card-shadow:0 6px 0 rgba(0,0,0,.35);
+  --v-side:#1B1710;
+  --v-side-line:#3A3319;
+  --v-top:rgba(22,19,10,.85);
+  --v-top-line:#3A3319;
+  --v-active:#FFF6DF;
+  --v-active-fg:#16130A;
+  --v-metric-dark:#FFF6DF;
+  --v-search-r:999px;
+  --v-hard:#0B0906;
+}
+
+/* each lab take signs the default (green) accent with its own hue —
+   an accent picked from Appearance still outranks the signature */
+html[data-version="noir"][data-accent="green"]{--acc:#C2352B}
+html[data-version="noir"][data-theme="dark"][data-accent="green"]{--acc:#FF6459}
+html[data-version="blueprint"][data-accent="green"]{--acc:#1554BE}
+html[data-version="blueprint"][data-theme="dark"][data-accent="green"]{--acc:#2F6FE0}
+html[data-version="citrus"][data-accent="green"]{--acc:#F5B301;--on-acc:#1A1405}
+html[data-version="citrus"][data-theme="dark"][data-accent="green"]{--acc:#FFC93C;--on-acc:#1A1405}
+
 /* type: each take picks its own display family (see the @import above) */
 html[data-version="fluenta"] h1,html[data-version="fluenta"] h2,html[data-version="fluenta"] h3{font-weight:800;letter-spacing:-.035em}
 html[data-version="fluenta"] .page-heading h1{font-size:clamp(2.1rem,4.4vw,3.1rem)}
+html[data-version="noir"] h1,html[data-version="noir"] h2,html[data-version="noir"] h3{font-weight:700;letter-spacing:-.01em}
+html[data-version="blueprint"] h1,html[data-version="blueprint"] h2,html[data-version="blueprint"] h3{font-weight:600;letter-spacing:-.02em}
+html[data-version="citrus"] h1,html[data-version="citrus"] h2,html[data-version="citrus"] h3{font-weight:800;letter-spacing:-.03em}
+html[data-version="citrus"] .page-heading h1{font-weight:800}
 
 /* components consume the version tokens — one code path for all four takes */
 html[data-version] body{background:var(--vbg)}
@@ -2460,13 +2604,14 @@ html[data-version] .panel,html[data-version] .metric-card,html[data-version] .mo
 }
 
 /* ============================================================
-   APPEARANCE ROWS — four version buttons do not fit beside the
+   APPEARANCE ROWS — seven version buttons do not fit beside the
    copy on narrow screens, so the control drops to its own line
+   and wraps two rows instead of crushing the labels
    ============================================================ */
 @media(max-width:900px){
   .version-row{flex-wrap:wrap;gap:12px}
-  .version-row .segmented{width:100%}
-  .version-row .segmented button{flex:1;padding:7px 8px}
+  .version-row .segmented{width:100%;flex-wrap:wrap;border-radius:18px}
+  .version-row .segmented button{flex:1 1 22%;padding:7px 6px;font-size:.76rem}
 }
 
 /* ============================================================
@@ -2561,6 +2706,217 @@ html[data-version="fluenta"] .eyebrow{color:#5B54C8}
 html[data-version="glassy"][data-theme="dark"] .eyebrow{color:#E0A86A}
 html[data-version="aiadmin"][data-theme="dark"] .eyebrow{color:#8FBFA3}
 html[data-version="fluenta"][data-theme="dark"] .eyebrow{color:#A9A2F5}
+
+/* ============================================================
+   VERSION CHARACTER II — ink noir · blueprint · citrus pop
+   ------------------------------------------------------------
+   Three lab takes, each with its own type, button language and
+   rail: noir squares everything off into a printed spread with
+   hard black rules and a red signature, blueprint draws hard
+   offset shadows over grid paper in IBM Plex, citrus rounds
+   into sticker shapes — ink outlines only on what you touch.
+   ============================================================ */
+
+/* ---- nav rails: ink block / hard-shadowed accent / sticker pill ---- */
+html[data-version="noir"] .nav-item{border-radius:0}
+html[data-version="noir"] .nav-item:hover:not(.active){transform:none}
+html[data-version="noir"] .nav-item.active{box-shadow:inset 4px 0 0 var(--acc)}
+html[data-version="noir"] .nav-count{border-radius:0}
+html[data-version="blueprint"] .nav-item{border-radius:4px}
+html[data-version="blueprint"] .nav-item:hover:not(.active){transform:none}
+html[data-version="blueprint"] .nav-item.active{border-color:var(--ink);box-shadow:2px 2px 0 var(--v-hard)}
+html[data-version="citrus"] .nav-item{border-radius:12px}
+html[data-version="citrus"] .nav-item.active{border-color:var(--ink);box-shadow:0 3px 0 var(--v-hard)}
+
+/* ---- buttons: sharp ink slabs / hard-shadowed technical / sticker pills ---- */
+html[data-version="noir"] .primary-button{
+  border-radius:0;border:1px solid var(--ink);
+  background:var(--ink);color:var(--paper);
+  box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+  font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.78rem;
+}
+html[data-version="noir"] .primary-button:hover{background:var(--acc);border-color:var(--acc);color:var(--paper);transform:none;box-shadow:none}
+html[data-version="noir"] .primary-button:active{transform:translateY(1px);box-shadow:none}
+html[data-version="noir"] .primary-button:disabled{
+  background:var(--btn-dis-bg);color:var(--btn-dis-fg);border-color:var(--btn-dis-line);
+  box-shadow:none;transform:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html[data-version="noir"] .secondary-button{
+  border-radius:0;border:1px solid var(--ink);background:transparent;color:var(--ink);
+  box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+  font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.78rem;
+}
+html[data-version="noir"] .secondary-button:hover{background:var(--ink);color:var(--paper);transform:none;box-shadow:none}
+html[data-version="noir"] .secondary-button:active{transform:translateY(1px)}
+html[data-version="noir"] .text-button{border-radius:0;font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.76rem}
+
+html[data-version="blueprint"] .primary-button{
+  border-radius:4px;border:1.5px solid var(--ink);
+  background:var(--acc);color:var(--on-acc);
+  box-shadow:3px 3px 0 var(--v-hard);-webkit-backdrop-filter:none;backdrop-filter:none;
+  font-weight:700;letter-spacing:.02em;
+}
+html[data-version="blueprint"] .primary-button:hover{
+  background:color-mix(in srgb,var(--acc),#000 10%);
+  transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--v-hard);
+}
+html[data-version="blueprint"] .primary-button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--v-hard)}
+html[data-version="blueprint"] .primary-button:disabled{
+  background:var(--btn-dis-bg);color:var(--btn-dis-fg);border-color:var(--btn-dis-line);
+  box-shadow:none;transform:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html[data-version="blueprint"] .secondary-button{
+  border-radius:4px;border:1.5px solid color-mix(in srgb,var(--ink),transparent 30%);
+  background:transparent;color:var(--ink);
+  box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-weight:600;
+}
+html[data-version="blueprint"] .secondary-button:hover{
+  border-color:var(--ink);background:color-mix(in srgb,var(--ink),transparent 94%);
+  transform:translate(-1px,-1px);box-shadow:2px 2px 0 color-mix(in srgb,var(--v-hard),transparent 35%);
+}
+html[data-version="blueprint"] .secondary-button:active{transform:translate(1px,1px);box-shadow:none}
+html[data-version="blueprint"] .text-button{border-radius:4px}
+
+html[data-version="citrus"] .primary-button{
+  border-radius:999px;border:2px solid var(--ink);
+  background:var(--green);color:var(--on-acc);
+  box-shadow:0 3px 0 var(--v-hard);-webkit-backdrop-filter:none;backdrop-filter:none;
+  font-weight:700;
+}
+html[data-version="citrus"] .primary-button:hover{
+  background:color-mix(in srgb,var(--green),#000 7%);
+  transform:translateY(-1px);box-shadow:0 4px 0 var(--v-hard);
+}
+html[data-version="citrus"] .primary-button:active{transform:translateY(2px);box-shadow:0 0 0 var(--v-hard)}
+html[data-version="citrus"] .primary-button:disabled{
+  background:var(--btn-dis-bg);color:var(--btn-dis-fg);border-color:var(--btn-dis-line);
+  box-shadow:none;transform:none;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+html[data-version="citrus"] .secondary-button{
+  border-radius:999px;border:2px solid var(--ink);background:var(--card);color:var(--ink);
+  box-shadow:0 3px 0 var(--v-hard);-webkit-backdrop-filter:none;backdrop-filter:none;
+  font-weight:700;
+}
+html[data-version="citrus"] .secondary-button:hover{background:var(--paper);transform:translateY(-1px);box-shadow:0 4px 0 var(--v-hard)}
+html[data-version="citrus"] .secondary-button:active{transform:translateY(2px);box-shadow:0 0 0 var(--v-hard)}
+html[data-version="citrus"] .text-button{border-radius:999px;font-weight:700}
+
+/* ---- controls and icons follow each take's geometry ---- */
+html[data-version="noir"] .segmented{border-radius:0;border-color:var(--ink);background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-version="noir"] .segmented button{border-radius:0}
+html[data-version="blueprint"] .segmented{border-radius:4px;border-color:var(--ink);background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-version="blueprint"] .segmented button{border-radius:2px}
+html[data-version="citrus"] .segmented{border-radius:999px;border:2px solid var(--ink);background:var(--card);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-version="citrus"] .segmented button{border-radius:999px}
+html[data-version="noir"] .metric-icon{border-radius:0}
+html[data-version="blueprint"] .metric-icon{border-radius:2px}
+html[data-version="citrus"] .metric-icon{border-radius:10px}
+html[data-version="noir"] .focus-chart i{border-radius:0}
+html[data-version="blueprint"] .focus-chart i{border-radius:2px 2px 0 0}
+html[data-version="citrus"] .focus-chart i{border-radius:8px 8px 3px 3px}
+
+/* each lab take signs its eyebrows with its own hue */
+html[data-version="noir"] .eyebrow{color:#C2352B}
+html[data-version="blueprint"] .eyebrow{color:#1554BE}
+html[data-version="citrus"] .eyebrow{color:#A85F00}
+html[data-version="noir"][data-theme="dark"] .eyebrow{color:#FF6459}
+html[data-version="blueprint"][data-theme="dark"] .eyebrow{color:#6BA5F7}
+html[data-version="citrus"][data-theme="dark"] .eyebrow{color:#FFB44D}
+
+/* ============================================================
+   LAB COMPONENTS — receipt printer · hold-to-confirm · drop zone
+   ------------------------------------------------------------
+   Ports from the dqnamo lab: a booking prints its receipt out of
+   a slot in three states (processing → printing → confirmed),
+   destructive actions need a1.6-second hold instead of a native
+   confirm(), and any .ics file dragged onto the window lands in
+   a magnetic drop zone. The GUARDS block at the end of the file
+   switches the motion off for reduced-motion and print.
+   ============================================================ */
+
+/* ---- ReceiptPrinter: the slot announces, the paper feeds in steps ---- */
+.receipt-print{
+  position:fixed;right:24px;bottom:24px;z-index:85;width:252px;
+  opacity:0;transform:translateY(14px);
+  transition:opacity .3s ease,transform .3s ease;
+}
+.receipt-print.in{opacity:1;transform:none}
+.receipt-slot{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 13px;border:1px solid var(--ink);border-bottom:0;border-radius:6px 6px 0 0;
+  background:var(--ink);color:var(--card);
+  font-size:.64rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+}
+.receipt-status{color:color-mix(in srgb,var(--green),#fff 45%)}
+.receipt-window{
+  display:none;overflow:hidden;background:var(--card);
+  border-left:1px solid var(--ink);border-right:1px solid var(--ink);
+}
+.receipt-print[data-state="printing"] .receipt-window,
+.receipt-print[data-state="complete"] .receipt-window{display:block}
+.receipt{
+  padding:16px 16px 20px;background:var(--card);color:var(--ink);
+  -webkit-mask:
+    linear-gradient(#000 0 0) top/100% calc(100% - 7px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%,#000 0deg 90deg,#0000 90deg) bottom/14px 7px repeat-x;
+  mask:
+    linear-gradient(#000 0 0) top/100% calc(100% - 7px) no-repeat,
+    conic-gradient(from -45deg at 50% 100%,#000 0deg 90deg,#0000 90deg) bottom/14px 7px repeat-x;
+}
+.receipt-print[data-state="printing"] .receipt{animation:receiptFeed .85s steps(6,end) forwards}
+.receipt-print[data-state="complete"] .receipt{transform:none;animation:none}
+@keyframes receiptFeed{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+.receipt-brand{margin:0 0 3px;font-size:.6rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.receipt h4{margin:0 0 10px;font:700 1rem var(--serif);letter-spacing:-.01em}
+.receipt-row{
+  display:flex;justify-content:space-between;gap:12px;
+  padding:5px 0;border-top:1px dashed var(--rule);font-size:.74rem;
+}
+.receipt-row span{color:var(--muted)}
+.receipt-row strong{font-weight:600;text-align:right}
+.receipt-stamp{
+  margin:12px 0 0;padding:6px;border:2px solid var(--acc);border-radius:4px;
+  color:var(--acc);font-size:.78rem;font-weight:800;letter-spacing:.22em;
+  text-align:center;text-transform:uppercase;transform:rotate(-4deg);
+}
+.receipt-print[data-state="complete"] .receipt-stamp{animation:stampIn .35s cubic-bezier(.3,1.4,.5,1) backwards}
+@keyframes stampIn{from{opacity:0;transform:rotate(-14deg) scale(1.5)}to{opacity:1;transform:rotate(-4deg) scale(1)}}
+
+/* ---- HoldToConfirm: press and hold for1.6s — no misclicks, no native dialog ---- */
+.hold-note{margin:0 0 16px;color:var(--muted);font-size:.82rem;line-height:1.6}
+.hold-button{
+  position:relative;display:block;width:100%;overflow:hidden;
+  padding:15px 18px;border:1px solid var(--ink);border-radius:var(--r);
+  background:transparent;color:var(--ink);
+  font:700 .8rem var(--sans);letter-spacing:.08em;text-transform:uppercase;
+  cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;
+}
+.hold-fill{
+  position:absolute;inset:0;transform:scaleX(0);transform-origin:left;
+  background:var(--red);opacity:.9;
+}
+.hold-label{position:relative;z-index:1;transition:color .18s ease}
+.hold-button.holding .hold-label{color:#fff}
+
+/* ---- MagneticDropZone: drag an .ics file anywhere onto the app ---- */
+.dropzone-overlay{
+  position:fixed;inset:0;z-index:95;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--ink),transparent 72%);
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  opacity:0;pointer-events:none;transition:opacity .2s ease;
+}
+.dropzone-overlay.on{opacity:1;pointer-events:auto}
+.dropzone-card{
+  display:grid;justify-items:center;gap:10px;max-width:340px;margin:20px;
+  padding:34px 40px;border:2px dashed var(--green);border-radius:var(--r);
+  background:var(--card);color:var(--ink);text-align:center;
+  box-shadow:var(--shadow);
+  transform:translate3d(var(--mx,0px),var(--my,0px),0);
+  transition:transform .18s ease;
+}
+.dropzone-card .ico{width:34px;height:34px;color:var(--green)}
+.dropzone-card strong{font:700 1.05rem var(--serif)}
+.dropzone-card p{margin:0;color:var(--muted);font-size:.76rem;line-height:1.5}
 
 /* ============================================================
    MOTION — entrances, presses and pulses across the app
@@ -2687,6 +3043,11 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .metric-card::after,.panel::after,.kanban-card::after{content:none}
   .panel:hover{transform:none}
   .slot:hover:not(:disabled),.toast-undo:hover,.toast-undo:active{transform:none}
+  /* lab components — the hold bar still fills (it is progress, not decoration) */
+  .receipt-print,.receipt-print[data-state="printing"] .receipt,
+  .receipt-print[data-state="complete"] .receipt-stamp,
+  .dropzone-card,.hold-label{transition:none}
+  .receipt-print[data-state="printing"] .receipt,.receipt-print[data-state="complete"] .receipt-stamp{animation:none}
 }
 @media print{
   .page.active .page-heading,.page.active .metrics-grid .metric-card,.page.active .task-row,
@@ -2695,4 +3056,5 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .nav-item.active{animation:none}
   .metric-card::after,.panel::after,.kanban-card::after,
   #notification-button:has(.notification-dot:not([hidden]))::before{content:none}
+  .receipt-print,.dropzone-overlay,#hold-modal{display:none}
 }

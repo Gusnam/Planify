@@ -828,6 +828,64 @@ document.querySelectorAll('[data-task-view]').forEach(btn=>btn.addEventListener(
 
 function openModal(id){document.querySelector(id).hidden=false;document.body.style.overflow='hidden'}
 function closeModals(){document.querySelectorAll('.modal').forEach(m=>m.hidden=true);document.body.style.overflow=''}
+
+/* HoldToConfirm (lab) — destructive actions replace the native confirm()
+   with a 1.6-second press-and-hold. Pointer and keyboard both work; the
+   progress bar is real progress (reduced motion keeps it, drops the rest). */
+function holdToConfirm({title,message,confirmLabel='Hold to confirm'}){
+  return new Promise(resolve=>{
+    const prevFocus=document.activeElement;
+    const wrap=document.createElement('div');
+    wrap.className='modal';
+    wrap.id='hold-modal';
+    wrap.innerHTML=`<div class="modal-backdrop"></div><section class="modal-card compact-modal" role="alertdialog" aria-modal="true" aria-labelledby="hold-modal-title"><div class="modal-head"><div><p class="eyebrow">Careful</p><h2 id="hold-modal-title">${title}</h2></div><button data-hold-cancel aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><p class="hold-note">${message}</p><button type="button" class="hold-button" aria-label="${confirmLabel} — press and hold"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">${confirmLabel}</span></button><div class="modal-actions"><button type="button" class="secondary-button" data-hold-cancel>Cancel</button></div></section>`;
+    document.body.appendChild(wrap);
+    document.body.style.overflow='hidden';
+    const fill=wrap.querySelector('.hold-fill');
+    const holdBtn=wrap.querySelector('.hold-button');
+    const label=holdBtn.querySelector('.hold-label');
+    let raf=0,startAt=0,done=false;
+    const DUR=1600;
+    const close=val=>{
+      if(done)return;done=true;
+      cancelAnimationFrame(raf);
+      wrap.hidden=true;wrap.remove();
+      document.body.style.overflow='';
+      if(prevFocus&&prevFocus.focus)prevFocus.focus();
+      resolve(val);
+    };
+    const tick=now=>{
+      const p=Math.min(1,(now-startAt)/DUR);
+      fill.style.transform=`scaleX(${p})`;
+      if(p>=1){close(true);return}
+      raf=requestAnimationFrame(tick);
+    };
+    const begin=()=>{
+      if(done||startAt)return;
+      startAt=performance.now();
+      holdBtn.classList.add('holding');
+      label.textContent='Keep holding…';
+      raf=requestAnimationFrame(tick);
+    };
+    const abort=()=>{
+      if(done||!startAt)return;
+      startAt=0;cancelAnimationFrame(raf);
+      holdBtn.classList.remove('holding');
+      label.textContent=confirmLabel;
+      fill.style.transform='scaleX(0)';
+    };
+    holdBtn.addEventListener('pointerdown',e=>{e.preventDefault();holdBtn.focus();try{holdBtn.setPointerCapture(e.pointerId)}catch{}begin()});
+    holdBtn.addEventListener('pointerup',abort);
+    holdBtn.addEventListener('pointercancel',abort);
+    holdBtn.addEventListener('lostpointercapture',abort);
+    holdBtn.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();begin()}});
+    holdBtn.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')abort()});
+    wrap.querySelectorAll('[data-hold-cancel]').forEach(b=>b.addEventListener('click',()=>close(false)));
+    wrap.querySelector('.modal-backdrop').addEventListener('click',()=>close(false));
+    wrap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close(false)}});
+    holdBtn.focus();
+  });
+}
 document.querySelectorAll('[data-action="new-task"]').forEach(b=>b.addEventListener('click',()=>openModal('#task-modal')));
 document.querySelectorAll('[data-action="new-slot"]').forEach(b=>b.addEventListener('click',()=>openModal('#slot-modal')));
 document.querySelectorAll('[data-close-modal]').forEach(b=>b.addEventListener('click',closeModals));
@@ -1064,12 +1122,12 @@ document.querySelector('#cal-export').addEventListener('click',exportICS);
 
 /* ---- ICS import: pull a class schedule from Google/Outlook (.ics) ----
    timed events become meetings, all-day events become tasks, and anything
-   already present (same title + day) is skipped. */
+   already present (same title + day) is skipped. The Import button feeds
+   the file input; MagneticDropZone feeds the same path from a drag. */
 let importSeq=0;
 const icsFileInput=document.querySelector('#ics-file');
 document.querySelector('#cal-import')?.addEventListener('click',()=>icsFileInput?.click());
-if(icsFileInput)icsFileInput.addEventListener('change',async()=>{
-  const file=icsFileInput.files&&icsFileInput.files[0];
+async function importIcsFile(file){
   if(!file)return;
   try{
     const text=await file.text();
@@ -1099,8 +1157,56 @@ if(icsFileInput)icsFileInput.addEventListener('change',async()=>{
   }catch{
     showToast('Could not read that .ics file');
   }finally{
-    icsFileInput.value='';
+    if(icsFileInput)icsFileInput.value='';
   }
+}
+if(icsFileInput)icsFileInput.addEventListener('change',()=>{
+  const file=icsFileInput.files&&icsFileInput.files[0];
+  if(file)importIcsFile(file);
+});
+
+/* MagneticDropZone (lab) — drag any file over the window and a card lifts
+   toward the cursor; drop an .ics and it imports through the same path.
+   Reduced motion keeps the card still (it is a target, not a decoration). */
+const dzOverlay=document.createElement('div');
+dzOverlay.className='dropzone-overlay';
+dzOverlay.innerHTML=`<div class="dropzone-card"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg><strong>Drop to import</strong><p>Release an .ics file and Planify drops its events onto the calendar.</p></div>`;
+document.body.appendChild(dzOverlay);
+const dzCard=dzOverlay.querySelector('.dropzone-card');
+let dzOn=false,dzDepth=0;
+function dzShow(on){
+  if(on===dzOn)return;
+  dzOn=on;
+  dzOverlay.classList.toggle('on',on);
+  if(!on){dzCard.style.setProperty('--mx','0px');dzCard.style.setProperty('--my','0px')}
+}
+const dzHasFiles=e=>!!(e.dataTransfer&&e.dataTransfer.types&&Array.prototype.indexOf.call(e.dataTransfer.types,'Files')>=0);
+window.addEventListener('dragenter',e=>{if(!dzHasFiles(e))return;e.preventDefault();dzDepth++;dzShow(true)});
+window.addEventListener('dragover',e=>{
+  if(!dzOn)return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect='copy';
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const r=dzCard.getBoundingClientRect();
+  const dx=e.clientX-(r.left+r.width/2);
+  const dy=e.clientY-(r.top+r.height/2);
+  dzCard.style.setProperty('--mx',Math.max(-16,Math.min(16,dx*.12))+'px');
+  dzCard.style.setProperty('--my',Math.max(-16,Math.min(16,dy*.12))+'px');
+});
+window.addEventListener('dragleave',e=>{
+  if(!dzOn)return;
+  dzDepth=Math.max(0,dzDepth-1);
+  if(!dzDepth||e.relatedTarget===null)dzShow(false);
+});
+window.addEventListener('drop',e=>{
+  if(!dzOn)return;
+  e.preventDefault();
+  dzDepth=0;
+  dzShow(false);
+  const file=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(!file)return;
+  if(!/\.ics$/i.test(file.name)&&file.type!=='text/calendar'){showToast('Only .ics calendar files can be imported');return;}
+  importIcsFile(file);
 });
 
 function renderProviders(list=providers){
@@ -1119,6 +1225,35 @@ function filteredProviders(){
     const textOK=`${p.name} ${p.role} ${p.skills.join(' ')}`.toLowerCase().includes(q);
     return chipOK&&textOK;
   });
+}
+
+/* ReceiptPrinter (lab) — a confirmed booking prints its receipt out of a
+   slot: processing → printing (stepped feed) → confirmed (stamp pops).
+   One at a time, bottom-right, clear of the toast up top. */
+function showReceipt(title,rows,stamp){
+  document.querySelectorAll('.receipt-print').forEach(n=>n.remove());
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el=document.createElement('div');
+  el.className='receipt-print';
+  el.setAttribute('role','status');
+  el.dataset.state='processing';
+  el.innerHTML=`<div class="receipt-slot"><span>Planify printer</span><span class="receipt-status">Processing…</span></div>`
+    +`<div class="receipt-window"><div class="receipt"><p class="receipt-brand">Planify · appointment slip</p>`
+    +`<h4>${title}</h4>`
+    +rows.map(r=>`<p class="receipt-row"><span>${r[0]}</span><strong>${r[1]}</strong></p>`).join('')
+    +`<p class="receipt-stamp">${stamp}</p></div></div>`;
+  document.body.appendChild(el);
+  const status=el.querySelector('.receipt-status');
+  requestAnimationFrame(()=>el.classList.add('in'));
+  if(reduce){
+    el.dataset.state='complete';
+    status.textContent='Confirmed';
+    setTimeout(()=>{el.classList.remove('in');setTimeout(()=>el.remove(),350)},2600);
+    return;
+  }
+  setTimeout(()=>{el.dataset.state='printing';status.textContent='Printing…'},650);
+  setTimeout(()=>{el.dataset.state='complete';status.textContent='Confirmed'},1550);
+  setTimeout(()=>{el.classList.remove('in');setTimeout(()=>el.remove(),400)},3600);
 }
 
 function renderBookingSummary(){
@@ -1143,6 +1278,11 @@ document.querySelector('#booking-summary').addEventListener('click',e=>{
     meetings.push({id:'m'+Date.now(),date:bookDate,time:selectedSlot,title:note?note.slice(0,40):`Meeting with ${selectedProvider.name}`,with:selectedProvider.name,tone:'violet'});
     const label=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
     showToast(`Appointment booked with ${selectedProvider.name} — ${label} at ${selectedSlot}`);
+    showReceipt('Appointment booked',[
+      ['With',selectedProvider.name],
+      ['Day',label],
+      ['Time',selectedSlot]
+    ],'Confirmed');
     selectedSlot=null;
     buildCalendar();
     renderDashboardStats();
@@ -1350,6 +1490,33 @@ function applyProfileToForm(p){
 }
 
 /* ---- save / discard (MySQL through controllers/UserController.php) ---- */
+/* DynamicButton (lab) — the label crossfades while the button re-measures
+   its width, so Saving… → Saved ✓ never makes the row jump. */
+function setButtonLabel(btn,label,revertMs){
+  if(!btn)return;
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!btn.dataset.label)btn.dataset.label=btn.textContent;
+  const original=btn.dataset.label;
+  if(btn._revert){clearTimeout(btn._revert);btn._revert=0}
+  const settle=()=>{if(revertMs)btn._revert=setTimeout(()=>setButtonLabel(btn,original),revertMs)};
+  if(reduce){btn.textContent=label;btn.style.width='';btn.style.opacity='';settle();return}
+  const w0=btn.offsetWidth;
+  btn.style.transition='none';
+  btn.style.width=w0+'px';
+  btn.style.opacity='0';
+  requestAnimationFrame(()=>{
+    btn.style.transition='opacity .14s ease,width .3s cubic-bezier(.2,.8,.25,1)';
+    btn.style.width='auto';
+    btn.textContent=label;
+    const w1=btn.offsetWidth;
+    btn.style.width=w0+'px';
+    void btn.offsetWidth;
+    btn.style.opacity='1';
+    btn.style.width=w1+'px';
+    setTimeout(()=>{btn.style.transition='';btn.style.width='';btn.style.opacity=''},340);
+    settle();
+  });
+}
 let savingProfile=false;
 settingsForm.addEventListener('submit',async e=>{
   e.preventDefault();
@@ -1358,18 +1525,22 @@ settingsForm.addEventListener('submit',async e=>{
   if(!AUTH.authenticated){showToast('Sign in to save your profile changes');return;}
   if(savingProfile)return;
   savingProfile=true;
+  const saveBtn=settingsForm.querySelector('.form-actions .primary-button');
+  setButtonLabel(saveBtn,'Saving…');
   try{
     const res=await fetch('../controllers/UserController.php',{method:'POST',body:profileFormData()});
     const data=await res.json().catch(()=>({}));
-    if(res.status===401){AUTH.authenticated=false;document.documentElement.dataset.auth='guest';syncUserMenu();showToast('Your session expired — sign in again');return;}
-    if(!res.ok){showToast(data.message||'Could not save your profile');return;}
+    if(res.status===401){AUTH.authenticated=false;document.documentElement.dataset.auth='guest';syncUserMenu();setButtonLabel(saveBtn,'Sign in again',1800);showToast('Your session expired — sign in again');return;}
+    if(!res.ok){setButtonLabel(saveBtn,'Not saved',1800);showToast(data.message||'Could not save your profile');return;}
     if(data.user){
       AUTH.profile=data.user;
       if(AUTH.user){AUTH.user.first_name=data.user.first_name;AUTH.user.username=data.user.username;applyUserIdentity();}
     }
     settingsInitial=snapshotForm();
+    setButtonLabel(saveBtn,'Saved ✓',1700);
     showToast('Profile changes saved');
   }catch(err){
+    setButtonLabel(saveBtn,'Not saved',1800);
     showToast('Could not reach the server — changes not saved');
   }finally{
     savingProfile=false;
@@ -1846,13 +2017,47 @@ document.querySelector('#textsize-segment').addEventListener('click',e=>{
   showToast(textsizeChoice==='large'?'Larger text on':'Default text size');
 });
 
-/* ---- Design version: original paper + three gallery takes (persisted) ----
+/* ---- Design version: paper + six gallery takes (persisted) ----
    The early script in index.php applies the saved choice before first paint;
    this mirrors the Appearance row's segmented control. */
-const VERSIONS=['original','glassy','aiadmin','fluenta'];
-const VERSION_LABELS={original:'Original paper',glassy:'Frosted glass',aiadmin:'Sage admin',fluenta:'Lavender Fluenta'};
+const VERSIONS=['original','glassy','aiadmin','fluenta','noir','blueprint','citrus'];
+const VERSION_LABELS={original:'Original paper',glassy:'Frosted glass',aiadmin:'Sage admin',fluenta:'Lavender Fluenta',noir:'Ink noir',blueprint:'Blueprint',citrus:'Citrus pop'};
 let versionChoice=store.get('planify.version','original');
 if(VERSIONS.indexOf(versionChoice)<0)versionChoice='original';
+
+/* ScrambleText (lab) — switching takes re-decrypts the page title so the
+   change reads as a re-skin, not a palette swap. Graphemes stay intact via
+   Intl.Segmenter; reduced motion lands on the final text immediately. */
+const SCRAMBLE_POOL='#%&*+=<>/\\|0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function scrambleEl(el,duration){
+  if(!el)return;
+  const final=el.dataset.finalText||el.textContent;
+  el.dataset.finalText=final;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=final;return}
+  if(el._scrFrame)cancelAnimationFrame(el._scrFrame);
+  const segs=(window.Intl&&Intl.Segmenter)
+    ?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(final)].map(s=>s.segment)
+    :[...final];
+  const total=duration||620, settle=140, start=performance.now();
+  const step=now=>{
+    const t=now-start;let out='',done=true;
+    for(let i=0;i<segs.length;i++){
+      const ch=segs[i];
+      if(/\s/.test(ch)){out+=ch;continue}
+      const resolveAt=settle+(i/Math.max(1,segs.length))*(total-settle);
+      if(t>=resolveAt)out+=ch;
+      else{done=false;out+=SCRAMBLE_POOL[(Math.random()*SCRAMBLE_POOL.length)|0]}
+    }
+    el.textContent=out;
+    if(!done)el._scrFrame=requestAnimationFrame(step);
+    else{el.textContent=final;el._scrFrame=0}
+  };
+  el._scrFrame=requestAnimationFrame(step);
+}
+function scrambleCurrentHeading(){
+  scrambleEl(document.querySelector('.page.active .page-heading h1'));
+}
+
 function applyVersion(){
   document.documentElement.dataset.version=versionChoice;
   store.set('planify.version',versionChoice);
@@ -1864,6 +2069,7 @@ document.querySelector('#version-segment').addEventListener('click',e=>{
   if(!b)return;
   versionChoice=b.dataset.versionChoice;
   applyVersion();
+  scrambleCurrentHeading();
   showToast('Design: '+VERSION_LABELS[versionChoice]);
 });
 
@@ -2856,7 +3062,12 @@ if(offerGrid){
     if(pub)return setStatusOffer(pub.dataset.offerPublish,'published','Offer published');
     if(unp)return setStatusOffer(unp.dataset.offerUnpublish,'draft','Offer moved back to drafts');
     if(rm){
-      if(!confirm('Remove this offer permanently?'))return;
+      const ok=await holdToConfirm({
+        title:'Remove this offer?',
+        message:'This deletes the offer permanently — once it is gone there is no undo. Hold the button to confirm.',
+        confirmLabel:'Hold to remove'
+      });
+      if(!ok)return;
       try{
         const res=await fetch('services.php',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(rm.dataset.offerRemove)})});
         const data=await res.json().catch(()=>({}));
@@ -2966,7 +3177,12 @@ if(bookingsPanel){
     const rateBtn=e.target.closest('[data-appt-rate]');
     if(confirmBtn)return apptAction({action:'confirm',id:Number(confirmBtn.dataset.apptConfirm)},'Booking confirmed');
     if(cancelBtn){
-      if(!confirm('Cancel this appointment?'))return;
+      const ok=await holdToConfirm({
+        title:'Cancel this appointment?',
+        message:'The slot frees up for the other person straight away. Hold the button to confirm.',
+        confirmLabel:'Hold to cancel'
+      });
+      if(!ok)return;
       return apptAction({action:'cancel',id:Number(cancelBtn.dataset.apptCancel)},'Appointment cancelled');
     }
     if(rateBtn)return rateOffer(Number(rateBtn.dataset.apptRate));
