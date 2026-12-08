@@ -570,6 +570,27 @@ textarea{resize:vertical}
   background:color-mix(in srgb,var(--green),transparent 94%);
   outline:2px dashed color-mix(in srgb,var(--green),transparent 50%);outline-offset:-5px;
 }
+/* Drag-to-delete zone: hidden until a card is picked up, then it tints red
+   under the pointer. No keyframes — only a colour transition, which the
+   reduced-motion rule below switches off. */
+.kanban-delete{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  margin-top:14px;padding:16px;border:1px dashed var(--red,#C2352B);
+  border-radius:var(--r);color:var(--red,#C2352B);
+  background:color-mix(in srgb,var(--red,#C2352B),transparent 94%);
+  font-size:.78rem;font-weight:600;letter-spacing:.04em;cursor:default;
+  transition:background .15s,border-color .15s,transform .15s;
+}
+.kanban-delete[hidden]{display:none}
+.kanban-delete.over{
+  border-style:solid;
+  background:color-mix(in srgb,var(--red,#C2352B),transparent 84%);
+  transform:scale(1.01);
+}
+@media(prefers-reduced-motion:reduce){
+  .kanban-delete{transition:none}
+  .kanban-delete.over{transform:none}
+}
 .kanban-card .category{
   font-size:.56rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--green);
 }
@@ -1688,7 +1709,7 @@ a.primary-button,a.secondary-button{text-decoration:none}
   .heading-actions,.toolbar,.scroll-cue,.sidebar-card,.user-mini,
   .notification-dot,.agenda-big-day,.timer-controls,.timer-note,
   .notif-panel,.zen,
-  .text-button,.round-button,.card-menu{display:none!important}
+  .text-button,.round-button,.card-menu,.kanban-delete{display:none!important}
   .app-shell{display:block}
   .main{margin:0;min-height:0}
   .page{display:none!important}

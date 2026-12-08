@@ -99,6 +99,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email'] ?? '');
     $university = trim($_POST['university'] ?? '');
 
+    // Protect university account email from modification
+    $currentUser = getUserProfile($userId);
+
+    if (!$currentUser) {
+        http_response_code(404);
+        echo json_encode([
+            'success' => false,
+            'message' => 'User profile not found.'
+        ]);
+        exit;
+    }
+
+    
+    if ($currentUser['registration_type'] === 'university') {
+
+        // Preserve original university email
+        $email = $currentUser['email'];
+
+        // Preserve original university selection
+        $university = $currentUser['university'];
+    }
+
     $universities = [
         'emsi'  => 'emsi-edu.ma',
         'um5'   => 'um5.ac.ma',
@@ -151,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // University must come from the shared list (empty means "none")
-        if ($university !== '' && !isset($universities[$university])) {
+        if ($university !== '' && $university !== null && !isset($universities[$university])) {
             fail(400, 'Unknown university.');
         }
 

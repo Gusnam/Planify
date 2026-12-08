@@ -1,10 +1,9 @@
-
 -- phpMyAdmin SQL Dump
 -- version 5.2.1
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 02, 2026
+-- Generation Time: Dec 08, 2026 at 12:24 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -34,7 +33,7 @@ CREATE TABLE `appointments` (
   `student_id` int(11) NOT NULL,
   `appointment_datetime` datetime NOT NULL,
   `status` varchar(50) NOT NULL,
-  `Date_created_Appointment` datetime NOT NULL DEFAULT current_timestamp()
+  `date_created_Appointment` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -51,7 +50,7 @@ CREATE TABLE `provider_availability` (
   `end_time` time NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ;
 
 -- --------------------------------------------------------
 
@@ -83,10 +82,10 @@ CREATE TABLE `services` (
   `price_mode` varchar(20) NOT NULL DEFAULT 'fixed',
   `booking_mode` varchar(50) NOT NULL,
   `status` varchar(50) NOT NULL,
-  `Date_created_Provider` datetime NOT NULL,
+  `date_created_Provider` datetime NOT NULL,
   `approval_mode` varchar(20) NOT NULL DEFAULT 'manual',
   `meeting_type` varchar(20) NOT NULL DEFAULT 'online'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ;
 
 -- --------------------------------------------------------
 
@@ -108,7 +107,7 @@ CREATE TABLE `service_sessions` (
   `cancellation_deadline` datetime NOT NULL,
   `status` varchar(20) NOT NULL DEFAULT 'scheduled',
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ;
 
 -- --------------------------------------------------------
 
@@ -238,7 +237,6 @@ CREATE TABLE `login_attempts` (
 --
 -- Indexes for table `appointments`
 --
-
 ALTER TABLE `appointments`
   ADD PRIMARY KEY (`appointments_id`),
   ADD UNIQUE KEY `uq_appointment_slot` (`service_id`,`student_id`,`appointment_datetime`),
@@ -249,7 +247,6 @@ ALTER TABLE `appointments`
 --
 -- Indexes for table `provider_availability`
 --
-
 ALTER TABLE `provider_availability`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_availability_provider_day` (`provider_id`,`day_of_week`);
@@ -257,7 +254,6 @@ ALTER TABLE `provider_availability`
 --
 -- Indexes for table `provider_unavailability`
 --
-
 ALTER TABLE `provider_unavailability`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_unavailability_provider` (`provider_id`);
@@ -265,7 +261,6 @@ ALTER TABLE `provider_unavailability`
 --
 -- Indexes for table `services`
 --
-
 ALTER TABLE `services`
   ADD PRIMARY KEY (`id`),
   ADD KEY `provider_id` (`provider_id`);
@@ -273,7 +268,6 @@ ALTER TABLE `services`
 --
 -- Indexes for table `service_sessions`
 --
-
 ALTER TABLE `service_sessions`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `uq_service_session_start` (`service_id`,`session_datetime`),
@@ -282,7 +276,6 @@ ALTER TABLE `service_sessions`
 --
 -- Indexes for table `tasks`
 --
-
 ALTER TABLE `tasks`
   ADD PRIMARY KEY (`id`),
   ADD KEY `user_id` (`user_id`);
@@ -290,7 +283,6 @@ ALTER TABLE `tasks`
 --
 -- Indexes for table `users`
 --
-
 ALTER TABLE `users`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `user_name` (`username`),
@@ -339,49 +331,42 @@ ALTER TABLE `login_attempts`
 --
 -- AUTO_INCREMENT for table `appointments`
 --
-
 ALTER TABLE `appointments`
   MODIFY `appointments_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `provider_availability`
 --
-
 ALTER TABLE `provider_availability`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `provider_unavailability`
 --
-
 ALTER TABLE `provider_unavailability`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `services`
 --
-
 ALTER TABLE `services`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `service_sessions`
 --
-
 ALTER TABLE `service_sessions`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `tasks`
 --
-
 ALTER TABLE `tasks`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `users`
 --
-
 ALTER TABLE `users`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
@@ -416,7 +401,6 @@ ALTER TABLE `login_attempts`
 --
 -- Constraints for table `appointments`
 --
-
 ALTER TABLE `appointments`
   ADD CONSTRAINT `fk_appointments_service` FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_appointments_student` FOREIGN KEY (`student_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE;
@@ -424,47 +408,30 @@ ALTER TABLE `appointments`
 --
 -- Constraints for table `provider_availability`
 --
-
 ALTER TABLE `provider_availability`
-  ADD CONSTRAINT `fk_availability_provider` FOREIGN KEY (`provider_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `chk_availability_day` CHECK (`day_of_week` BETWEEN 0 AND 6),
-  ADD CONSTRAINT `chk_availability_time` CHECK (`start_time` < `end_time`);
+  ADD CONSTRAINT `fk_availability_provider` FOREIGN KEY (`provider_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Constraints for table `provider_unavailability`
 --
-
 ALTER TABLE `provider_unavailability`
   ADD CONSTRAINT `fk_unavailability_provider` FOREIGN KEY (`provider_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE;
 
 --
 -- Constraints for table `services`
 --
-
 ALTER TABLE `services`
-  ADD CONSTRAINT `fk_services_provider` FOREIGN KEY (`provider_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE,
-  ADD CONSTRAINT `chk_service_price_mode` CHECK (`price_mode` IN ('fixed', 'negotiable'));
+  ADD CONSTRAINT `fk_services_provider` FOREIGN KEY (`provider_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE;
 
 --
 -- Constraints for table `service_sessions`
 --
-
 ALTER TABLE `service_sessions`
-  ADD CONSTRAINT `fk_sessions_service` FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON UPDATE CASCADE,
-  ADD CONSTRAINT `chk_session_type` CHECK (`session_type` IN ('individual', 'group')),
-  ADD CONSTRAINT `chk_session_capacity_type` CHECK ((`session_type` = 'individual' AND `capacity` = 1) OR (`session_type` = 'group' AND (`capacity` > 0 OR `capacity` IS NULL))),
-  ADD CONSTRAINT `chk_session_capacity` CHECK (`capacity` > 0 OR `capacity` IS NULL),
-  ADD CONSTRAINT `chk_session_price` CHECK (`price` >= 0),
-  ADD CONSTRAINT `chk_session_times` CHECK (`end_datetime` > `session_datetime`),
-  ADD CONSTRAINT `chk_session_source` CHECK (`creation_source` IN ('automatic', 'manual')),
-  ADD CONSTRAINT `chk_session_pricing` CHECK (`pricing_mode` IN ('per_student', 'per_group')),
-  ADD CONSTRAINT `chk_session_status` CHECK (`status` IN ('scheduled', 'cancelled', 'completed')),
-  ADD CONSTRAINT `chk_session_price_mode` CHECK (`price_mode` IN ('fixed', 'negotiable'));
+  ADD CONSTRAINT `fk_sessions_service` FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON UPDATE CASCADE;
 
 --
 -- Constraints for table `tasks`
 --
-
 ALTER TABLE `tasks`
   ADD CONSTRAINT `fk_tasks_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE;
 

@@ -35,6 +35,35 @@ const TASK_STATUSES = ['To do', 'In progress', 'Completed'];
 const TASK_PRIORITIES = ['High', 'Medium', 'Low'];
 const TASK_CATEGORIES = ['Study', 'Personal', 'Project'];
 
+// The board and the tests speak the display values ("To do") while
+// TaskController stores the lowercase ones ("pending") — the column holds
+// the lowercase form and this file converts at both edges, so a task
+// written by either API reads back the same way everywhere.
+const STATUS_TO_DB = ['To do' => 'pending', 'In progress' => 'in_progress', 'Completed' => 'completed'];
+const STATUS_TO_DISPLAY = ['pending' => 'To do', 'in_progress' => 'In progress', 'completed' => 'Completed'];
+const PRIORITY_TO_DB = ['High' => 'high', 'Medium' => 'medium', 'Low' => 'low'];
+const PRIORITY_TO_DISPLAY = ['high' => 'High', 'medium' => 'Medium', 'low' => 'Low'];
+
+function statusToDb($status) {
+    if (isset(STATUS_TO_DB[$status])) return STATUS_TO_DB[$status];
+    $status = (string) $status;
+    return in_array($status, ['pending', 'in_progress', 'completed'], true) ? $status : null;
+}
+
+function statusToDisplay($status) {
+    return STATUS_TO_DISPLAY[$status] ?? $status;
+}
+
+function priorityToDb($priority) {
+    if (isset(PRIORITY_TO_DB[$priority])) return PRIORITY_TO_DB[$priority];
+    $priority = strtolower((string) $priority);
+    return in_array($priority, ['high', 'medium', 'low'], true) ? $priority : 'medium';
+}
+
+function priorityToDisplay($priority) {
+    return PRIORITY_TO_DISPLAY[$priority] ?? $priority;
+}
+
 // The board reads `deadline`; the column is called `due_date`.
 function taskRow(array $r): array {
     return [
@@ -42,8 +71,8 @@ function taskRow(array $r): array {
         'title' => $r['title'],
         'description' => $r['description'],
         'deadline' => substr((string) $r['due_date'], 0, 10),
-        'priority' => $r['priority'],
-        'status' => $r['status'],
+        'priority' => priorityToDisplay($r['priority']),
+        'status' => statusToDisplay($r['status']),
         'category' => $r['category'],
         'repeat' => (bool) $r['repeat'],
     ];
@@ -84,7 +113,7 @@ if ($method === 'GET') {
             );
             $cnx->beginTransaction();
             foreach (starterTasks() as $t) {
-                $ins->execute([$userId, $t[0], $t[1], $t[4], $t[3], $t[5], $t[6], $t[2]]);
+                $ins->execute([$userId, $t[0], $t[1], statusToDb($t[4]), priorityToDb($t[3]), $t[5], $t[6], $t[2]]);
             }
             $mark = $cnx->prepare("UPDATE users SET seeded_tasks = 1 WHERE id = ?");
             $mark->execute([$userId]);
@@ -146,12 +175,10 @@ if ($method === 'POST') {
             if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadline)) {
                 fail(400, 'Pick a due date.');
             }
-            if (!in_array($priority, TASK_PRIORITIES, true)) {
-                $priority = 'Medium';
-            }
-            if (!in_array($status, TASK_STATUSES, true)) {
-                $status = 'To do';
-            }
+            // the column holds the lowercase form (what TaskController
+            // writes); unknown values fall back exactly as before
+            $priority = priorityToDb($priority);
+            $status = statusToDb($status) ?? 'pending';
             if (!in_array($category, TASK_CATEGORIES, true)) {
                 $category = 'Study';
             }
@@ -198,22 +225,24 @@ if ($method === 'POST') {
             }
 
             if ($action === 'status') {
-                $status = (string) ($payload['status'] ?? '');
-                if (!in_array($status, TASK_STATUSES, true)) {
+                $status = statusToDb($payload['status'] ?? '');
+                if ($status === null) {
                     fail(400, 'Unknown task status.');
                 }
                 $stmt = $cnx->prepare("UPDATE tasks SET status = ? WHERE id = ? AND user_id = ?");
                 $stmt->execute([$status, $id, $userId]);
 
-                echo json_encode(['success' => true, 'status' => $status]);
+                echo json_encode(['success' => true, 'status' => statusToDisplay($status)]);
                 exit;
             }
 
             $title = array_key_exists('title', $payload) ? trim((string) $payload['title']) : $existing['title'];
             $description = array_key_exists('description', $payload) ? trim((string) $payload['description']) : $existing['description'];
             $deadline = array_key_exists('deadline', $payload) ? trim((string) $payload['deadline']) : substr((string) $existing['due_date'], 0, 10);
-            $priority = array_key_exists('priority', $payload) ? (string) $payload['priority'] : $existing['priority'];
-            $status = array_key_exists('status', $payload) ? (string) $payload['status'] : $existing['status'];
+            // both edges speak the display values; the column keeps the
+            // lowercase form, and an unknown value falls back as before
+            $priority = priorityToDb(array_key_exists('priority', $payload) ? $payload['priority'] : $existing['priority']);
+            $status = statusToDb(array_key_exists('status', $payload) ? $payload['status'] : $existing['status']) ?? 'pending';
             $category = array_key_exists('category', $payload) ? (string) $payload['category'] : $existing['category'];
             $repeat = array_key_exists('repeat', $payload) ? (!empty($payload['repeat']) ? 1 : 0) : (int) $existing['repeat'];
 
@@ -225,12 +254,6 @@ if ($method === 'POST') {
             }
             if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadline)) {
                 fail(400, 'Pick a due date.');
-            }
-            if (!in_array($priority, TASK_PRIORITIES, true)) {
-                $priority = 'Medium';
-            }
-            if (!in_array($status, TASK_STATUSES, true)) {
-                $status = 'To do';
             }
             if (!in_array($category, TASK_CATEGORIES, true)) {
                 $category = 'Study';

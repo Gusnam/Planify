@@ -47,6 +47,7 @@
     <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M19.5 12h-15M10.5 6l-6 6 6 6"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 4h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8.5a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5"/><path d="M10.2 20a2.2 2.2 0 0 0 3.6 0"/></symbol>
     <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.6" fill="currentColor" stroke="none"/></symbol>
@@ -452,6 +453,7 @@
         <div class="page-heading split"><div><p class="eyebrow">Workspace</p><h1>My Tasks</h1><p>Prioritize your work and keep every deadline visible.</p></div><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New task</button></div>
         <div class="toolbar"><div class="segmented"><button class="active" data-task-view="board">Board</button><button data-task-view="list">List</button></div><label class="small-search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> <input id="task-search" placeholder="Search tasks"></label><select id="priority-filter" aria-label="Filter by priority"><option value="all">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select><select id="task-sort" aria-label="Sort tasks"><option value="smart" selected>Sort: due × priority</option><option value="due">Sort: due date</option><option value="priority">Sort: priority</option><option value="manual">Sort: manual</option></select></div>
         <div class="kanban" id="kanban"></div>
+        <div class="kanban-delete" id="kanban-delete" hidden><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> Drag a task here to delete</div>
         <div class="task-table-wrap" id="task-table-wrap" hidden><table class="task-table"><thead><tr><th>Task</th><th>Status</th><th>Priority</th><th>Deadline</th><th></th></tr></thead><tbody id="task-table-body"></tbody></table></div>
       </section>
 
@@ -552,7 +554,7 @@
                     <p class="full-name-row full-field">Full name <strong id="full-name-preview">Planifier 1234</strong><small class="field-hint">Your first and last name combined — change it by picking either one.</small></p>
                     <label>Username<input name="username" type="text" value="planifier" required autocomplete="username" maxlength="20" pattern="[a-z0-9][a-z0-9_]{3,18}[a-z0-9]" title="5 to 20 characters: lowercase letters, numbers or underscores" aria-describedby="username-hint"><small class="field-hint" id="username-hint">Your public handle — how people find you: 5–20 lowercase letters, numbers or underscores.</small></label>
                     <label>University<select name="university" id="profile-university"></select></label>
-                    <label>Email address<input name="email" type="email" value="Planifier.Guest@emsi-edu.ma" required autocomplete="email" maxlength="150" aria-describedby="profile-email-hint"><small class="field-hint" id="profile-email-hint">Format: Prenom.Nom@emsi-edu.ma</small></label>
+                    <label>Email address<input name="email" type="email" value="Planifier.Guest@emsi-edu.ma" required autocomplete="email" maxlength="150" aria-describedby="profile-email-hint"><small class="field-hint" id="profile-email-hint">Any valid e-mail address.</small></label>
                     <label>Role<select name="role" id="profile-role"><option value="Student">Student — browse offers and book</option><option value="Service provider">Service provider — publish offers</option></select><small class="field-hint" id="role-hint">Pick how you use Planify. The combined “Student &amp; Service provider” role is earned — publish 3 offers rated 4.0+ and it is added for you.</small></label>
                     <label>Timezone<select name="timezone" id="profile-timezone"></select></label>
                     <label class="full-field">Bio<textarea name="bio" rows="3" maxlength="500" placeholder="A short line about you — what you study, offer or are looking for.">3IIR student at EMSI. Available for PHP and Unix study sessions.</textarea><small class="field-hint"><span id="bio-count">78</span>/500 characters</small></label>
