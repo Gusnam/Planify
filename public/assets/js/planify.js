@@ -224,7 +224,24 @@ function showToast(message,undo){
     const btn=document.createElement('button');
     btn.type='button';
     btn.className='toast-undo';
-    btn.textContent='Undo';
+    /* Undo pill (Spectrum UI port) — a countdown ring drains over the
+       toast's lifetime so you can see how long the undo stays available */
+    const ring=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    ring.setAttribute('class','toast-ring');
+    ring.setAttribute('viewBox','0 0 24 24');
+    ring.setAttribute('aria-hidden','true');
+    const ringCircle=(cls)=>{
+      const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      c.setAttribute('cx','12');c.setAttribute('cy','12');c.setAttribute('r','9');
+      c.setAttribute('class',cls);
+      return c;
+    };
+    ring.appendChild(ringCircle('toast-ring-track'));
+    ring.appendChild(ringCircle('toast-ring-drain'));
+    const label=document.createElement('span');
+    label.textContent='Undo';
+    btn.appendChild(ring);
+    btn.appendChild(label);
     btn.addEventListener('click',()=>{clearTimeout(toastTimer);toast.classList.remove('show');undo();});
     toast.appendChild(btn);
   }
@@ -843,6 +860,7 @@ function transitionTask(task, nextStatus, message) {
 
   if (nextStatus === 'Completed') {
     playTaskSound();
+    celebrateConfetti();
   }
 
   const finalMessage = spawned
@@ -3733,5 +3751,146 @@ if(bannerChoices){
       console.error('Task loading failed:', error);
       showToast('Could not load your tasks. Please refresh.');
     }
+  }
+})();
+
+/* ============================================================
+   LIBRARY PORTS — vanilla versions of components surveyed from
+   Magic UI, Spectrum UI and friends. Every autonomous animation
+   checks prefers-reduced-motion before it starts; every visual
+   is neutralised in print by the GUARDS block in the stylesheet.
+   ============================================================ */
+
+/* Magic UI — Confetti: a short canvas burst when a task completes.
+   Particles take their colours from the live theme, so each of the
+   seven versions celebrates in its own palette. The canvas lives
+   only as long as the last particle. */
+function celebrateConfetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  if(document.hidden)return;
+  const theme=getComputedStyle(document.documentElement);
+  const tone=(name,fallback)=>theme.getPropertyValue(name).trim()||fallback;
+  const colors=[tone('--green','#1F6F50'),tone('--purple','#6C5CE7'),
+    tone('--orange','#D97941'),tone('--red','#C24B4B'),tone('--ink','#1C1A15')];
+
+  /* burst from the Completed column when it is on screen, else centre */
+  let ox=innerWidth/2,oy=innerHeight*0.38;
+  const col=document.querySelector('.kanban-column[data-status="Completed"]');
+  if(col){
+    const r=col.getBoundingClientRect();
+    if(r.width>0&&r.bottom>0&&r.top<innerHeight){
+      ox=r.left+r.width/2;
+      oy=r.top+Math.min(140,r.height/2);
+    }
+  }
+
+  const canvas=document.createElement('canvas');
+  canvas.className='confetti-canvas';
+  canvas.setAttribute('aria-hidden','true');
+  document.body.appendChild(canvas);
+  const ctx=canvas.getContext('2d');
+  if(!ctx){canvas.remove();return;}
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=Math.round(innerWidth*dpr);
+  canvas.height=Math.round(innerHeight*dpr);
+  ctx.scale(dpr,dpr);
+
+  const pieces=[];
+  for(let i=0;i<110;i++){
+    pieces.push({
+      x:ox,y:oy,
+      vx:(Math.random()-.5)*12,
+      vy:-Math.random()*11-3,
+      w:5+Math.random()*5,h:7+Math.random()*6,
+      rot:Math.random()*Math.PI,vr:(Math.random()-.5)*.32,
+      color:colors[i%colors.length],
+      age:0,life:1150+Math.random()*550
+    });
+  }
+
+  const start=performance.now();
+  let frame=0;
+  (function draw(now){
+    const t=now-start;
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    let alive=0;
+    for(const p of pieces){
+      p.age+=16.7;
+      if(p.age>=p.life)continue;
+      alive++;
+      p.vy+=.32;              /* gravity */
+      p.vx*=.99;              /* drag */
+      p.x+=p.vx;p.y+=p.vy;
+      p.rot+=p.vr;
+      const fade=Math.min(1,(p.life-p.age)/320);
+      ctx.save();
+      ctx.globalAlpha=fade;
+      ctx.translate(p.x,p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle=p.color;
+      ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+      ctx.restore();
+    }
+    if(alive>0){frame=requestAnimationFrame(draw);}
+    else{cancelAnimationFrame(frame);canvas.remove();}
+  })(start);
+}
+
+/* Magic UI — Word Rotate: the hero line cycles through a few phrases.
+   Reduced motion keeps the original sentence, and the loop does no
+   work while the intro is hidden or the tab is in the background. */
+(function heroWordRotate(){
+  const el=document.querySelector('.hero-rotate');
+  if(!el||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const phrases=['Own your time.','Own your focus.','Own your week.','Own your rhythm.'];
+  let i=0;
+  setInterval(()=>{
+    if(document.hidden||!document.body.classList.contains('intro-active'))return;
+    i=(i+1)%phrases.length;
+    el.classList.add('swap-out');
+    setTimeout(()=>{
+      el.textContent=phrases[i];
+      el.classList.remove('swap-out');
+      el.classList.add('swap-in');
+      setTimeout(()=>el.classList.remove('swap-in'),480);
+    },400);
+  },3400);
+})();
+
+/* Magic UI — Scroll Progress: a thin accent line across the top of the
+   window. It tracks the user's own scroll — the app's window scroll or
+   the intro's internal one — so reduced motion keeps it. */
+(function scrollProgress(){
+  const bar=document.querySelector('#scroll-progress');
+  if(!bar)return;
+  let frame=0;
+  const update=()=>{
+    frame=0;
+    const intro=document.body.classList.contains('intro-active')?document.querySelector('.intro'):null;
+    const y=intro?intro.scrollTop:window.scrollY;
+    const max=intro?intro.scrollHeight-intro.clientHeight
+      :document.documentElement.scrollHeight-window.innerHeight;
+    const p=max>0?Math.min(1,Math.max(0,y/max)):0;
+    bar.style.transform='scaleX('+p+')';
+  };
+  /* scroll does not bubble — capture so the intro's own scroller counts */
+  window.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(update);},{passive:true,capture:true});
+  window.addEventListener('resize',update,{passive:true});
+  update();
+})();
+
+/* Magic UI — Meteors: faint streaks fall behind the intro hero.
+   Not spawning them *is* the reduced-motion opt-out. */
+(function spawnMeteors(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const host=document.querySelector('.intro-blobs');
+  if(!host)return;
+  for(let i=0;i<10;i++){
+    const m=document.createElement('i');
+    m.className='meteor';
+    m.style.left=(4+Math.random()*92)+'%';
+    m.style.animationDuration=(5+Math.random()*5).toFixed(1)+'s';
+    m.style.animationDelay=(-Math.random()*9).toFixed(1)+'s';
+    host.appendChild(m);
   }
 })();

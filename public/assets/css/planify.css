@@ -361,13 +361,38 @@ nav{display:grid;gap:2px}
 .toast.show{opacity:1;transform:none;pointer-events:auto}
 .toast-msg{flex:1}
 .toast-undo{
-  flex:none;padding:4px 12px;border:1px solid color-mix(in srgb,currentColor,transparent 55%);
+  position:relative;flex:none;display:inline-flex;align-items:center;gap:7px;
+  padding:4px 12px 4px 27px;border:1px solid color-mix(in srgb,currentColor,transparent 55%);
   border-radius:999px;background:color-mix(in srgb,currentColor,transparent 88%);
   color:inherit;font:600 .74rem var(--sans);letter-spacing:.02em;cursor:pointer;
   transition:.15s;
 }
 .toast-undo:hover{background:color-mix(in srgb,currentColor,transparent 78%);transform:translateY(-1px) scale(1.05)}
 .toast-undo:active{transform:scale(.95)}
+/* Undo pill countdown ring (Spectrum UI port) — the stroke drains across
+   the toast's 5.2s lifetime so the undo window is visible, not implied */
+.toast-ring{
+  position:absolute;left:6px;top:50%;width:16px;height:16px;
+  transform:translateY(-50%);pointer-events:none;overflow:visible;
+}
+.toast-ring circle{fill:none;stroke-width:2.6}
+.toast-ring-track{stroke:color-mix(in srgb,currentColor,transparent 70%)}
+.toast-ring-drain{
+  stroke:var(--green);stroke-linecap:round;
+  stroke-dasharray:56.55;stroke-dashoffset:0;
+  transform:rotate(-90deg);transform-origin:50% 50%;
+  animation:undoDrain 5.2s linear forwards;
+}
+@keyframes undoDrain{to{stroke-dashoffset:56.55}}
+
+/* Scroll progress (Magic UI port) — a thin accent line across the top */
+.scroll-progress{
+  position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none;
+}
+.scroll-progress i{
+  display:block;height:100%;transform:scaleX(0);transform-origin:0 50%;
+  background:linear-gradient(90deg,var(--green),var(--purple));
+}
 
 /* ---------------- Page scaffold ---------------- */
 .page{display:none;padding:clamp(26px,4vw,44px) clamp(20px,4vw,48px) 60px;animation:pageIn .34s cubic-bezier(.2,.85,.3,1)}
@@ -1082,7 +1107,25 @@ textarea{resize:vertical}
 .modal-card label{letter-spacing:normal;text-transform:none;font-size:.74rem}
 
 /* ---------------- Focus timer ---------------- */
-.focus-timer{grid-column:1/-1}
+.focus-timer{grid-column:1/-1;position:relative}
+/* Border beam (Magic UI port) — a light sweep travels the timer's edge;
+   the conic angle is an animated @property so the mask ring never moves */
+@property --beam-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+.focus-timer::before{
+  content:'';position:absolute;inset:0;padding:1px;pointer-events:none;
+  border-radius:var(--r);
+  background:conic-gradient(from var(--beam-angle),
+    transparent 0 55%,
+    color-mix(in srgb,var(--green),transparent 12%) 70%,
+    color-mix(in srgb,var(--purple),transparent 32%) 78%,
+    transparent 90%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+  animation:beamSpin 5.5s linear infinite;
+}
+@keyframes beamSpin{to{--beam-angle:360deg}}
 .timer-body{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
 .timer-clock{
   font:700 clamp(2.5rem,4.6vw,3.4rem) var(--serif);
@@ -1281,6 +1324,15 @@ a.primary-button,a.secondary-button{text-decoration:none}
 }
 .intro-hero h1{margin:0;max-width:15ch;font:700 clamp(2.6rem,7vw,5rem)/1.03 var(--serif);letter-spacing:-.035em}
 .intro-hero h1 em,.intro-final h2 em{font-style:italic;color:var(--green)}
+/* Word rotate (Magic UI port) — the hero line swaps phrases through a
+   soft blur; reduced motion never swaps (the JS checks before scheduling) */
+.hero-rotate{display:inline-block;transition:opacity .4s ease,filter .4s ease,transform .4s ease}
+.hero-rotate.swap-out{opacity:0;filter:blur(8px);transform:translateY(-.3em)}
+.hero-rotate.swap-in{animation:wordIn .48s cubic-bezier(.2,1,.3,1)}
+@keyframes wordIn{
+  from{opacity:0;filter:blur(8px);transform:translateY(.3em)}
+  to{opacity:1;filter:none;transform:none}
+}
 .intro-hero>p{max-width:60ch;margin:24px 0 0;color:var(--muted);font-size:clamp(.98rem,1.5vw,1.1rem);line-height:1.7}
 .intro-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:34px}
 .intro-cta a{text-decoration:none}
@@ -1569,6 +1621,20 @@ a.primary-button,a.secondary-button{text-decoration:none}
 @keyframes blobDrift{
   from{transform:translate3d(0,0,0) scale(1)}
   to{transform:translate3d(26px,34px,0) scale(1.08)}
+}
+/* Meteors (Magic UI port) — faint streaks fall behind the hero; they
+   spawn only when motion is welcome, so the reduce opt-out is upstream */
+.intro-blobs i.meteor{
+  top:0;width:2px;height:64px;border-radius:999px;filter:none;opacity:0;
+  background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--green),transparent 15%));
+  animation-name:meteorFall;animation-timing-function:linear;
+  animation-direction:normal;animation-iteration-count:infinite;
+}
+@keyframes meteorFall{
+  0%{opacity:0;transform:translate3d(0,-15vh,0) rotate(16deg)}
+  8%{opacity:.9}
+  82%{opacity:.5}
+  100%{opacity:0;transform:translate3d(-130px,110vh,0) rotate(16deg)}
 }
 
 /* the intro extras stay still when the user asks for less motion */
@@ -3054,6 +3120,12 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
 /* ============================================================
    GUARDS — new motion obeys the same opt-outs as the old
    ============================================================ */
+/* Confetti (Magic UI port) — burst on task completion; the canvas is
+   fixed and transparent to input, and print/reduce never see it */
+.confetti-canvas{
+  position:fixed;inset:0;width:100%;height:100%;
+  pointer-events:none;z-index:95;
+}
 @media(prefers-reduced-motion:reduce){
   .page.active .page-heading,.page.active .metrics-grid .metric-card,.page.active .task-row,
   .page.active .focus-chart i,.page.active .spark-bars i,.page.active .progress i,
@@ -3069,6 +3141,12 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .receipt-print[data-state="complete"] .receipt-stamp,
   .dropzone-card,.hold-label{transition:none}
   .receipt-print[data-state="printing"] .receipt,.receipt-print[data-state="complete"] .receipt-stamp{animation:none}
+  /* library ports — autonomous motion stops; progress tied to user
+     input (scroll bar, hold fill) keeps tracking */
+  .focus-timer::before{content:none}
+  .toast-ring{display:none}
+  .hero-rotate{transition:none}
+  .meteor{animation:none;opacity:0}
 }
 @media print{
   .page.active .page-heading,.page.active .metrics-grid .metric-card,.page.active .task-row,
@@ -3078,4 +3156,6 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .metric-card::after,.panel::after,.kanban-card::after,
   #notification-button:has(.notification-dot:not([hidden]))::before{content:none}
   .receipt-print,.dropzone-overlay,#hold-modal{display:none}
+  .scroll-progress,.confetti-canvas{display:none}
+  .focus-timer::before{content:none}
 }

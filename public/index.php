@@ -32,6 +32,8 @@
   <script src="assets/js/profile.js" defer></script>
 </head>
 <body class="intro-active">
+  <!-- scroll progress (Magic UI port) — a thin accent line tracking the page -->
+  <div class="scroll-progress" aria-hidden="true"><i id="scroll-progress"></i></div>
   <noscript><style>#intro{display:none!important}body.intro-active{overflow:auto}</style></noscript>
 
   <!-- inline icon sprite -->
@@ -113,7 +115,7 @@
     <section class="intro-hero" id="intro-top">
       <div class="intro-blobs" aria-hidden="true"><i></i><i></i></div>
       <span class="kicker reveal">Tasks · Calendar · Booking in one place</span>
-      <h1 class="reveal" style="--d:.08s">Plan your day.<br><em>Own your time.</em></h1>
+      <h1 class="reveal" style="--d:.08s">Plan your day.<br><em class="hero-rotate">Own your time.</em></h1>
       <p class="reveal" style="--d:.16s">Planify keeps your assignments, appointments and availability in one calm workspace — built for students and service providers who juggle everything at once.</p>
       <div class="intro-cta reveal" style="--d:.24s">
         <button class="primary-button lg" data-enter-app>Open Planify <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
