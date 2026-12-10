@@ -1622,20 +1622,33 @@ a.primary-button,a.secondary-button{text-decoration:none}
   from{transform:translate3d(0,0,0) scale(1)}
   to{transform:translate3d(26px,34px,0) scale(1.08)}
 }
-/* Meteors (Magic UI port) — faint streaks fall behind the hero; they
-   spawn only when motion is welcome, so the reduce opt-out is upstream */
-.intro-blobs i.meteor{
-  top:0;width:2px;height:64px;border-radius:999px;filter:none;opacity:0;
-  background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--green),transparent 15%));
-  animation-name:meteorFall;animation-timing-function:linear;
-  animation-direction:normal;animation-iteration-count:infinite;
+/* Cursor ink (hero) — the hero is a ruled planner page: `.hero-rules`
+   draws the faint ruling, `.hero-spot` runs a highlighter across it
+   under the pointer (accent-tinted lines + a soft glow, masked to the
+   cursor). Same --mx/--my contract as the card sheen; touch devices
+   never see the spotlight layer. */
+.hero-rules,.hero-spot{
+  position:absolute;inset:0;z-index:-1;pointer-events:none;
 }
-@keyframes meteorFall{
-  0%{opacity:0;transform:translate3d(0,-15vh,0) rotate(16deg)}
-  8%{opacity:.9}
-  82%{opacity:.5}
-  100%{opacity:0;transform:translate3d(-130px,110vh,0) rotate(16deg)}
+.hero-rules{
+  background:repeating-linear-gradient(to bottom,transparent 0 74px,
+    color-mix(in srgb,var(--rule),transparent 52%) 74px 75px);
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 14%,#000 86%,transparent);
 }
+.hero-spot{
+  --mx:50%;--my:40%;opacity:0;transition:opacity .45s ease;
+  background:
+    radial-gradient(circle 200px at var(--mx) var(--my),
+      color-mix(in srgb,var(--green),transparent 86%),transparent 72%),
+    repeating-linear-gradient(to bottom,transparent 0 74px,
+      color-mix(in srgb,var(--green),transparent 28%) 74px 75px);
+  /* clip-path, not mask: an explicit-size radial mask gets an intrinsic
+     size in Chrome and blanks the layer — clip-path works in box coords */
+  clip-path:circle(170px at var(--mx) var(--my));
+}
+.hero-spot.on{opacity:1}
+@media(hover:none){.hero-spot{display:none}}
 
 /* the intro extras stay still when the user asks for less motion */
 @media(prefers-reduced-motion:reduce){
@@ -3146,7 +3159,9 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .focus-timer::before{content:none}
   .toast-ring{display:none}
   .hero-rotate{transition:none}
-  .meteor{animation:none;opacity:0}
+  .hero-spot{opacity:0;transition:none}
+  .first-run.leaving{animation:none}
+  .fr-steps li.done i{animation:none}
 }
 @media print{
   .page.active .page-heading,.page.active .metrics-grid .metric-card,.page.active .task-row,
@@ -3156,6 +3171,82 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .metric-card::after,.panel::after,.kanban-card::after,
   #notification-button:has(.notification-dot:not([hidden]))::before{content:none}
   .receipt-print,.dropzone-overlay,#hold-modal{display:none}
-  .scroll-progress,.confetti-canvas{display:none}
+  .scroll-progress,.confetti-canvas,.hero-rules,.hero-spot,.first-run{display:none}
   .focus-timer::before{content:none}
+}
+
+/* ============================================================
+   First-run checklist — three moves, then the card bows out
+   ============================================================ */
+.first-run{
+  display:grid;grid-template-columns:minmax(220px,300px)1fr;
+  gap:14px clamp(20px,4vw,48px);align-items:center;
+  margin:18px 0 2px;padding:20px clamp(18px,3vw,26px);
+  background:var(--card);border:1px solid var(--rule);
+  border-left:3px solid var(--green);border-radius:14px;
+}
+.first-run[hidden]{display:none}
+.first-run .eyebrow{margin:0 0 5px}
+.first-run h2{margin:0;font:700 clamp(1.05rem,2vw,1.3rem)/1.2 var(--serif);letter-spacing:-.015em}
+.fr-note{margin:7px 0 0;color:var(--muted);font-size:.7rem;line-height:1.5}
+.fr-steps{
+  display:flex;flex-wrap:wrap;gap:12px clamp(16px,3vw,30px);
+  margin:0;padding:0;list-style:none;
+}
+.fr-steps li{
+  display:flex;align-items:center;gap:9px;
+  font-size:.8rem;font-weight:600;color:var(--muted);
+}
+.fr-steps li i{
+  display:grid;place-items:center;width:20px;height:20px;flex:none;
+  border:1.5px solid var(--rule-2);border-radius:50%;position:relative;
+  transition:background .2s ease,border-color .2s ease;
+}
+.fr-steps li.done i{
+  background:var(--green);border-color:var(--green);
+  animation:checkPop .32s cubic-bezier(.3,1.4,.5,1);
+}
+.fr-steps li.done i::after{
+  content:"";width:5px;height:9px;margin-top:-2px;
+  border:solid var(--on-acc);border-width:0 2px 2px0;transform:rotate(45deg);
+}
+.fr-steps li.done span{color:var(--ink)}
+.first-run.leaving{animation:frLeave .46s ease forwards}
+@keyframes frLeave{to{opacity:0;transform:translateY(-10px)}}
+@media(max-width:760px){.first-run{grid-template-columns:1fr}}
+
+/* ============================================================
+   Empty board — one ruled coupon where the columns would be
+   ============================================================ */
+.board-empty{
+  grid-column:1/-1;display:flex;flex-direction:column;align-items:center;
+  gap:6px;text-align:center;padding:clamp(30px,6vh,54px) clamp(20px,4vw,40px);
+  background:
+    repeating-linear-gradient(to bottom,transparent 0 37px,
+      color-mix(in srgb,var(--rule),transparent 55%) 37px 38px),
+    var(--card);
+  border:1px dashed color-mix(in srgb,var(--ink),transparent 78%);
+  border-radius:14px;
+}
+.be-mark{
+  display:grid;place-items:center;width:46px;height:46px;margin-bottom:6px;
+  border-radius:50%;background:color-mix(in srgb,var(--green),transparent 86%);
+  color:var(--green);
+}
+.be-mark .ico{width:22px;height:22px}
+.be-copy h2{margin:0;font:700 clamp(1.2rem,2.6vw,1.6rem)/1.15 var(--serif);letter-spacing:-.02em}
+.be-copy p{max-width:46ch;margin:8px auto 16px;color:var(--muted);font-size:.84rem;line-height:1.6}
+.column-empty{color:var(--muted);font-size:.72rem;text-align:center;padding:25px 0;margin:0}
+
+/* ============================================================
+   Theme cross-fade — a short colour-only transition window so
+   restyling eases instead of snapping. The toast is excluded (it
+   fires inside the same click and keeps its own transitions);
+   print never plays transitions, so it needs no opt-out.
+   ============================================================ */
+html.theme-fade *:not(.toast):not(.toast *),
+html.theme-fade *:not(.toast):not(.toast *)::before,
+html.theme-fade *:not(.toast):not(.toast *)::after{
+  transition:background-color .32s ease,color .32s ease,border-color .32s ease,
+    fill .32s ease,stroke .32s ease,box-shadow .32s ease,outline-color .32s ease!important;
 }

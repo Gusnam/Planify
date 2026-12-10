@@ -253,6 +253,7 @@ function showToast(message,undo){
 function openPage(name){
   pages.forEach(page=>page.classList.toggle('active',page.id===`page-${name}`));
   navItems.forEach(item=>item.classList.toggle('active',item.dataset.page===name));
+  if(name==='calendar')firstRun.step('calendar');
   if(name==='dashboard')countUpMetrics();
   document.querySelector('#sidebar').classList.remove('open');
   document.querySelector('#mobile-overlay').classList.remove('show');
@@ -792,8 +793,14 @@ function renderTasks(){
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const prevRects=new Map();
   if(!reduceMotion)document.querySelectorAll('#kanban .kanban-card[data-task-id]').forEach(c=>prevRects.set(c.dataset.taskId,c.getBoundingClientRect()));
-  document.querySelector('#kanban').innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu" aria-label="Options"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${task.title}, ${task.priority} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${task.category}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${task.title}</h3><p>${task.description}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p style="color:var(--muted);font-size:.72rem;text-align:center;padding:25px">No tasks here</p>'}</section>`).join('');
-  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${task.title}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" aria-label="Status for ${task.title}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button class="card-menu" data-delete-task="${task.id}">Delete</button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
+  const board=document.querySelector('#kanban');
+  if(!data.length){
+    /* designed empty state — one ruled coupon instead of four bare columns */
+    board.innerHTML=`<div class="board-empty"><span class="be-mark" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span><div class="be-copy"><h2>Nothing planned yet.</h2><p>Your board fills up the moment you add something. Start with one task — you can drag it between columns after that.</p></div><button type="button" class="primary-button" data-new-task><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New task</button></div>`;
+    const beBtn=board.querySelector('[data-new-task]');
+    if(beBtn)beBtn.addEventListener('click',()=>openModal('#task-modal'));
+  }else board.innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu" aria-label="Options"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${task.title}, ${task.priority} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${task.category}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${task.title}</h3><p>${task.description}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p class="column-empty">No tasks here</p>'}</section>`).join('');
+  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${task.title}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" name="row-status-${task.id}" aria-label="Status for ${task.title}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button class="card-menu" data-delete-task="${task.id}">Delete</button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
   // FLIP: play the position changes captured before the re-render
   if(!reduceMotion)document.querySelectorAll('#kanban .kanban-card[data-task-id]').forEach(c=>{
     if(!c.animate)return;
@@ -808,6 +815,7 @@ function renderTasks(){
     }
   });
   renderDashboardTasks();
+  firstRun.render();
 }
 
 /* ---- recurring tasks: completing a weekly task schedules next week's copy ---- */
@@ -861,6 +869,7 @@ function transitionTask(task, nextStatus, message) {
   if (nextStatus === 'Completed') {
     playTaskSound();
     celebrateConfetti();
+    firstRun.step('complete');
   }
 
   const finalMessage = spawned
@@ -1536,7 +1545,7 @@ document.querySelector('#provider-chips').addEventListener('click',e=>{
    AVAILABILITY PERSISTENCE — My Availability posts the whole week
    to availability.php (one row per weekday, 0 = Sunday).
    ============================================================ */
-function renderAvailability(){document.querySelector('#availability-days').innerHTML=availability.map((d,i)=>`<div class="availability-day"><strong>${d.day}</strong><label class="switch-row"><input data-day-toggle="${i}" type="checkbox" ${d.enabled?'checked':''} aria-label="Enable ${d.day}"><span></span></label><div class="hours"><input type="time" data-day-time="${i}" data-part="start" value="${d.start}" aria-label="${d.day} start time" ${d.enabled?'':'disabled style="opacity:.4"'}><span>to</span><input type="time" data-day-time="${i}" data-part="end" value="${d.end}" aria-label="${d.day} end time" ${d.enabled?'':'disabled style="opacity:.4"'}></div><button class="remove-hour" aria-label="Remove ${d.day} hours"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('')}
+function renderAvailability(){document.querySelector('#availability-days').innerHTML=availability.map((d,i)=>`<div class="availability-day"><strong>${d.day}</strong><label class="switch-row"><input data-day-toggle="${i}" type="checkbox" name="day-enabled-${i}" ${d.enabled?'checked':''} aria-label="Enable ${d.day}"><span></span></label><div class="hours"><input type="time" data-day-time="${i}" data-part="start" name="day-${i}-start" value="${d.start}" aria-label="${d.day} start time" ${d.enabled?'':'disabled style="opacity:.4"'}><span>to</span><input type="time" data-day-time="${i}" data-part="end" name="day-${i}-end" value="${d.end}" aria-label="${d.day} end time" ${d.enabled?'':'disabled style="opacity:.4"'}></div><button class="remove-hour" aria-label="Remove ${d.day} hours"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('')}
 
 /* Merges the stored week into the seven slots above. Days the server has not
    seen yet keep the demo hours, so a provider opens a sensible schedule and
@@ -2187,6 +2196,62 @@ const store={
   get:(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}
 };
+/* First-run checklist — three moves teach the product, then the card
+   bows out for good. `shown` latches: once the card has appeared it
+   stays until all three land (even after the first task exists), and
+   an account that already has tasks never sees it. */
+const firstRun=(()=>{
+  const KEY='planify.firstRun';
+  const STEPS=['complete','calendar','focus'];
+  let state={steps:{},shown:false,done:false};
+  try{
+    const raw=store.get(KEY,'');
+    if(raw)state=Object.assign(state,JSON.parse(raw));
+  }catch(e){}
+  const persist=()=>store.set(KEY,JSON.stringify(state));
+  const card=()=>document.getElementById('first-run');
+  const render=()=>{
+    const el=card();
+    if(!el)return;
+    if(!state.done&&!state.shown&&(Object.keys(state.steps).length||tasks.length===0)){
+      state.shown=true;
+      persist();
+    }
+    /* while the exit fade runs, .leaving owns visibility — a re-render
+       (task list, page switch) must not hide the card mid-animation */
+    if(el.classList.contains('leaving'))return;
+    el.hidden=state.done||!state.shown;
+    if(el.hidden)return;
+    STEPS.forEach(k=>{
+      const li=el.querySelector('[data-fr="'+k+'"]');
+      if(li)li.classList.toggle('done',!!state.steps[k]);
+    });
+  };
+  const finish=()=>{
+    state.done=true;
+    persist();
+    celebrateConfetti();
+    showToast('All set — Planify is all yours');
+    const el=card();
+    if(!el)return;
+    /* render() would hide on done — skip it and let the exit fade own
+       the card, then hide for real once the animation is over */
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){render();return}
+    el.hidden=false;
+    el.classList.add('leaving');
+    setTimeout(()=>{el.classList.remove('leaving');render()},460);
+  };
+  return{
+    render,
+    step(name){
+      if(state.done||state.steps[name])return;
+      state.steps[name]=true;
+      persist();
+      render();
+      if(STEPS.every(k=>state.steps[k]))finish();
+    }
+  };
+})();
 const mqDark=window.matchMedia('(prefers-color-scheme: dark)');
 let themeChoice=store.get('planify.theme','light');
 /* two palettes: light mode and dark mode each keep their own accent choice.
@@ -2196,6 +2261,18 @@ let accentDark=store.get('planify.accent.dark',store.get('planify.accent','green
 let densityChoice=store.get('planify.density','comfortable');
 let textsizeChoice=store.get('planify.textsize','default');
 
+/* Theme cross-fade — restyling eases instead of snapping: a short
+   colour-only transition window over the whole document. Skipped under
+   reduced motion (the opt-out), and the toast keeps its own transitions
+   since it fires inside the same click. */
+let fadeThemeTimer=0;
+function fadeTheme(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const html=document.documentElement;
+  html.classList.add('theme-fade');
+  clearTimeout(fadeThemeTimer);
+  fadeThemeTimer=setTimeout(()=>html.classList.remove('theme-fade'),440);
+}
 function applyTheme(){
   const dark=themeChoice==='system'?mqDark.matches:themeChoice==='dark';
   document.documentElement.dataset.theme=dark?'dark':'light';
@@ -2232,6 +2309,7 @@ applyTextsize();
 
 document.querySelector('#theme-toggle').addEventListener('click',()=>{
   themeChoice=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  fadeTheme();
   applyTheme();
   showToast(themeChoice==='dark'?'Dark mode on':'Light mode on');
 });
@@ -2239,14 +2317,16 @@ document.querySelector('#theme-segment').addEventListener('click',e=>{
   const b=e.target.closest('[data-theme-choice]');
   if(!b)return;
   themeChoice=b.dataset.themeChoice;
+  fadeTheme();
   applyTheme();
   showToast(themeChoice==='system'?'Theme follows your system':themeChoice==='dark'?'Dark mode on':'Light mode on');
 });
-mqDark.addEventListener('change',()=>{if(themeChoice==='system')applyTheme();});
+mqDark.addEventListener('change',()=>{if(themeChoice==='system'){fadeTheme();applyTheme()}});
 document.querySelector('#accent-swatches').addEventListener('click',e=>{
   const b=e.target.closest('[data-accent-choice]');
   if(!b)return;
   accentLight=b.dataset.accentChoice;
+  fadeTheme();
   applyAccent();
   showToast('Accent colour updated for light mode');
 });
@@ -2254,6 +2334,7 @@ document.querySelector('#accent-swatches-dark').addEventListener('click',e=>{
   const b=e.target.closest('[data-accent-dark-choice]');
   if(!b)return;
   accentDark=b.dataset.accentDarkChoice;
+  fadeTheme();
   applyAccent();
   showToast('Accent colour updated for dark mode');
 });
@@ -2323,6 +2404,7 @@ document.querySelector('#version-segment').addEventListener('click',e=>{
   const b=e.target.closest('[data-version-choice]');
   if(!b)return;
   versionChoice=b.dataset.versionChoice;
+  fadeTheme();
   applyVersion();
   scrambleCurrentHeading();
   showToast('Design: '+VERSION_LABELS[versionChoice]);
@@ -2697,6 +2779,7 @@ function finishSession(){
 }
 function startTimer(){
   if(timerRunning)return;
+  firstRun.step('focus');
   timerRunning=true;
   timerTick=setInterval(()=>{
     timerLeft--;
@@ -2804,6 +2887,7 @@ function showZenStage(){
   beginZenCountdown();
 }
 function beginZenCountdown(){
+  firstRun.step('focus');
   zen.phase='countdown';
   clearInterval(zen.tick);
   zen.tick=setInterval(()=>{
@@ -3879,18 +3963,36 @@ function celebrateConfetti(){
   update();
 })();
 
-/* Magic UI — Meteors: faint streaks fall behind the intro hero.
-   Not spawning them *is* the reduced-motion opt-out. */
-(function spawnMeteors(){
+/* Cursor ink — the hero is a ruled planner page and the pointer runs a
+   highlighter across it: accent-tinted lines and a soft glow appear only
+   under the cursor, easing to catch up with it. Same --mx/--my contract
+   as the card sheen. Not attaching (touch / reduced motion) is the
+   opt-out; pointerleave fades the ink back out. */
+(function heroInk(){
+  const hero=document.querySelector('.intro-hero');
+  const spot=document.querySelector('.hero-spot');
+  if(!hero||!spot)return;
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const host=document.querySelector('.intro-blobs');
-  if(!host)return;
-  for(let i=0;i<10;i++){
-    const m=document.createElement('i');
-    m.className='meteor';
-    m.style.left=(4+Math.random()*92)+'%';
-    m.style.animationDuration=(5+Math.random()*5).toFixed(1)+'s';
-    m.style.animationDelay=(-Math.random()*9).toFixed(1)+'s';
-    host.appendChild(m);
-  }
+  if(matchMedia('(hover:none)').matches)return;
+  let tx=0,ty=0,cx=0,cy=0,frame=0,tracking=false;
+  const paint=()=>{
+    frame=0;
+    cx+=(tx-cx)*.16;
+    cy+=(ty-cy)*.16;
+    spot.style.setProperty('--mx',cx.toFixed(1)+'px');
+    spot.style.setProperty('--my',cy.toFixed(1)+'px');
+    if(Math.abs(tx-cx)>.4||Math.abs(ty-cy)>.4)frame=requestAnimationFrame(paint);
+  };
+  hero.addEventListener('pointermove',e=>{
+    if(e.pointerType==='touch')return;
+    const r=hero.getBoundingClientRect();
+    tx=e.clientX-r.left;
+    ty=e.clientY-r.top;
+    if(!tracking){tracking=true;cx=tx;cy=ty;spot.classList.add('on')}
+    if(!frame)frame=requestAnimationFrame(paint);
+  },{passive:true});
+  hero.addEventListener('pointerleave',()=>{
+    tracking=false;
+    spot.classList.remove('on');
+  });
 })();
