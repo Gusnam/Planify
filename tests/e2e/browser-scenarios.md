@@ -1,0 +1,97 @@
+# Planify — 100-scenario sweep, part 2 (scenarios 71–100, browser UI)
+
+Companion to `tests/e2e/scenarios100.js` (scenarios 1–70, server + markup).
+These 30 scenarios drive the real page in Chrome (DevTools protocol) and cover
+the interactive behaviour the API cannot see:
+
+- **A.** the Email ↔ University sign-up toggle (register.php)
+- **B.** the University field on Profile & Settings per account type
+- **C.** banner editing from the profile
+- **D.** guest behaviour, the legacy university row, and the motion guards
+
+Run against `http://127.0.0.1:8000/public/` with the dev server up.
+Accounts used: `unitest` (university), `tester1` (normal), guest,
+`scnlegacy` (created by scenario 98).
+
+## A. Register toggle (71–80)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 71 | Fresh register.php, Email method active | `#email-field` visible, `#uni-field` hidden, `registration_type=normal`, placeholder `yourMail@example.com`, blank university option enabled, university not required |
+| 72 | Click **University** | University field appears and is required, hidden input becomes `university`, e-mail label reads **University email**, SSO row + divider hidden |
+| 73 | University mode before a pick | Blank entry **disabled** (no dead-end lock) and the hint offers the Email sign-up for unlisted universities |
+| 74 | Pick EMSI | Placeholder becomes `Prenom.Nom@emsi-edu.ma`, hint shows `Format: …` |
+| 75 | Click **Email** again | Placeholder **restored** to `yourMail@example.com`, label back to **Email address**, `registration_type=normal`, blank re-enabled, SSO row back, previous university value kept |
+| 76 | Click **University** again | EMSI still selected, university placeholder/format back |
+| 77 | University + EMSI + gmail address | `form.checkValidity()` false (university format error) |
+| 78 | University + EMSI + `Prenom.Nom@emsi-edu.ma` + valid password pair | `form.checkValidity()` true |
+| 79 | Email method + gmail | `form.checkValidity()` true — normal addresses are free-form |
+| 80 | Console during 71–79 | zero `error` / `warn` / `issue` messages |
+
+## B. University account settings — `unitest` (81–87)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 81 | Sign in, open Profile & Settings | `data-auth=user`, username `unitest` filled from the API |
+| 82 | University field | visible, value `emsi`, **disabled**, hint “Fixed when you registered — it cannot be changed here.” |
+| 83 | E-mail field | `readOnly`, label **University email**, placeholder `Prenom.Nom@emsi-edu.ma` |
+| 84 | Click a banner swatch | `#profile-banner[data-style]` and the active swatch follow |
+| 85 | Save changes | toast “Profile changes saved”, `banner_style` persists over a fresh GET |
+| 86 | Reload | banner style re-applied from the server, matching swatch active |
+| 87 | Dirty a field → Cancel | value restored from the loaded profile, toast “Changes discarded” |
+
+## C. Normal account settings — `tester1` (88–94)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 88 | University field after load | **visible** (not hidden), enabled, no “fixed” hint |
+| 89 | University value | the stored value (`emsi`) is shown |
+| 90 | E-mail field | not read-only, label **Email address**, placeholder `you@example.com` |
+| 91 | Change university → save | value persists (restored to `emsi` afterwards) |
+| 92 | Clear university → save | persists as empty (restored to `emsi` afterwards) |
+| 93 | Change banner → save | persists (original style restored afterwards) |
+| 94 | Type in Bio | `#bio-count` tracks the length live |
+
+## D. Guest, legacy row, guards (95–100)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 95 | Guest opens settings | University field visible and enabled (nothing to hydrate), banner swatches respond locally |
+| 96 | Guest presses Save | toast “Sign in to save your profile changes”, no crash, no console error |
+| 97 | Guest workspace | demo board seeded (6 tasks), first-run checklist present, identity gate applied the guest name |
+| 98 | Legacy university row (registered as university, university later NULL) | e-mail **and** university editable; completing the university and saving freezes both (one-time completion, then locked). **Rerun reset:** `UPDATE users SET university=NULL WHERE username='scnlegacy';` first — after the run the row is legitimately frozen. |
+| 99 | Motion guards | `.hero-spot` / `.hero-rules` / `.theme-fade` exist and every hover/animation block is wrapped in `prefers-reduced-motion` (CSSOM) |
+| 100 | Final console sweep over 71–99 | zero `error` / `warn` / `issue` messages |
+
+Server-side twins of several of these live in scenarios 1–70
+(e.g. 19–28 register refusals, 43–49 freeze behaviour, 58–65 markup).
+
+## Results — 2026-12-11
+
+**30/30 pass** (71–100), alongside **70/70** for `scenarios100.js`.
+Console during the whole browser run: zero product errors/warns/issues
+(the only message ever seen was a `401` log caused by the test itself
+probing `tasks.php` as a guest — expected behaviour, not a defect).
+
+Defects found and fixed by this sweep before the run went green:
+
+1. `register.php` — switching University → Email kept the university
+   placeholder/label. `applyHint()` is now mode-aware and restores
+   `yourMail@example.com` / “Email address”.
+2. `register.php` — in university mode the blank option was selectable
+   and made the form un-submittable (dead-end lock). The blank entry is
+   now `disabled` in university mode; the Email method is the escape hatch.
+3. `profile.js` — the University field was **hidden** for normal accounts.
+   It is now visible and editable for everyone; only university accounts
+   that actually carry a university are frozen (readOnly e-mail + disabled
+   select + “Fixed when you registered” hint).
+4. `planify.js` — the settings University select preselected `emsi` for
+   everyone (guests saw a university they never picked). No preselection now.
+5. `AuthController::verifyEmail` — the server only checked the domain, so
+   `prenom.nom@emsi-edu.ma` (wrong case) registered and then deadlocked the
+   profile (frozen account, invalid-format address). The full format rules
+   from `universities.js` are now ported server-side, and the address is
+   stored as typed so it validates again on profile edits.
+6. `UserController` — the email/university freeze now only applies once a
+   university is actually on file, so a university sign-up that ended up
+   without one gets a single completion save instead of a permanent 500.

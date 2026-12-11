@@ -38,56 +38,50 @@ async function hydrateProfileForm() {
 
         const isUniversityAccount =
             user.registration_type === 'university';
+        const savedUniversity = user.university || '';
+        // An account is only frozen once it actually carries a university —
+        // a university sign-up that never picked one must stay editable so
+        // the profile can be completed (the server allows that one save).
+        const frozen = isUniversityAccount && !!savedUniversity;
 
-        // Lock university email
         const emailField = profileForm.elements.namedItem('email');
 
         if (emailField) {
-            emailField.readOnly = isUniversityAccount;
+            emailField.readOnly = frozen;
         }
 
-        // Handle university field according to account type
+        // The University field is part of the profile for every account:
+        // normal accounts see it filled from their row (and may change it),
+        // frozen university accounts see it locked to the registered choice.
         const universityField = profileForm.elements.namedItem('university');
 
         if (universityField) {
             const universityLabel = universityField.closest('label');
 
-            if (isUniversityAccount) {
-                // Show university field
-                if (universityLabel) {
-                    universityLabel.hidden = false;
-                }
-
-                const savedUniversity = user.university;
-
-                if (savedUniversity) {
-                    // Check whether the university already exists
-                    const universityExists = Array.from(
-                        universityField.options
-                    ).some(option => option.value === savedUniversity);
-
-                    // Add unsupported university if necessary
-                    if (!universityExists) {
-                        const option = document.createElement('option');
-                        option.value = savedUniversity;
-                        option.textContent = savedUniversity;
-                        universityField.appendChild(option);
-                    }
-
-                    universityField.value = savedUniversity;
-                }
-
-                // Prevent university selection changes
-                universityField.disabled = true;
-
-            } else {
-                // Hide university field for normal accounts
-                if (universityLabel) {
-                    universityLabel.hidden = true;
-                }
-
-                universityField.disabled = false;
+            if (universityLabel) {
+                universityLabel.hidden = false;
             }
+
+            if (savedUniversity) {
+                // Check whether the university already exists
+                const universityExists = Array.from(
+                    universityField.options
+                ).some(option => option.value === savedUniversity);
+
+                // Add unsupported university if necessary
+                if (!universityExists) {
+                    const option = document.createElement('option');
+                    option.value = savedUniversity;
+                    option.textContent = savedUniversity;
+                    universityField.appendChild(option);
+                }
+
+                universityField.value = savedUniversity;
+            } else {
+                universityField.value = '';
+            }
+
+            universityField.disabled = frozen;
         }
 
 

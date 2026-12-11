@@ -1641,16 +1641,19 @@ const settingsForm=document.querySelector('#settings-form');
 const profileUniversity=settingsForm.elements.namedItem('university');
 const profileEmail=settingsForm.elements.namedItem('email');
 const profileEmailHint=document.querySelector('#profile-email-hint');
-/* the University select is fed from the shared university list */
+/* the University select is fed from the shared university list — no
+   preselection: nobody has a university until they (or the row) say so */
 if(profileUniversity&&window.planifyUniversityOptions){
-  profileUniversity.innerHTML=window.planifyUniversityOptions('emsi');
+  profileUniversity.innerHTML=window.planifyUniversityOptions('');
 }
 /* The account type drives the e-mail rules: a university account is locked
    to its own domain (and cannot edit the address at all), while a normal
-   account carries no university format whatsoever. AUTH is declared just
-   below, so the accessor must survive being called before it exists. */
+   account carries no university format whatsoever. The rules only apply
+   once the account actually carries a university — a sign-up that never
+   picked one stays a plain account. AUTH is declared just below, so the
+   accessor must survive being called before it exists. */
 function profileIsUniversity(){
-  try{return !!(AUTH.profile&&AUTH.profile.registration_type==='university');}
+  try{return !!(AUTH.profile&&AUTH.profile.registration_type==='university'&&AUTH.profile.university);}
   catch(err){return false;}
 }
 function syncProfileEmail(){

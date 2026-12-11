@@ -6,8 +6,9 @@
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
-    "test:e2e": "node tests/e2e/smoke.js && node tests/e2e/rate-limit.js",
-    "test:ratelimit": "node tests/e2e/rate-limit.js"
+    "test:e2e": "node tests/e2e/smoke.js && node tests/e2e/rate-limit.js && node tests/e2e/scenarios100.js",
+    "test:ratelimit": "node tests/e2e/rate-limit.js",
+    "test:scenarios": "node tests/e2e/scenarios100.js"
   },
   "license": "MIT"
 }

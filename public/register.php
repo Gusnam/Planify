@@ -112,11 +112,25 @@
 
     if (window.planifyUniversityOptions) uni.innerHTML = window.planifyUniversityOptions('', 'Select your university');
 
+    var emailFieldLabel = document.getElementById('email-field');
+    var EMAIL_PLACEHOLDER = 'yourMail@example.com';
+
     function applyHint() {
+      // Back on the plain e-mail method the university format must not leak
+      // across the toggle: restore the normal placeholder and label.
+      if (mode !== 'university') {
+        email.placeholder = EMAIL_PLACEHOLDER;
+        if (emailFieldLabel) emailFieldLabel.firstChild.nodeValue = 'Email address';
+        hint.textContent = 'Pick your university to see the e-mail format.';
+        return;
+      }
+      if (emailFieldLabel) emailFieldLabel.firstChild.nodeValue = 'University email';
       if (!window.planifyUniversityHint) return;
       var info = window.planifyUniversityHint(uni.value);
       email.placeholder = info.placeholder;
-      hint.textContent = uni.value ? info.hint : 'Pick your university to see the e-mail format.';
+      hint.textContent = uni.value
+        ? info.hint
+        : 'Pick your university to see the e-mail format — not listed? Use the Email sign-up instead.';
     }
     function validateUniversity() {
       if (!window.planifyEmailError) return;
@@ -182,6 +196,10 @@
       methods.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
       uniField.hidden = mode !== 'university';
       uni.required = mode === 'university';
+      // In university mode the blank entry is a dead end — submitting it would
+      // create an account with no university behind it. Only real
+      // institutions stay selectable; the Email method covers everyone else.
+      if (uni.options.length) uni.options[0].disabled = mode === 'university';
       email.setCustomValidity('');
       applyHint();
       syncMethodVisibility();

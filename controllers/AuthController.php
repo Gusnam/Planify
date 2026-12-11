@@ -5,7 +5,10 @@ require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/LoginAttempt.php';
 
 function verifyEmail($email, $registrationType, $university = null) {
-    $email = strtolower(trim($email));
+    // Keep the address exactly as typed: the sign-up form validates the
+    // local-part case (Prenom.Nom@...) and a lowercased copy would be
+    // refused later when the profile is edited.
+    $email = trim($email);
     $university = strtolower(trim($university ?? ''));
 
     if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
@@ -16,27 +19,72 @@ function verifyEmail($email, $registrationType, $university = null) {
         return true;
     }
 
+    // Domain + local-part format per institution. Mirrors
+    // public/assets/js/universities.js so the server and the sign-up
+    // form refuse exactly the same addresses.
     $universities = [
-        'emsi'  => 'emsi-edu.ma',
-        'um5'   => 'um5.ac.ma',
-        'uae'   => 'etu.uae.ac.ma',
-        'usmba' => 'usmba.ac.ma',
-        'uca'   => 'uca.ac.ma',
-        'h2c'   => 'etu.univh2c.ma',
-        'uit'   => 'uit.ac.ma'
+        'emsi'  => ['domain' => 'emsi-edu.ma',    'sep' => '.', 'case' => 'pascal'],
+        'um5'   => ['domain' => 'um5.ac.ma',      'sep' => '_', 'case' => 'lower'],
+        'uae'   => ['domain' => 'etu.uae.ac.ma',  'sep' => '.', 'case' => 'lower'],
+        'usmba' => ['domain' => 'usmba.ac.ma',    'sep' => '.', 'case' => 'lower'],
+        'uca'   => ['domain' => 'uca.ac.ma',      'sep' => '.', 'case' => 'lower', 'massar' => true],
+        'h2c'   => ['domain' => 'etu.univh2c.ma', 'sep' => '.', 'case' => 'lower'],
+        'uit'   => ['domain' => 'uit.ac.ma',      'sep' => '.', 'case' => 'lower']
     ];
 
-    if ($registrationType === 'university') {
-        if ($university === null || !isset($universities[$university])) {
-            return false;
-        }
-
-        $atPosition = strrpos($email, '@');
-        $emailDomain = substr($email, $atPosition + 1);
-        return $emailDomain === $universities[$university];
+    if ($registrationType !== 'university') {
+        return false;
     }
 
-    return false;
+    if ($university === null || !isset($universities[$university])) {
+        return false;
+    }
+
+    $spec = $universities[$university];
+
+    $atPosition = strrpos($email, '@');
+    if ($atPosition === false) {
+        return false;
+    }
+
+    $local = substr($email, 0, $atPosition);
+    $emailDomain = strtolower(substr($email, $atPosition + 1));
+    if ($emailDomain !== $spec['domain']) {
+        return false;
+    }
+
+    // An optional 4-digit Massar code may follow the local part (UCA).
+    $head = $local;
+    if (!empty($spec['massar'])) {
+        $head = preg_replace('/\d{4}$/', '', $head);
+    }
+
+    $parts = explode($spec['sep'], $head);
+    if (count($parts) !== 2) {
+        return false;
+    }
+
+    foreach ($parts as $part) {
+        if (!preg_match("/^[a-z][a-z'\x{2019}\-]*$/ui", $part)) {
+            return false;
+        }
+    }
+
+    if ($spec['case'] === 'lower') {
+        return $head === mb_strtolower($head, 'UTF-8');
+    }
+
+    // pascal: each part starts with a capital, the rest stays lowercase
+    foreach ($parts as $part) {
+        $first = mb_substr($part, 0, 1, 'UTF-8');
+        $rest = mb_substr($part, 1, null, 'UTF-8');
+        if ($first !== mb_strtoupper($first, 'UTF-8') ||
+            $rest !== mb_strtolower($rest, 'UTF-8')) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 // Verify username: 5-20 characters, lowercase letters, numbers, underscores, cannot start or end with an underscore
@@ -227,7 +275,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $firstName = trim($_POST['first_name'] ?? '');
 $lastName = trim($_POST['last_name'] ?? '');
 $username = trim($_POST['username'] ?? '');
-$email = strtolower(trim($_POST['email'] ?? ''));
+// Stored as typed — university addresses are case-sensitive format-wise
+// (Prenom.Nom@emsi-edu.ma) and the profile editor validates them again.
+$email = trim($_POST['email'] ?? '');
 $password = $_POST['password'] ?? '';
 $confirmPassword = $_POST['confirm_password'] ?? '';
 $registrationType = $_POST['registration_type'] ?? '';
@@ -259,7 +309,7 @@ if (!checkPasswordMatch($password, $confirmPassword)) {
 
 if (!verifyEmail($email, $registrationType, $university)) {
     authErrorPage(400, $registrationType === 'university'
-        ? 'Please use an email address belonging to the selected university.'
+        ? 'Please use the university e-mail format for the selected university — e.g. Prenom.Nom@emsi-edu.ma.'
         : 'Please choose a valid registration method and email address.', 'register');
 }
 

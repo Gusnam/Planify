@@ -111,8 +111,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    
-    if ($currentUser['registration_type'] === 'university') {
+    // A university account's address and selection are frozen — but only
+    // once a university is actually on file. A sign-up that somehow ended
+    // up without one gets a single chance to complete it here.
+    $currentUniversity = trim((string) ($currentUser['university'] ?? ''));
+
+    if ($currentUser['registration_type'] === 'university' && $currentUniversity !== '') {
 
         // Preserve original university email
         $email = $currentUser['email'];
