@@ -418,14 +418,32 @@ logTraffic('index');
 
           <article class="panel focus-timer" id="focus-timer">
             <div class="panel-head"><div><p class="eyebrow">Focus session</p><h2>Deep work timer</h2></div><div class="segmented" id="timer-mode"><button class="active" data-timer-mode="focus" aria-pressed="true">Focus 25</button><button data-timer-mode="break" aria-pressed="false">Break 5</button></div></div>
+            <div class="fs-choices timer-durs" role="radiogroup" aria-label="Focus length">
+              <button type="button" class="fs-choice" data-focus-mins="15" role="radio" aria-checked="false" title="Warm-up — the just-start dose">15 min</button>
+              <button type="button" class="fs-choice active" data-focus-mins="25" role="radio" aria-checked="true" title="Pomodoro — the standard unit">25 min</button>
+              <button type="button" class="fs-choice" data-focus-mins="45" role="radio" aria-checked="false" title="Deep work — one substantive task">45 min</button>
+              <button type="button" class="fs-choice" data-focus-mins="60" role="radio" aria-checked="false" title="A full round hour">1 hour</button>
+            </div>
             <div class="timer-body">
-              <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining">25:00</div>
+              <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
+              <div class="timer-hourglass" aria-hidden="true">
+                <svg viewBox="0 0 40 64" focusable="false">
+                  <g class="hg-glass">
+                    <path class="hg-outline" d="M10 8 H30 L21.4 31 H18.6 L30 56 H10 L21.4 33 H18.6 Z"/>
+                    <g class="hg-sand hg-sand-top"><polygon points="12.4 10.5 27.6 10.5 21.1 30.4 18.9 30.4"/></g>
+                    <g class="hg-sand hg-sand-bot"><polygon points="18.9 33.6 21.1 33.6 27.6 53.5 12.4 53.5"/></g>
+                    <rect class="hg-stream" x="19.3" y="31" width="1.4" height="22.6"/>
+                  </g>
+                  <rect class="hg-bar" x="6" y="3" width="28" height="4"/>
+                  <rect class="hg-bar" x="6" y="57" width="28" height="4"/>
+                </svg>
+              </div>
               <div class="timer-side">
                 <div class="timer-state"><span id="timer-state">Ready to focus</span><span class="timer-dots" id="timer-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
                 <div class="timer-controls"><button class="primary-button" id="timer-toggle"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg> <span id="timer-toggle-label">Start</span></button><button class="secondary-button" id="timer-reset"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> Reset</button></div>
               </div>
             </div>
-            <p class="timer-note">Finished focus blocks add 25 minutes to your Focus time metric.</p>
+            <p class="timer-note">Finished focus blocks add their minutes to your Focus time metric.</p>
           </article>
         </div>
       </section>
@@ -681,7 +699,7 @@ logTraffic('index');
 
   <div class="modal" id="focus-session-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="focus-session-title"><div class="modal-head"><div><p class="eyebrow">Focus session</p><h2 id="focus-session-title">Start a session</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="fs-block"><p class="fs-label">What are you working on?</p><div class="fs-choices" id="fs-task-list" role="radiogroup" aria-label="Task to focus on"></div></div>
-    <div class="fs-block"><p class="fs-label">How long do you need?</p><div class="fs-choices" id="fs-duration-list" role="radiogroup" aria-label="Focus duration"><button type="button" class="fs-choice" data-mins="15" role="radio" aria-checked="false">15 min</button><button type="button" class="fs-choice active" data-mins="25" role="radio" aria-checked="true">25 min</button><button type="button" class="fs-choice" data-mins="45" role="radio" aria-checked="false">45 min</button><button type="button" class="fs-choice" data-mins="60" role="radio" aria-checked="false">1 hour</button><label class="fs-custom">Custom<input type="number" id="fs-custom-mins" min="5" max="240" step="5" placeholder="min" aria-label="Custom minutes"></label></div></div>
+    <div class="fs-block"><p class="fs-label">How long do you need?</p><div class="fs-choices" id="fs-duration-list" role="radiogroup" aria-label="Focus duration"><button type="button" class="fs-choice" data-mins="15" role="radio" aria-checked="false" title="Warm-up — the just-start dose">15 min</button><button type="button" class="fs-choice active" data-mins="25" role="radio" aria-checked="true" title="Pomodoro — the standard unit">25 min</button><button type="button" class="fs-choice" data-mins="45" role="radio" aria-checked="false" title="Deep work — one substantive task">45 min</button><button type="button" class="fs-choice" data-mins="60" role="radio" aria-checked="false" title="A full round hour">1 hour</button><button type="button" class="fs-choice" data-mins="90" role="radio" aria-checked="false" title="Flow block — one ultradian cycle">90 min</button><label class="fs-custom">Custom<input type="number" id="fs-custom-mins" min="5" max="240" step="5" placeholder="min" aria-label="Custom minutes"></label></div></div>
     <p class="fs-note">Focus mode locks the screen until the timer runs out. Leave early and the task is marked <strong>In progress</strong>.</p>
     <div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button" id="fs-start">Enter focus mode <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
   </section></div>
@@ -697,7 +715,7 @@ logTraffic('index');
     </div>
     <div class="zen-stage" id="zen-stage" hidden>
       <p class="zen-eyebrow" id="zen-task-label">Free focus</p>
-      <div class="zen-clock tabular" id="zen-clock" role="timer" aria-label="Focus time remaining">25:00</div>
+      <div class="zen-clock tabular" id="zen-clock" role="timer" aria-label="Focus time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
       <div class="zen-bar"><i id="zen-bar-fill"></i></div>
       <p class="zen-sub" id="zen-hint">Stay with it until the timer runs out.</p>
       <button class="secondary-button zen-leave" id="zen-leave" type="button">Leave focus mode</button>

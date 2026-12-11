@@ -142,3 +142,47 @@ Defect found and fixed by this sweep before the run went green:
    `loadTraffic()` refuses to ask the server from a non-creator
    session at all. A creator deep-linking to `#creator` still gets
    their traffic fetched the moment the session resolves.
+
+---
+
+# Part 4 — flip clock, timer ladder and the egg (scenarios 125–134, browser UI)
+
+The focus timers (dashboard **Deep work timer** + zen focus mode) reworked:
+split-flap digits, a selectable focus-length ladder with an automatic long
+break after four blocks, an hourglass in the noir theme, a 90-minute **Flow**
+preset in the focus zone, and a secret egg. Driven in Chrome (DevTools
+protocol) against `http://127.0.0.1:8000/public/` with the dev server up.
+
+Account used: `tester1`. Test seams: `window.__focusTimer`, `window.__zen`,
+`window.__egg`.
+
+## G. Flip clock and ladder (125–128)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 125 | Initial render | `#timer-time` holds `.sr-only[data-flip-text]` = `25:00` plus four aria-hidden `.flip-digit`s (top/bot halves each); the visible flaps read `25:00` |
+| 126 | Click **1 hour** on the ladder | digits flip (2 `.flipping` mid-swing, none 500 ms later), `Focus 60` / `Break 15` labels, `aria-checked` + `.active` follow, clock and `--hg-p` recompute (`60:00`, 1500→3600 s) |
+| 127 | Four-block cycle via `__focusTimer.finish()` | each focus→break pair advances the dots; after the 4th block: mode `break`, 900 s, state **Long break ready**, label `Break 15`, all four dots done, toast “Four blocks done — 25 min banked. Take a 15 min long break” |
+| 128 | Run then finish the long break | running state reads **Long break**, `.timer-hourglass.is-flowing`, `--hg-p` falls below 1, `.hg-sand-top` matrix shows `scaleY<1`, stream `animation-name: hgFlow`; finishing it resets the cycle (sessions 0, dots clear, `Break 5`) |
+
+## H. Hourglass, focus zone, guards (129–132)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 129 | Theme gate | `.timer-hourglass` computes `display:block` on `noir`, `none` on `original` and `citrus`, back to `block` on `noir` |
+| 130 | Focus zone 90-min Flow | modal lists five choices `15/25/45/1 hour/90`; picking 90 sets `aria-checked=true` + `.active` and clears the custom field; `#fs-start` opens zen with `mins=90`, `__zen.clock()` = `90:00` with four flip digits; `__zen.leave()` closes the overlay without crediting minutes |
+| 131 | `prefers-reduced-motion: reduce` | duration change swaps instantly (never a `.flipping` class), value correct immediately; while the timer runs the stream reports `animation-name: none` (progress kept, pulse dropped) |
+| 132 | Shipped CSS guards | fetched stylesheet: `@media print` hides `.flip-digits,.timer-hourglass` and unclips `.timer-clock .sr-only, .zen-clock .sr-only`; the reduce block guards `.flip-digit.flipping` leaves and `.timer-hourglass.is-flowing .hg-stream` |
+
+## I. Secret egg and console (133–134)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 133 | The egg | a stray key first (sequence stays disarmed), then ↑↑↓↓←→←→BA unlocks `html.egg-found`, writes `localStorage.planify_egg=1`, toasts “🥚 Secret found — the sands run golden now” and fires the confetti canvas; the hourglass then appears even on `original` with gold `#C9962B` sand; survives a reload; a second `__egg.unlock()` is a no-op; `window.__egg.unlocked()` seam reports the state |
+| 134 | Final console sweep over 125–133 | zero `error` / `warn` / `issue` messages (only the pre-existing `profile.js` / guest-mode `log`s) |
+
+## Results — 2026-12-12 (timers + egg)
+
+**10/10 pass** (125–134). Console during the whole run: zero product
+errors/warns/issues. This sweep found no defects — the ladder, flip engine,
+theme gate, guards and egg all went green on the first pass.

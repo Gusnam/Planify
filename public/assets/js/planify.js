@@ -2797,13 +2797,87 @@ if(quietEnabledEl)quietEnabledEl.addEventListener('change',()=>{
   if(quietOn)showToast(`Quiet hours now ${quietStart}–${quietEnd}`);
 }));
 
-/* ---------- Focus timer (pomodoro) ---------- */
-const TIMER_DURATIONS={focus:25*60,'break':5*60};
+/* ---------- Flip digits (split-flap clock) ----------
+   Both clocks render through renderFlip(): the readable value lives in the
+   .sr-only span, the visible value in aria-hidden flap digits that swing
+   over one another the way a station board does. */
+const flipReduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const flipClocks=new WeakMap();
+function flipDigitTo(d,next){
+  if(d.v===next)return;
+  const prev=d.v;
+  d.v=next;
+  clearTimeout(d.timer);
+  if(flipReduced()||d.run){
+    /* motion off (or mid-swing): swap straight to the new value */
+    d.top.textContent=next;d.bot.textContent=next;
+    d.el.classList.remove('flipping');d.run=false;return;
+  }
+  d.top.textContent=next;  /* the new top sits under the leaf… */
+  d.lt.textContent=prev;   /* …the leaf still shows the old top */
+  d.lb.textContent=next;   /* and swings the new bottom into place */
+  d.run=true;
+  d.el.classList.add('flipping');
+  d.timer=setTimeout(()=>{
+    d.bot.textContent=next;
+    d.el.classList.remove('flipping');
+    d.run=false;
+  },340);
+}
+function renderFlip(el,text){
+  if(!el)return;
+  const box=el.querySelector('.flip-digits');
+  if(!box)return;
+  let st=flipClocks.get(el);
+  const fresh=!st||st.len!==text.length;
+  if(fresh){
+    if(st)st.digits.forEach(d=>d&&clearTimeout(d.timer));
+    box.innerHTML='';
+    st={len:text.length,digits:[]};
+    for(const ch of text){
+      if(ch===':'){
+        const c=document.createElement('span');
+        c.className='flip-colon';c.textContent=':';
+        box.appendChild(c);st.digits.push(null);
+      }else{
+        const d=document.createElement('span');
+        d.className='flip-digit';
+        d.innerHTML='<span class="fd-row fd-top"><i></i></span><span class="fd-row fd-bot"><i></i></span><span class="fd-leaf fd-leaf-top"><i></i></span><span class="fd-leaf fd-leaf-bot"><i></i></span>';
+        box.appendChild(d);
+        st.digits.push({el:d,v:'',run:false,timer:null,
+          top:d.querySelector('.fd-top i'),bot:d.querySelector('.fd-bot i'),
+          lt:d.querySelector('.fd-leaf-top i'),lb:d.querySelector('.fd-leaf-bot i')});
+      }
+    }
+    flipClocks.set(el,st);
+  }
+  for(let i=0;i<text.length;i++){
+    const d=st.digits[i];
+    if(!d)continue;
+    if(fresh){d.v=text[i];d.top.textContent=text[i];d.bot.textContent=text[i];}
+    else flipDigitTo(d,text[i]);
+  }
+  const sr=el.querySelector('[data-flip-text]');
+  if(sr)sr.textContent=text;
+}
+
+/* ---------- Focus timer (pomodoro) ----------
+   A ladder pairs every focus length with its break; four completed blocks
+   unlock a long break so the four dots finally mean something. */
+const FOCUS_LADDER={15:3,25:5,45:10,60:15};
+const LONG_BREAK_MINS=15;
+let focusMins=25;
 let timerMode='focus';
-let timerLeft=TIMER_DURATIONS.focus;
 let timerTick=null;
 let timerRunning=false;
 let focusSessions=0;
+const breakMins=()=>FOCUS_LADDER[focusMins]||5;
+const longBreakDue=()=>focusSessions>0&&focusSessions%4===0;
+function timerDuration(){
+  if(timerMode==='break')return (longBreakDue()?LONG_BREAK_MINS:breakMins())*60;
+  return focusMins*60;
+}
+let timerLeft=timerDuration();
 const timerTimeEl=document.querySelector('#timer-time');
 const timerStateEl=document.querySelector('#timer-state');
 const timerToggleEl=document.querySelector('#timer-toggle');
@@ -2814,19 +2888,27 @@ function syncTimerModeButtons(){
     const on=b.dataset.timerMode===timerMode;
     b.classList.toggle('active',on);
     b.setAttribute('aria-pressed',String(on));
+    b.textContent=b.dataset.timerMode==='focus'
+      ?`Focus ${focusMins}`
+      :`Break ${longBreakDue()?LONG_BREAK_MINS:breakMins()}`;
   });
 }
 function renderTimer(){
   const m=Math.floor(timerLeft/60),s=timerLeft%60;
-  timerTimeEl.textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  renderFlip(timerTimeEl,`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`);
+  const hg=document.querySelector('.timer-hourglass');
+  if(hg){
+    hg.style.setProperty('--hg-p',String(Math.max(0,Math.min(1,timerLeft/timerDuration()))));
+    hg.classList.toggle('is-flowing',timerRunning&&timerLeft>0);
+  }
   timerStateEl.textContent=timerRunning
-    ?(timerMode==='focus'?'Focusing…':'On a break')
-    :(timerLeft===TIMER_DURATIONS[timerMode]
-      ?(timerMode==='focus'?'Ready to focus':'Ready for a break')
+    ?(timerMode==='focus'?'Focusing…':(longBreakDue()?'Long break':'On a break'))
+    :(timerLeft===timerDuration()
+      ?(timerMode==='focus'?'Ready to focus':(longBreakDue()?'Long break ready':'Ready for a break'))
       :'Paused');
   timerToggleLabel.textContent=timerRunning?'Pause':'Start';
   timerToggleEl.querySelector('use').setAttribute('href',timerRunning?'#i-pause':'#i-play');
-  const done=focusSessions%4;
+  const done=timerMode==='focus'?focusSessions%4:(longBreakDue()?4:focusSessions%4);
   document.querySelectorAll('#timer-dots i').forEach((dot,i)=>{
     dot.classList.toggle('done',i<done);
     dot.classList.toggle('active',timerRunning&&timerMode==='focus'&&i===done);
@@ -2838,14 +2920,17 @@ function finishSession(){
   playFinishSound();
   if(timerMode==='focus'){
     focusSessions++;
-    addFocusMins(25);
-    showToast('Focus block complete — 25 min added to Focus time');
+    addFocusMins(focusMins);
     timerMode='break';
+    showToast(longBreakDue()
+      ?`Four blocks done — ${focusMins} min banked. Take a ${LONG_BREAK_MINS} min long break`
+      :`Focus block complete — ${focusMins} min added to Focus time`);
   }else{
+    if(longBreakDue())focusSessions=0;
     showToast('Break over — ready for another focus block');
     timerMode='focus';
   }
-  timerLeft=TIMER_DURATIONS[timerMode];
+  timerLeft=timerDuration();
   syncTimerModeButtons();
   renderTimer();
 }
@@ -2861,11 +2946,23 @@ function startTimer(){
   renderTimer();
 }
 timerToggleEl.addEventListener('click',()=>{if(timerRunning){stopTimer();renderTimer()}else{startTimer()}});
-document.querySelector('#timer-reset').addEventListener('click',()=>{stopTimer();timerLeft=TIMER_DURATIONS[timerMode];renderTimer()});
+document.querySelector('#timer-reset').addEventListener('click',()=>{stopTimer();timerLeft=timerDuration();renderTimer()});
 document.querySelectorAll('[data-timer-mode]').forEach(btn=>btn.addEventListener('click',()=>{
   stopTimer();
   timerMode=btn.dataset.timerMode;
-  timerLeft=TIMER_DURATIONS[timerMode];
+  timerLeft=timerDuration();
+  syncTimerModeButtons();
+  renderTimer();
+}));
+document.querySelectorAll('[data-focus-mins]').forEach(btn=>btn.addEventListener('click',()=>{
+  focusMins=Number(btn.dataset.focusMins)||25;
+  document.querySelectorAll('[data-focus-mins]').forEach(b=>{
+    const on=Number(b.dataset.focusMins)===focusMins;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-checked',String(on));
+  });
+  stopTimer();
+  timerLeft=timerDuration();
   syncTimerModeButtons();
   renderTimer();
 }));
@@ -2971,7 +3068,7 @@ function beginZenCountdown(){
 }
 function renderZenClock(){
   const m=Math.floor(zen.left/60),s=zen.left%60;
-  document.querySelector('#zen-clock').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  renderFlip(document.querySelector('#zen-clock'),`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`);
   const total=zen.mins*60;
   document.querySelector('#zen-bar-fill').style.width=`${Math.min(100,Math.max(0,(total-zen.left)/total*100))}%`;
 }
@@ -3042,7 +3139,11 @@ window.__zen={
   start:(mins,taskId)=>{const task=taskId?tasks.find(t=>t.id===taskId)||null:null;startZen(mins||25,task,true);},
   welcome:()=>startZen(25,null,false),
   state:()=>({active:zen.active,phase:zen.phase,mins:zen.mins,left:zen.left,taskId:zen.taskId,confirmLeave:zen.confirmLeave}),
-  clock:()=>document.querySelector('#zen-clock').textContent,
+  clock:()=>{
+    const el=document.querySelector('#zen-clock');
+    const sr=el&&el.querySelector('[data-flip-text]');
+    return sr?sr.textContent:(el?el.textContent:'');
+  },
   fastForward:()=>{if(zen.active&&zen.phase==='countdown'){zen.left=0;completeZen();}},
   leave:()=>{if(zen.active){zen.confirmLeave=true;clearTimeout(zen.confirmTimer);leaveZenNow();}}
 };
@@ -4176,3 +4277,34 @@ function celebrateConfetti(){
     spot.classList.remove('on');
   });
 })();
+
+/* ---------- Secret egg ----------
+   The old code unlocks it: ↑ ↑ ↓ ↓ ← → ← → B A — or seven taps on the
+   hourglass if you found that first. The reward: the hourglass appears in
+   every theme and its sand runs golden. */
+const EGG_KEYS=['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+let eggPos=0;
+function eggUnlock(){
+  if(document.documentElement.classList.contains('egg-found'))return;
+  document.documentElement.classList.add('egg-found');
+  try{localStorage.setItem('planify_egg','1');}catch(e){/* private mode: the egg still hatches for this visit */}
+  celebrateConfetti();
+  showToast('🥚 Secret found — the sands run golden now');
+}
+try{
+  if(localStorage.getItem('planify_egg')==='1')document.documentElement.classList.add('egg-found');
+}catch(e){/* no storage, no egg memory — fine */}
+document.addEventListener('keydown',e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  eggPos=k===EGG_KEYS[eggPos]?eggPos+1:(k===EGG_KEYS[0]?1:0);
+  if(eggPos===EGG_KEYS.length){eggPos=0;eggUnlock();}
+});
+let eggTaps=0,eggTapTimer=null;
+document.querySelectorAll('.timer-hourglass').forEach(hg=>hg.addEventListener('click',()=>{
+  eggTaps++;
+  clearTimeout(eggTapTimer);
+  eggTapTimer=setTimeout(()=>{eggTaps=0;},1600);
+  if(eggTaps>=7){eggTaps=0;eggUnlock();}
+}));
+/* test seam: the suites hatch the egg without typing the code */
+window.__egg={unlocked:()=>document.documentElement.classList.contains('egg-found'),unlock:eggUnlock};

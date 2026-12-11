@@ -3286,3 +3286,64 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 @media (max-width:980px){.creator-grid{grid-template-columns:1fr}}
 /* the bars grow only for people who allow motion */
 @media(prefers-reduced-motion:reduce){.traffic-bar{animation:none}}
+
+/* ---------- Flip-digit clocks (split-flap) ----------
+   The readable value stays in .sr-only; these are the visible flaps. */
+.flip-digits{display:inline-flex;gap:.06em;align-items:center}
+.flip-colon{display:flex;align-items:center;justify-content:center;width:.32em;height:1em}
+.flip-digit{
+  position:relative;display:inline-block;
+  width:.6em;height:1em;line-height:1;
+  perspective:8em;
+  font-variant-numeric:tabular-nums;
+}
+.flip-digit::after{ /* the board's centre seam */
+  content:'';position:absolute;left:0;right:0;top:50%;height:1px;z-index:2;
+  background:color-mix(in srgb,var(--ink),transparent 86%);pointer-events:none;
+}
+.fd-row,.fd-leaf{position:absolute;left:0;width:100%;height:50%;overflow:hidden;backface-visibility:hidden}
+.fd-row i,.fd-leaf i{
+  position:absolute;left:0;width:100%;height:200%;
+  font-style:normal;display:flex;align-items:center;justify-content:center;
+}
+.fd-top,.fd-leaf-top{top:0}
+.fd-top i,.fd-leaf-top i{top:0}
+.fd-bot,.fd-leaf-bot{bottom:0}
+.fd-bot i,.fd-leaf-bot i{top:-100%}
+.fd-leaf{opacity:0;pointer-events:none}
+.fd-leaf-top{transform-origin:bottom center}
+.fd-leaf-bot{transform-origin:top center}
+.flip-digit.flipping .fd-leaf-top{opacity:1;animation:fdLeafTop .16s ease-in forwards}
+.flip-digit.flipping .fd-leaf-bot{opacity:1;animation:fdLeafBot .16s ease-out .16s both}
+@keyframes fdLeafTop{from{transform:rotateX(0);opacity:1}to{transform:rotateX(-90deg);opacity:1}}
+@keyframes fdLeafBot{from{transform:rotateX(90deg);opacity:1}to{transform:rotateX(0);opacity:1}}
+
+/* ---------- Hourglass (lives in noir — and in the egg's reward) ----------
+   --hg-p is the share of time left: the top heap shrinks, the bottom grows. */
+.timer-hourglass{display:none}
+.timer-hourglass svg{display:block;width:42px;height:68px}
+.hg-outline{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round}
+.hg-bar{fill:var(--ink)}
+.hg-sand polygon{fill:var(--ink)}
+.hg-sand-top{transform-box:fill-box;transform-origin:bottom;transform:scaleY(var(--hg-p,1))}
+.hg-sand-bot{transform-box:fill-box;transform-origin:bottom;transform:scaleY(calc(1 - var(--hg-p,0)))}
+.hg-sand-top,.hg-sand-bot{transition:transform .9s linear} /* drains with the clock — it is progress */
+.hg-stream{fill:var(--ink);opacity:0}
+.timer-hourglass.is-flowing .hg-stream{opacity:1;animation:hgFlow .7s ease-in-out infinite}
+@keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.3}}
+html[data-version="noir"] .timer-hourglass{display:block}
+html.egg-found .timer-hourglass{display:block}
+html.egg-found .hg-sand polygon,html.egg-found .hg-stream{fill:#C9962B} /* the egg's gold */
+
+/* motion off and paper on — the same bargain the rest of the app makes */
+@media(prefers-reduced-motion:reduce){
+  .flip-digit.flipping .fd-leaf-top,.flip-digit.flipping .fd-leaf-bot{animation:none;opacity:0}
+  .timer-hourglass.is-flowing .hg-stream{animation:none}
+}
+@media print{
+  .flip-digits,.timer-hourglass{display:none!important}
+  .timer-clock .sr-only,.zen-clock .sr-only{
+    position:static;width:auto;height:auto;margin:0;
+    overflow:visible;clip:auto;white-space:normal;
+  }
+}
