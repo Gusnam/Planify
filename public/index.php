@@ -361,7 +361,7 @@
       <div class="notif-panel" id="notification-panel" hidden role="dialog" aria-label="Notifications">
         <div class="notif-panel-head"><div><p class="eyebrow">Today</p><h3>Notifications</h3></div><button class="text-button" id="notif-mark-read" type="button">Mark all read</button></div>
         <div class="notif-panel-list" id="notification-list"></div>
-        <div class="notif-panel-foot"><div class="notif-remind"><button class="text-button" id="notif-enable" type="button"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg> Enable browser reminders</button><small id="notif-status">Deadline + meeting alerts, once per event.</small></div><button class="text-button" data-page-link="calendar" type="button">Open calendar <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
+        <div class="notif-panel-foot"><div class="notif-remind"><small id="notif-status">Reminders appear here — deadlines and meetings, once per event.</small></div><button class="text-button" data-page-link="calendar" type="button">Open calendar <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
       </div>
 
       <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -587,8 +587,20 @@ document.querySelector('#dash-timeline').addEventListener('click',e=>{
 });
 
 /* ---- Notifications: real overdue / due-soon tasks + the next meetings ---- */
+/* fired reminders live here (newest first) — they surface in the same
+   panel and toast as everything else, never as a browser-branded popup */
+let reminderFeed=(()=>{
+  try{
+    const raw=JSON.parse(localStorage.getItem('planify.reminder.feed'));
+    if(Array.isArray(raw))return raw.filter(i=>i&&i.title);
+  }catch{}
+  return [];
+})();
+function saveReminderFeed(){
+  try{localStorage.setItem('planify.reminder.feed',JSON.stringify(reminderFeed.slice(0,20)));}catch{}
+}
 function notificationItems(){
-  const items=[];
+  const items=reminderFeed.slice();
   const nowD=new Date();
   tasks.filter(t=>t.status!=='Completed').forEach(t=>{
     const due=new Date(`${t.deadline}T23:59:59`);
@@ -649,7 +661,8 @@ document.querySelector('#notif-mark-read').addEventListener('click',()=>{
   showToast('All notifications marked as read');
 });
 
-/* ---- desktop reminders: real Web Notifications for deadlines + meetings ---- */
+/* ---- reminders: delivered in-app (notification panel + toast) — never
+   as browser-branded desktop popups ---- */
 const REMINDER_SEEN_KEY='planify.reminder.seen';
 function reminderSeen(){
   try{const raw=JSON.parse(localStorage.getItem(REMINDER_SEEN_KEY));if(Array.isArray(raw))return raw;}catch{}
@@ -660,51 +673,26 @@ function markReminderSeen(key){
   seen.push(key);
   try{localStorage.setItem(REMINDER_SEEN_KEY,JSON.stringify(seen));}catch{}
 }
-function syncReminderUI(){
-  const btn=document.querySelector('#notif-enable');
-  const status=document.querySelector('#notif-status');
-  if(!btn||!status)return;
-  if(typeof Notification==='undefined'){
-    btn.hidden=true;
-    status.textContent='This browser does not support desktop reminders.';
-    return;
-  }
-  if(Notification.permission==='granted'){
-    btn.hidden=true;
-    status.textContent='Desktop reminders are on — deadlines and meetings, once per event.';
-  }else if(Notification.permission==='denied'){
-    btn.hidden=true;
-    status.textContent='Blocked — allow notifications for this site in your browser settings.';
-  }else{
-    btn.hidden=false;
-    status.textContent='Deadline + meeting alerts, once per event.';
-  }
-}
-function checkReminders(force){
-  if(typeof Notification==='undefined'||Notification.permission!=='granted')return 0;
+function checkReminders(){
   const due=CORE.planReminders({tasks,meetings,now:new Date(),seen:reminderSeen()});
   due.forEach(r=>{
-    try{new Notification(r.title,{body:r.body,tag:r.key});}catch{}
+    reminderFeed.unshift({icon:'#i-bell',tone:'violet',title:r.title,sub:r.body});
     markReminderSeen(r.key);
   });
-  if(due.length&&force)showToast(`${due.length} reminder${due.length>1?'s':''} sent`);
+  if(reminderFeed.length>20)reminderFeed.length=20;
+  if(due.length){
+    saveReminderFeed();
+    notifUnread=true;
+    renderNotifications();
+    showToast(due.length===1?due[0].title:`${due.length} reminders — see your notifications`);
+  }
   return due.length;
 }
-document.querySelector('#notif-enable')?.addEventListener('click',async()=>{
-  if(typeof Notification==='undefined'){showToast('This browser does not support desktop reminders');return;}
-  try{
-    const perm=await Notification.requestPermission();
-    syncReminderUI();
-    if(perm==='granted'){showToast('Desktop reminders enabled');checkReminders(true);}
-    else showToast('Reminders stay off until permission is granted');
-  }catch{showToast('Could not request reminder permission');}
-});
-syncReminderUI();
 window.__reminders={
-  check:()=>checkReminders(false),
-  state:()=>({permission:typeof Notification==='undefined'?'unsupported':Notification.permission,seen:reminderSeen().length})
+  check:()=>checkReminders(),
+  state:()=>({channel:'in-app',seen:reminderSeen().length,feed:reminderFeed.length})
 };
-setInterval(()=>checkReminders(false),60000);
+setInterval(()=>checkReminders(),60000);
 
 /* ============================================================
    TASK PERSISTENCE — the kanban posts every change to tasks.php
@@ -1103,6 +1091,46 @@ function holdToConfirm({title,message,confirmLabel='Hold to confirm'}){
     wrap.querySelector('.modal-backdrop').addEventListener('click',()=>close(false));
     wrap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close(false)}});
     holdBtn.focus();
+  });
+}
+
+/* askPrompt — every value the old native prompt() boxes used to collect,
+   now in the same modal language as holdToConfirm (backdrop click, Escape,
+   focus restore), so no interaction ever leaves the page for a
+   Chrome-styled dialog. Resolves with the entered value, or null on
+   cancel. */
+function askPrompt({eyebrow='Planify',title,message='',label='Value',field='text',value='',placeholder='',min=null,max=null,options=null,confirmLabel='Continue'}){
+  return new Promise(resolve=>{
+    const prevFocus=document.activeElement;
+    const wrap=document.createElement('div');
+    wrap.className='modal';
+    wrap.id='ask-modal';
+    const inputId='ask-input';
+    let control;
+    if(field==='select'){
+      control=`<select id="${inputId}">${(options||[]).map(o=>`<option value="${escapeHTML(String(o.value))}"${String(o.value)===String(value)?' selected':''}>${escapeHTML(String(o.label))}</option>`).join('')}</select>`;
+    }else{
+      const type=field==='number'?'number':'text';
+      const bounds=(min!==null?` min="${min}"`:'')+(max!==null?` max="${max}"`:'');
+      control=`<input id="${inputId}" type="${type}" value="${escapeHTML(String(value))}" placeholder="${escapeHTML(placeholder)}" autocomplete="off"${bounds}${field==='number'?' inputmode="numeric"':''}>`;
+    }
+    wrap.innerHTML=`<div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="ask-modal-title"><div class="modal-head"><div><p class="eyebrow">${escapeHTML(eyebrow)}</p><h2 id="ask-modal-title">${escapeHTML(title)}</h2></div><button type="button" data-ask-cancel aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>${message?`<p class="hold-note">${escapeHTML(message)}</p>`:''}<form id="ask-form"><label>${escapeHTML(label)}${control}</label><div class="modal-actions"><button type="button" class="secondary-button" data-ask-cancel>Cancel</button><button type="submit" class="primary-button">${escapeHTML(confirmLabel)}</button></div></form></section>`;
+    document.body.appendChild(wrap);
+    document.body.style.overflow='hidden';
+    const close=val=>{
+      wrap.hidden=true;wrap.remove();
+      document.body.style.overflow='';
+      if(prevFocus&&prevFocus.focus)prevFocus.focus();
+      resolve(val);
+    };
+    wrap.querySelector('#ask-form').addEventListener('submit',e=>{
+      e.preventDefault();
+      close(wrap.querySelector('#'+inputId).value);
+    });
+    wrap.querySelectorAll('[data-ask-cancel]').forEach(b=>b.addEventListener('click',()=>close(null)));
+    wrap.querySelector('.modal-backdrop').addEventListener('click',()=>close(null));
+    wrap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close(null)}});
+    wrap.querySelector('#'+inputId).focus();
   });
 }
 document.querySelectorAll('[data-action="new-task"]').forEach(b=>b.addEventListener('click',()=>openModal('#task-modal')));
@@ -3451,12 +3479,19 @@ async function setStatusOffer(id,status,msg){
   }catch(err){showToast('Could not reach the server');}
 }
 
-/* Booking an offer: pick a date/time inline in a small prompt panel */
-function openBookingDialog(serviceId){
+/* Booking an offer: pick a date/time in an in-app prompt modal */
+async function openBookingDialog(serviceId){
   const offer=OFFERS.find(o=>o.id===Number(serviceId));
   if(!offer)return;
-  const when=prompt(`Book "${offer.title}"\n\nEnter date and time (YYYY-MM-DD HH:MM):`,
-    new Date(Date.now()+86400000).toISOString().slice(0,10)+' 10:00');
+  const when=await askPrompt({
+    eyebrow:'Booking',
+    title:`Book “${offer.title}”`,
+    message:'Enter the date and time as YYYY-MM-DD HH:MM.',
+    label:'Date and time',
+    value:new Date(Date.now()+86400000).toISOString().slice(0,10)+' 10:00',
+    placeholder:'YYYY-MM-DD HH:MM',
+    confirmLabel:'Book'
+  });
   if(when===null)return;
   bookOffer(serviceId,when.trim());
 }
@@ -3562,9 +3597,19 @@ async function apptAction(payload,msg){
   }catch(err){showToast('Could not reach the server');}
 }
 
-function rateOffer(serviceId){
+async function rateOffer(serviceId){
   const offer=OFFERS.find(o=>o.id===Number(serviceId));
-  const answer=prompt(`Rate "${offer?offer.title:'this offer'}"\n\nEnter a score from 1 to 5 (5 = excellent):`,'5');
+  const answer=await askPrompt({
+    eyebrow:'Rating',
+    title:`Rate “${offer?offer.title:'this offer'}”`,
+    message:'Enter a score from 1 to 5 (5 = excellent).',
+    label:'Score',
+    field:'number',
+    value:'5',
+    min:1,
+    max:5,
+    confirmLabel:'Submit rating'
+  });
   if(answer===null)return;
   const score=Number(answer);
   if(!Number.isInteger(score)||score<1||score>5){showToast('Enter a whole number from 1 to 5');return;}
@@ -3796,7 +3841,14 @@ if(modRows){
     let payload=null;
 
     if(kind==='ban'){
-      const reason=prompt('Why is this account being banned?','Suspended by a creator');
+      const reason=await askPrompt({
+        eyebrow:'Moderation',
+        title:'Ban this account',
+        message:'The member sees this reason on their account.',
+        label:'Reason',
+        value:'Suspended by a creator',
+        confirmLabel:'Ban account'
+      });
       if(reason===null)return;
       payload={action:'ban',userId:id,reason};
     }else if(kind==='unban'){
@@ -3804,9 +3856,18 @@ if(modRows){
     }else if(kind==='verify'){
       payload={action:'verify',userId:id,on:btn.dataset.on==='1'};
     }else if(kind==='role'){
-      const chosen=prompt('New role:\n1 = Student\n2 = Service provider\n3 = Student & Service provider\n4 = Creator','1');
-      if(chosen===null)return;
       const roles={'1':'Student','2':'Service provider','3':'Student & Service provider','4':'Creator'};
+      const chosen=await askPrompt({
+        eyebrow:'Moderation',
+        title:'Change role',
+        message:'Pick the new role for this account.',
+        label:'Role',
+        field:'select',
+        value:'1',
+        options:Object.keys(roles).map(k=>({value:k,label:roles[k]})),
+        confirmLabel:'Apply role'
+      });
+      if(chosen===null)return;
       if(!roles[chosen]){showToast('Pick 1, 2, 3 or 4');return;}
       payload={action:'role',userId:id,role:roles[chosen]};
     }
