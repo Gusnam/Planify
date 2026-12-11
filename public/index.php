@@ -430,9 +430,11 @@ logTraffic('index');
                 <svg viewBox="0 0 40 64" focusable="false">
                   <g class="hg-glass">
                     <path class="hg-outline" d="M10 8 H30 L21.4 31 H18.6 L30 56 H10 L21.4 33 H18.6 Z"/>
-                    <g class="hg-sand hg-sand-top"><polygon points="12.4 10.5 27.6 10.5 21.1 30.4 18.9 30.4"/></g>
-                    <g class="hg-sand hg-sand-bot"><polygon points="18.9 33.6 21.1 33.6 27.6 53.5 12.4 53.5"/></g>
-                    <rect class="hg-stream" x="19.3" y="31" width="1.4" height="22.6"/>
+                    <g class="hg-sand">
+                      <path class="hg-sand-top" d="M12.4 10.5 C15 14.2 17.4 16.2 20 16.6 C22.6 16.2 25 14.2 27.6 10.5 L21.1 30.4 L18.9 30.4 Z"/>
+                      <path class="hg-sand-bot" d="M18.9 33.6 L21.1 33.6 C23.6 40.4 25.9 47.4 27.6 53.5 L12.4 53.5 C14.1 47.4 16.4 40.4 18.9 33.6 Z"/>
+                    </g>
+                    <rect class="hg-stream-line" x="19.3" y="31" width="1.4" height="22.6"/>
                   </g>
                   <rect class="hg-bar" x="6" y="3" width="28" height="4"/>
                   <rect class="hg-bar" x="6" y="57" width="28" height="4"/>

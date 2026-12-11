@@ -2870,6 +2870,7 @@ let focusMins=25;
 let timerMode='focus';
 let timerTick=null;
 let timerRunning=false;
+let timerEndsAt=0;   /* wall-clock deadline: ticks re-derive from it, so no drift */
 let focusSessions=0;
 const breakMins=()=>FOCUS_LADDER[focusMins]||5;
 const longBreakDue=()=>focusSessions>0&&focusSessions%4===0;
@@ -2898,8 +2899,8 @@ function renderTimer(){
   renderFlip(timerTimeEl,`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`);
   const hg=document.querySelector('.timer-hourglass');
   if(hg){
-    hg.style.setProperty('--hg-p',String(Math.max(0,Math.min(1,timerLeft/timerDuration()))));
     hg.classList.toggle('is-flowing',timerRunning&&timerLeft>0);
+    pumpHourglass();
   }
   timerStateEl.textContent=timerRunning
     ?(timerMode==='focus'?'Focusing…':(longBreakDue()?'Long break':'On a break'))
@@ -2914,7 +2915,36 @@ function renderTimer(){
     dot.classList.toggle('active',timerRunning&&timerMode==='focus'&&i===done);
   });
 }
-function stopTimer(){clearInterval(timerTick);timerTick=null;timerRunning=false}
+function stopTimer(){
+  if(timerRunning)timerLeft=Math.max(0,Math.round((timerEndsAt-Date.now())/1000));
+  clearInterval(timerTick);timerTick=null;timerRunning=false;
+}
+
+/* The sand is painted on an animation clock, not the second tick: each
+   render aims the target at the truth and this loop eases --hg-sm toward it
+   at 60fps, so the heaps pour fluidly between seconds (and snap instantly
+   when motion is reduced or the gap is already closed). */
+let hgSmooth=null,hgRaf=0;
+function pumpHourglass(){
+  if(hgRaf)return;
+  hgRaf=requestAnimationFrame(function step(){
+    hgRaf=0;
+    const hg=document.querySelector('.timer-hourglass');
+    if(!hg)return;
+    const p=timerMode==='focus'?Math.max(0,Math.min(1,timerLeft/timerDuration())):0;
+    if(hgSmooth===null||flipReduced()){
+      hgSmooth=p;
+    }else{
+      const gap=p-hgSmooth;
+      hgSmooth=Math.abs(gap)<0.0004?p:hgSmooth+gap*0.16;
+    }
+    const sm=hgSmooth.toFixed(4);
+    const sr=hgSmooth>0.002&&hgSmooth<0.998?'1':'0';
+    if(hg.style.getPropertyValue('--hg-sm')!==sm)hg.style.setProperty('--hg-sm',sm);
+    if(hg.style.getPropertyValue('--hg-sr')!==sr)hg.style.setProperty('--hg-sr',sr);
+    if(hgSmooth!==p)pumpHourglass();
+  });
+}
 function finishSession(){
   stopTimer();
   playFinishSound();
@@ -2938,11 +2968,12 @@ function startTimer(){
   if(timerRunning)return;
   firstRun.step('focus');
   timerRunning=true;
+  timerEndsAt=Date.now()+timerLeft*1000;
   timerTick=setInterval(()=>{
-    timerLeft--;
+    timerLeft=Math.max(0,Math.round((timerEndsAt-Date.now())/1000));
     if(timerLeft<=0){finishSession();return}
     renderTimer();
-  },1000);
+  },500);
   renderTimer();
 }
 timerToggleEl.addEventListener('click',()=>{if(timerRunning){stopTimer();renderTimer()}else{startTimer()}});
@@ -3059,11 +3090,12 @@ function beginZenCountdown(){
   firstRun.step('focus');
   zen.phase='countdown';
   clearInterval(zen.tick);
+  zen.endsAt=Date.now()+zen.left*1000;   /* deadline, so throttled tabs catch up */
   zen.tick=setInterval(()=>{
-    zen.left--;
+    zen.left=Math.max(0,Math.round((zen.endsAt-Date.now())/1000));
     if(zen.left<=0){completeZen();return;}
     renderZenClock();
-  },1000);
+  },500);
   renderZenClock();
 }
 function renderZenClock(){

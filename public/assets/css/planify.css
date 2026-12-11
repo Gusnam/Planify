@@ -1939,7 +1939,7 @@ body.zen-on{overflow:hidden}
 }
 .zen-bar i{
   display:block;height:100%;width:0;border-radius:99px;
-  background:var(--green);transition:width .9s linear;
+  background:var(--green);transition:width .25s cubic-bezier(.4,0,.2,1);
 }
 .zen-leave{margin-top:4px}
 .zen-leave.danger{
@@ -3313,32 +3313,35 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 .fd-leaf{opacity:0;pointer-events:none}
 .fd-leaf-top{transform-origin:bottom center}
 .fd-leaf-bot{transform-origin:top center}
-.flip-digit.flipping .fd-leaf-top{opacity:1;animation:fdLeafTop .16s ease-in forwards}
-.flip-digit.flipping .fd-leaf-bot{opacity:1;animation:fdLeafBot .16s ease-out .16s both}
-@keyframes fdLeafTop{from{transform:rotateX(0);opacity:1}to{transform:rotateX(-90deg);opacity:1}}
-@keyframes fdLeafBot{from{transform:rotateX(90deg);opacity:1}to{transform:rotateX(0);opacity:1}}
+.flip-digit.flipping .fd-leaf-top{opacity:1;will-change:transform;animation:fdLeafTop .16s cubic-bezier(.55,0,.85,.5) forwards}
+.flip-digit.flipping .fd-leaf-bot{opacity:1;will-change:transform;animation:fdLeafBot .16s cubic-bezier(.15,.5,.45,1) .16s both}
+/* one continuous fall: gravity speeds the top half up, the landing eases the
+   bottom half down at the matching speed, so the halves never jerk apart */
+@keyframes fdLeafTop{from{transform:rotateX(0deg)}to{transform:rotateX(-90deg)}}
+@keyframes fdLeafBot{from{transform:rotateX(90deg)}to{transform:rotateX(0deg)}}
 
-/* ---------- Hourglass (lives in noir — and in the egg's reward) ----------
-   --hg-p is the share of time left: the top heap shrinks, the bottom grows. */
-.timer-hourglass{display:none}
+/* ---------- Hourglass (every theme) ----------
+   Sand pours from the neck: --hg-sm (0..1, rAF-smoothed) shrinks the top
+   heap into the neck while the bottom mound grows out of it, and --hg-sr
+   carries the grain stream. Every colour rides --acc, so all seven versions
+   and every accent fit without a single override. */
+.timer-hourglass{display:block}
 .timer-hourglass svg{display:block;width:42px;height:68px}
 .hg-outline{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round}
 .hg-bar{fill:var(--ink)}
-.hg-sand polygon{fill:var(--ink)}
-.hg-sand-top{transform-box:fill-box;transform-origin:bottom;transform:scaleY(var(--hg-p,1))}
-.hg-sand-bot{transform-box:fill-box;transform-origin:bottom;transform:scaleY(calc(1 - var(--hg-p,0)))}
-.hg-sand-top,.hg-sand-bot{transition:transform .9s linear} /* drains with the clock — it is progress */
-.hg-stream{fill:var(--ink);opacity:0}
-.timer-hourglass.is-flowing .hg-stream{opacity:1;animation:hgFlow .7s ease-in-out infinite}
-@keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.3}}
-html[data-version="noir"] .timer-hourglass{display:block}
-html.egg-found .timer-hourglass{display:block}
-html.egg-found .hg-sand polygon,html.egg-found .hg-stream{fill:#C9962B} /* the egg's gold */
+.hg-sand-top,.hg-sand-bot,.hg-stream-line{fill:var(--acc)}
+.hg-sand-top{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(var(--hg-sm,1))}
+.hg-sand-bot{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(calc(1 - var(--hg-sm,1)))}
+.hg-stream-line{opacity:var(--hg-sr,0)}
+.timer-hourglass.is-flowing .hg-stream-line{animation:hgFlow .7s ease-in-out infinite}
+@keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.35}}
+html.egg-found .timer-hourglass{--acc:#C9962B} /* the egg's gold, scoped to the timer */
+html.egg-found .timer-hourglass svg{filter:drop-shadow(0 0 5px rgba(201,150,43,.55))}
 
 /* motion off and paper on — the same bargain the rest of the app makes */
 @media(prefers-reduced-motion:reduce){
   .flip-digit.flipping .fd-leaf-top,.flip-digit.flipping .fd-leaf-bot{animation:none;opacity:0}
-  .timer-hourglass.is-flowing .hg-stream{animation:none}
+  .timer-hourglass.is-flowing .hg-stream-line{animation:none}
 }
 @media print{
   .flip-digits,.timer-hourglass{display:none!important}
