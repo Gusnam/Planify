@@ -29,19 +29,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
     if ($user === false) {
         http_response_code(500);
+
         echo json_encode([
             'success' => false,
             'message' => 'Unable to retrieve your profile.'
         ]);
+
         exit;
     }
 
     if ($user === null) {
         http_response_code(404);
+
         echo json_encode([
             'success' => false,
             'message' => 'User profile not found.'
         ]);
+
         exit;
     }
 
@@ -62,28 +66,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim($_POST['email'] ?? '');
     $university = trim($_POST['university'] ?? '');
 
-    // Protect university account email from modification
+    $timezone = trim($_POST['timezone'] ?? '');
+    $bio = trim($_POST['bio'] ?? '');
+
+    // Retrieve current profile
     $currentUser = getUserProfile($userId);
 
-    if (!$currentUser) {
+    if ($currentUser === false) {
+        http_response_code(500);
+
+        echo json_encode([
+            'success' => false,
+            'message' => 'Unable to retrieve your current profile.'
+        ]);
+
+        exit;
+    }
+
+    if ($currentUser === null) {
         http_response_code(404);
+
         echo json_encode([
             'success' => false,
             'message' => 'User profile not found.'
         ]);
+
         exit;
     }
 
-    
+    // Protect university account email and university
     if ($currentUser['registration_type'] === 'university') {
 
-        // Preserve original university email
         $email = $currentUser['email'];
-
-        // Preserve original university selection
         $university = $currentUser['university'];
     }
 
+    // Preserve existing values if optional fields are omitted
+    if ($timezone === '') {
+        $timezone = $currentUser['timezone'];
+    }
 
     // Required fields
     if (
@@ -93,30 +114,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email === ''
     ) {
         http_response_code(400);
+
         echo json_encode([
             'success' => false,
             'message' => 'Please complete all required fields.'
         ]);
+
         exit;
     }
 
-    // Email validation
+    // Validate email
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         http_response_code(400);
+
         echo json_encode([
             'success' => false,
             'message' => 'Please enter a valid email address.'
         ]);
+
         exit;
     }
 
-    // Username validation: 5-20 characters, lowercase letters, numbers, underscores, cannot start or end with an underscore
+    // Validate username
     if (!preg_match('/^[a-z0-9][a-z0-9_]{3,18}[a-z0-9]$/', $username)) {
         http_response_code(400);
 
         echo json_encode([
             'success' => false,
-            'message' => 'Username must contain 5 to 20 characters, lowercase letters, numbers, underscores, cannot start or end with an underscore.'
+            'message' => 'Username must contain 5 to 20 characters, lowercase letters, numbers, or underscores. It cannot start or end with an underscore.'
+        ]);
+
+        exit;
+    }
+
+    // Validate timezone
+    $validTimezones = DateTimeZone::listIdentifiers();
+
+    if (
+        $timezone !== 'UTC' &&
+        !in_array($timezone, $validTimezones, true)
+    ) {
+        http_response_code(400);
+
+        echo json_encode([
+            'success' => false,
+            'message' => 'Please select a valid timezone.'
+        ]);
+
+        exit;
+    }
+
+    // Validate bio length
+    if (strlen($bio) > 1000) {
+        http_response_code(400);
+
+        echo json_encode([
+            'success' => false,
+            'message' => 'Your bio cannot exceed 1000 characters.'
         ]);
 
         exit;
@@ -125,30 +179,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Check whether email belongs to another user
     $existingEmail = findUserByEmail($email);
 
+    if ($existingEmail === false) {
+        http_response_code(500);
+
+        echo json_encode([
+            'success' => false,
+            'message' => 'Unable to verify email availability.'
+        ]);
+
+        exit;
+    }
+
     if (
         $existingEmail &&
         (int) $existingEmail['id'] !== $userId
     ) {
         http_response_code(409);
+
         echo json_encode([
             'success' => false,
             'message' => 'This email is already used by another account.'
         ]);
+
         exit;
     }
 
     // Check whether username belongs to another user
     $existingUsername = findUserByUsername($username);
 
+    if ($existingUsername === false) {
+        http_response_code(500);
+
+        echo json_encode([
+            'success' => false,
+            'message' => 'Unable to verify username availability.'
+        ]);
+
+        exit;
+    }
+
     if (
         $existingUsername &&
         (int) $existingUsername['id'] !== $userId
     ) {
         http_response_code(409);
+
         echo json_encode([
             'success' => false,
             'message' => 'This username is already taken.'
         ]);
+
         exit;
     }
 
@@ -159,19 +239,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lastName,
         $username,
         $email,
-        $university !== '' ? $university : null
+        $university !== '' ? $university : null,
+        $timezone,
+        $bio !== '' ? $bio : null
     );
 
     if (!$updated) {
         http_response_code(500);
+
         echo json_encode([
             'success' => false,
             'message' => 'Unable to update your profile.'
         ]);
+
         exit;
     }
 
-    // Refresh username stored in session
+    // Refresh session information
     $_SESSION['username'] = $username;
     $_SESSION['first_name'] = $firstName;
 

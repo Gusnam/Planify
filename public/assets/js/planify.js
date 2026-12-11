@@ -32,6 +32,7 @@ function toDatabasePriority(priority) {
   return String(priority || 'Medium').toLowerCase();
 }
 
+
 function taskFromDatabase(row) {
   return {
     id: Number(row.id),
@@ -40,10 +41,12 @@ function taskFromDatabase(row) {
     deadline: String(row.due_date).slice(0, 10),
     priority: row.priority.charAt(0).toUpperCase() + row.priority.slice(1),
     status: toDisplayStatus(row.status),
-    category: 'Study',
-    repeat: false
+    category: row.category || 'Study',
+    repeat: Number(row.repeat) === 1
   };
 }
+
+
 
 async function taskApi(action, values = {}) {
   const body = new URLSearchParams({ action, ...values });
@@ -189,7 +192,14 @@ function applyGuestIdentity(){
   const lastName=document.querySelector('#settings-form [name="lastname"]');
   if(lastName)lastName.value=nameParts.slice(1).join(' ');
 }
-applyGuestIdentity();
+
+//Gusnam: Apply the demo identity only when the visitor is not authenticated. This ensures that logged-in users see their own profile information, while guests see a generated identity.
+// Apply demo identity only when the visitor is not authenticated.
+checkSessionStatus().then(session => {
+    if (!session?.authenticated) {
+        applyGuestIdentity();
+    }
+});
 
 const pages = document.querySelectorAll('.page');
 const navItems = document.querySelectorAll('.nav-item[data-page]');
@@ -664,18 +674,22 @@ function transitionTask(task, nextStatus, message) {
 
   // Save the new status in the database for logged-in users.
   if (tasksAreRemote) {
+    
     taskApi('update', {
       id: String(task.id),
       title: task.title,
       description: task.description || 'No description added.',
       status: toDatabaseStatus(nextStatus),
       priority: toDatabasePriority(task.priority),
-      due_date: task.deadline
+      due_date: task.deadline,
+      category: task.category || 'Study',
+      repeat: task.repeat ? '1' : '0'
     }).catch(error => {
       task.status = prev;
       renderTasks();
       showToast('Could not save task status: ' + error.message);
     });
+
   }
 
   const spawned = nextStatus === 'Completed'
@@ -836,6 +850,9 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
   const deadline = document.querySelector('#new-task-deadline').value;
   const priority = document.querySelector('#new-task-priority').value;
   const status = document.querySelector('#new-task-status').value;
+  const category = document.querySelector('#new-task-category').value;
+  const repeat = document.querySelector('#new-task-repeat').checked ? 1 : 0;
+
 
   try {
     if (!tasksAreRemote) {
@@ -846,8 +863,8 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
         deadline,
         priority,
         status,
-        category: document.querySelector('#new-task-category').value,
-        repeat: document.querySelector('#new-task-repeat')?.checked || false
+        category,
+        repeat
       });
 
       e.target.reset();
@@ -857,13 +874,17 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
       return;
     }
 
+    
     await taskApi('create', {
       title,
       description,
       due_date: deadline,
       priority: toDatabasePriority(priority),
-      status: toDatabaseStatus(status)
+      status: toDatabaseStatus(status),
+      category: document.querySelector('#new-task-category').value,
+      repeat: document.querySelector('#new-task-repeat').checked ? '1' : '0'
     });
+
 
     await loadTasksFromDatabase();
 
@@ -1225,22 +1246,6 @@ function validateProfileEmail(){
 if(profileUniversity)profileUniversity.addEventListener('change',()=>{syncProfileEmail();validateProfileEmail();});
 if(profileEmail)profileEmail.addEventListener('input',()=>{if(profileUniversity&&profileUniversity.value)validateProfileEmail();else if(profileEmail)profileEmail.setCustomValidity('');});
 syncProfileEmail();
-const settingsInitial=new FormData(settingsForm);
-settingsForm.addEventListener('submit',e=>{
-  e.preventDefault();
-  validateProfileEmail();
-  if(!settingsForm.checkValidity()){settingsForm.reportValidity();return;}
-  showToast('Profile changes saved');
-});
-document.querySelector('#settings-cancel').addEventListener('click',()=>{
-  for(const [key,value] of settingsInitial){
-    const field=settingsForm.elements.namedItem(key);
-    if(field)field.value=value;
-  }
-  settingsForm.querySelectorAll(':invalid').forEach(f=>f.setCustomValidity(''));
-  syncProfileEmail();
-  showToast('Changes discarded');
-});
 
 // ---- Settings: profile photo (client-side preview, 2 MB guard) ----
 const photoInput=document.querySelector('#photo-input');

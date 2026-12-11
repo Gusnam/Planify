@@ -121,6 +121,9 @@ function getUserProfile($userId) {
                     phone_number,
                     registration_type,
                     university,
+                    role,
+                    timezone,
+                    bio,
                     date_created_user
                   FROM users
                   WHERE id = ?
@@ -138,16 +141,28 @@ function getUserProfile($userId) {
 }
 
 // Update a user's profile
-function updateUserProfile($userId, $firstName, $lastName, $username, $email, $university) {
+function updateUserProfile(
+    $userId,
+    $firstName,
+    $lastName,
+    $username,
+    $email,
+    $university,
+    $timezone,
+    $bio
+) {
     try {
         $cnx = getCnx();
 
+        // Notice: role is intentionally NOT updated here.
         $query = "UPDATE users
                   SET first_name = ?,
                       last_name = ?,
                       username = ?,
                       email = ?,
-                      university = ?
+                      university = ?,
+                      timezone = ?,
+                      bio = ?
                   WHERE id = ?";
 
         $stmt = $cnx->prepare($query);
@@ -158,6 +173,8 @@ function updateUserProfile($userId, $firstName, $lastName, $username, $email, $u
             $username,
             $email,
             $university,
+            $timezone,
+            $bio,
             $userId
         ]);
 
@@ -166,6 +183,5 @@ function updateUserProfile($userId, $firstName, $lastName, $username, $email, $u
         return false;
     }
 }
-
 
 ?>
