@@ -6,6 +6,11 @@
    identification, e-mail and password, land on a creator-only
    dashboard, and hold full authority over the platform.
 
+   Passwords (print once):
+    - gusnam  — gusnam@planify.app  — *VmujZpDNP%wMffD
+    - m3      — m3@planify.app      — #!NreCW!SUWqdwFN
+    - paramos — paramos@planify.app — azUvZh3J2tP5D&ab
+
      A. the traffic + moderation gates (101-103)
      B. each creator signs in with their own password (104-106)
      C. what a creator can read; where a member lands (107-109)
