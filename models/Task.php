@@ -5,13 +5,13 @@ require_once __DIR__ . '/../config/database.php';
 /**
  * Create a task.
  */
-function createTask($userId, $title, $description, $status, $priority, $dueDate) {
+function createTask($userId, $title, $description, $status, $priority, $dueDate, $category, $repeat) {
     try {
         $cnx = getCnx();
 
         $sql = "INSERT INTO tasks
-                (user_id, title, description, status, priority, due_date)
-                VALUES (?, ?, ?, ?, ?, ?)";
+                (user_id, title, description, status, priority, due_date, category, `repeat`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
         $stmt = $cnx->prepare($sql);
 
@@ -21,7 +21,9 @@ function createTask($userId, $title, $description, $status, $priority, $dueDate)
             $description,
             $status,
             $priority,
-            $dueDate
+            $dueDate,
+            $category,
+            $repeat
         ]);
 
     } catch (PDOException $e) {
@@ -79,7 +81,7 @@ function getTaskById($taskId, $userId) {
 /**
  * Update a task belonging to one user.
  */
-function updateTask($taskId, $userId, $title, $description, $status, $priority, $dueDate) {
+function updateTask($taskId, $userId, $title, $description, $status, $priority, $dueDate, $category, $repeat) {
     try {
         $cnx = getCnx();
 
@@ -88,7 +90,9 @@ function updateTask($taskId, $userId, $title, $description, $status, $priority, 
                     description = ?,
                     status = ?,
                     priority = ?,
-                    due_date = ?
+                    due_date = ?,
+                    category = ?,
+                    `repeat` = ?
                 WHERE id = ? AND user_id = ?";
 
         $stmt = $cnx->prepare($sql);
@@ -99,6 +103,8 @@ function updateTask($taskId, $userId, $title, $description, $status, $priority, 
             $status,
             $priority,
             $dueDate,
+            $category,
+            $repeat,
             $taskId,
             $userId
         ]);

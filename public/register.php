@@ -118,8 +118,11 @@
     methods.addEventListener('click', function (e) {
       var b = e.target.closest('[data-method]');
       if (!b) return;
+
       mode = b.dataset.method;
-      registrationType.value = mode;
+
+      // Match the registration type expected by PHP
+      registrationType.value = mode === 'email' ? 'normal' : 'university';
       methods.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
       uniField.hidden = mode !== 'university';
       uni.required = mode === 'university';

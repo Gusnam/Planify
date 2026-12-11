@@ -23,10 +23,11 @@ $userId = (int) $_SESSION['user_id'];
 /**
  * Validate task status and priority.
  */
-function validateTaskData($title, $status, $priority, $dueDate) {
+function validateTaskData($title, $status, $priority, $dueDate, $category) {
 
     $allowedStatuses = ['pending', 'in_progress', 'completed'];
     $allowedPriorities = ['low', 'medium', 'high'];
+    $allowedCategories = ['Study', 'Personal', 'Project'];
 
     if ($title === '' || strlen($title) > 255) {
         return 'Title is required and must not exceed 255 characters.';
@@ -38,6 +39,10 @@ function validateTaskData($title, $status, $priority, $dueDate) {
 
     if (!in_array($priority, $allowedPriorities, true)) {
         return 'Invalid task priority.';
+    }
+
+    if (!in_array($category, $allowedCategories, true)) {
+        return 'Invalid task category.';
     }
 
     $date = DateTime::createFromFormat('!Y-m-d', $dueDate);
@@ -123,12 +128,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $status = $_POST['status'] ?? 'pending';
         $priority = $_POST['priority'] ?? 'medium';
         $dueDate = $_POST['due_date'] ?? '';
+        $category = $_POST['category'] ?? 'Study';
+        $repeat = isset($_POST['repeat']) && $_POST['repeat'] === '1' ? 1 : 0;
 
         $error = validateTaskData(
             $title,
             $status,
             $priority,
-            $dueDate
+            $dueDate,
+            $category
         );
 
         if ($error) {
@@ -151,13 +159,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $dueDate = $dueDate . ' 00:00:00';
 
+
         $created = createTask(
             $userId,
             $title,
             $description,
             $status,
             $priority,
-            $dueDate
+            $dueDate,
+            $category,
+            $repeat
         );
 
         if (!$created) {
@@ -198,12 +209,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $status = $_POST['status'] ?? '';
         $priority = $_POST['priority'] ?? '';
         $dueDate = $_POST['due_date'] ?? '';
+        $category = $_POST['category'] ?? 'Study';
+        $repeat = isset($_POST['repeat']) && $_POST['repeat'] === '1' ? 1 : 0;
 
         $error = validateTaskData(
             $title,
             $status,
             $priority,
-            $dueDate
+            $dueDate,
+            $category
         );
 
         if ($error || $description === '') {
@@ -224,7 +238,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $description,
             $status,
             $priority,
-            $dueDate
+            $dueDate,
+            $category,
+            $repeat
         );
 
         if (!$updated) {
