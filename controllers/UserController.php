@@ -247,6 +247,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'timezone':
                 $timezone = trim((string) $_POST[$key]);
+                // An empty value means the form had nothing to say — keep the
+                // timezone already stored instead of rejecting the save.
+                if ($timezone === '') {
+                    break;
+                }
                 if (!in_array($timezone, timezone_identifiers_list(), true)) {
                     fail(400, 'Unknown timezone.');
                 }

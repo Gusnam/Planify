@@ -44,6 +44,8 @@ function addUser(
 }
 
 // Find a user by their email address
+// Returns the row, null when nobody uses it, false on a database error —
+// callers tell "not found" (null) apart from "lookup failed" (false).
 function findUserByEmail($email) {
     try {
         $cnx = getCnx();
@@ -53,7 +55,7 @@ function findUserByEmail($email) {
         $stmt = $cnx->prepare($query);
         $stmt->execute([$email]);
 
-        return $stmt->fetch();
+        return $stmt->fetch() ?: null;
 
     } catch (PDOException $e) {
         error_log($e->getMessage());
@@ -61,7 +63,7 @@ function findUserByEmail($email) {
     }
 }
 
-// Find a user by their username
+// Find a user by their username (same row / null / false contract)
 function findUserByUsername($username) {
     try {
         $cnx = getCnx();
@@ -71,7 +73,7 @@ function findUserByUsername($username) {
         $stmt = $cnx->prepare($query);
         $stmt->execute([$username]);
 
-        return $stmt->fetch();
+        return $stmt->fetch() ?: null;
 
     } catch (PDOException $e) {
         error_log($e->getMessage());

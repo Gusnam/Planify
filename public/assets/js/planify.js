@@ -32,6 +32,7 @@ function toDatabasePriority(priority) {
   return String(priority || 'Medium').toLowerCase();
 }
 
+
 function taskFromDatabase(row) {
   return {
     id: Number(row.id),
@@ -44,6 +45,8 @@ function taskFromDatabase(row) {
     repeat: !!Number(row.repeat)
   };
 }
+
+
 
 async function taskApi(action, values = {}) {
   const body = new URLSearchParams({ action, ...values });
@@ -193,7 +196,14 @@ function applyGuestIdentity(){
   const lastName=document.querySelector('#settings-form [name="last_name"]');
   if(lastName)lastName.value=nameParts.slice(1).join(' ');
 }
-applyGuestIdentity();
+
+//Gusnam: Apply the demo identity only when the visitor is not authenticated. This ensures that logged-in users see their own profile information, while guests see a generated identity.
+// Apply demo identity only when the visitor is not authenticated.
+checkSessionStatus().then(session => {
+    if (!session?.authenticated) {
+        applyGuestIdentity();
+    }
+});
 
 const pages = document.querySelectorAll('.page');
 const navItems = document.querySelectorAll('.nav-item[data-page]');
@@ -854,12 +864,15 @@ function transitionTask(task, nextStatus, message) {
       description: task.description || 'No description added.',
       status: toDatabaseStatus(nextStatus),
       priority: toDatabasePriority(task.priority),
-      due_date: task.deadline
+      due_date: task.deadline,
+      category: task.category || 'Study',
+      repeat: task.repeat ? '1' : '0'
     }).catch(error => {
       task.status = prev;
       renderTasks();
       showToast('Could not save task status: ' + error.message);
     });
+
   }
 
   const spawned = nextStatus === 'Completed'
@@ -1109,6 +1122,9 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
   const deadline = document.querySelector('#new-task-deadline').value;
   const priority = document.querySelector('#new-task-priority').value;
   const status = document.querySelector('#new-task-status').value;
+  const category = document.querySelector('#new-task-category')?.value || 'Study';
+  const repeat = document.querySelector('#new-task-repeat')?.checked ? 1 : 0;
+
 
   try {
     if (!tasksAreRemote) {
@@ -1119,8 +1135,8 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
         deadline,
         priority,
         status,
-        category: document.querySelector('#new-task-category').value,
-        repeat: document.querySelector('#new-task-repeat')?.checked || false
+        category,
+        repeat
       });
 
       e.target.reset();
@@ -1130,13 +1146,17 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
       return;
     }
 
+
     await taskApi('create', {
       title,
       description,
       due_date: deadline,
       priority: toDatabasePriority(priority),
-      status: toDatabaseStatus(status)
+      status: toDatabaseStatus(status),
+      category,
+      repeat: String(repeat)
     });
+
 
     await loadTasksFromDatabase();
 

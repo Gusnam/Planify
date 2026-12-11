@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 08, 2026 at 12:24 AM
+-- Generation Time: Dec 09, 2026 at 10:42 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -33,7 +33,7 @@ CREATE TABLE `appointments` (
   `student_id` int(11) NOT NULL,
   `appointment_datetime` datetime NOT NULL,
   `status` varchar(50) NOT NULL,
-  `date_created_Appointment` datetime NOT NULL DEFAULT current_timestamp()
+  `date_created_appointment` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -82,7 +82,7 @@ CREATE TABLE `services` (
   `price_mode` varchar(20) NOT NULL DEFAULT 'fixed',
   `booking_mode` varchar(50) NOT NULL,
   `status` varchar(50) NOT NULL,
-  `date_created_Provider` datetime NOT NULL,
+  `date_created_provider` datetime NOT NULL,
   `approval_mode` varchar(20) NOT NULL DEFAULT 'manual',
   `meeting_type` varchar(20) NOT NULL DEFAULT 'online'
 ) ;
@@ -125,7 +125,7 @@ CREATE TABLE `tasks` (
   `category` varchar(50) NOT NULL DEFAULT 'Study',
   `repeat` tinyint(1) NOT NULL DEFAULT 0,
   `due_date` datetime NOT NULL,
-  `Date_created_Task` datetime NOT NULL DEFAULT current_timestamp(),
+  `date_created_task` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -229,6 +229,36 @@ CREATE TABLE `login_attempts` (
   `ip` varchar(45) NOT NULL DEFAULT '',
   `attempted_at` datetime NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Table structure for table `provider_requests`
+-- (role-upgrade requests a provider sends for review)
+--
+
+CREATE TABLE `provider_requests` (
+    id INT(11) NOT NULL AUTO_INCREMENT,
+    user_id INT(11) NOT NULL,
+    requested_role VARCHAR(20) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    reason TEXT NULL,
+    submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_by INT(11) NULL,
+    reviewed_at TIMESTAMP NULL DEFAULT NULL,
+    admin_note TEXT NULL,
+
+    PRIMARY KEY (id),
+
+    INDEX idx_provider_requests_user (user_id),
+    INDEX idx_provider_requests_status (status),
+
+    CONSTRAINT fk_provider_requests_user
+        FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_provider_requests_reviewer
+        FOREIGN KEY (reviewed_by) REFERENCES users(id)
+        ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
 -- Indexes for dumped tables
