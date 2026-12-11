@@ -261,6 +261,23 @@ CREATE TABLE `provider_requests` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
+-- Page visits for the creator dashboard
+--
+CREATE TABLE `traffic_log` (
+    id INT(11) NOT NULL AUTO_INCREMENT,
+    path VARCHAR(191) NOT NULL,
+    user_id INT(11) NULL,
+    role VARCHAR(50) NULL,
+    visitor VARCHAR(64) NOT NULL,
+    created_at DATETIME NOT NULL,
+
+    PRIMARY KEY (id),
+    KEY idx_traffic_created (created_at),
+    KEY idx_traffic_visitor (visitor, created_at),
+    KEY idx_traffic_path (path)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
 -- Indexes for dumped tables
 --
 

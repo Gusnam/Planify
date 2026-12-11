@@ -3167,7 +3167,7 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .page.active .page-heading,.page.active .metrics-grid .metric-card,.page.active .task-row,
   .page.active .focus-chart i,.page.active .spark-bars i,.page.active .progress i,
   .page.active .toolbar,.page.active .chip-row,.page.active .column-head,
-  .nav-item.active{animation:none}
+  .page.active .traffic-bar,.nav-item.active{animation:none}
   .metric-card::after,.panel::after,.kanban-card::after,
   #notification-button:has(.notification-dot:not([hidden]))::before{content:none}
   .receipt-print,.dropzone-overlay,#hold-modal{display:none}
@@ -3250,3 +3250,39 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
   transition:background-color .32s ease,color .32s ease,border-color .32s ease,
     fill .32s ease,stroke .32s ease,box-shadow .32s ease,outline-color .32s ease!important;
 }
+
+/* ============================================================
+   CREATOR DASHBOARD — traffic chart, top pages, audience chips
+   ============================================================ */
+.creator-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:18px;margin-bottom:18px}
+.traffic-total{font:600 .74rem var(--sans);color:var(--muted);white-space:nowrap}
+.traffic-chart{display:flex;align-items:flex-end;gap:8px;height:170px;padding-bottom:20px;position:relative}
+.traffic-bar{
+  position:relative;flex:1;min-height:3px;border-radius:4px 4px 0 0;
+  background:color-mix(in srgb,var(--acc),transparent 84%);
+  transform-origin:bottom;
+  animation:barGrow .5s cubic-bezier(.2,.85,.3,1) backwards;
+}
+.traffic-bar.has{background:var(--acc)}
+.traffic-bar-day{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font:500 .6rem var(--sans);color:var(--muted)}
+@keyframes barGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.traffic-pages{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.traffic-pages li{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:9px 12px;border:1px solid var(--rule);border-radius:var(--r);
+  font-size:.8rem;color:var(--muted);
+}
+.traffic-pages li b{font:700 .9rem var(--serif);color:var(--ink)}
+.traffic-who{display:flex;gap:10px;flex-wrap:wrap}
+.who-chip{
+  display:inline-flex;align-items:center;gap:7px;padding:9px 14px;
+  border:1px solid var(--rule);border-radius:999px;
+  font-size:.78rem;color:var(--muted);background:var(--card);
+}
+.who-chip .ico{width:14px;height:14px}
+.who-chip b{font:700 .95rem var(--serif);color:var(--ink)}
+.who-chip.creator{border-color:color-mix(in srgb,var(--acc),transparent 55%)}
+.traffic-empty{margin:0;padding:26px 0;text-align:center;color:var(--muted);font-size:.8rem}
+@media (max-width:980px){.creator-grid{grid-template-columns:1fr}}
+/* the bars grow only for people who allow motion */
+@media(prefers-reduced-motion:reduce){.traffic-bar{animation:none}}

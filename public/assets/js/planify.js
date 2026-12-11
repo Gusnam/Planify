@@ -265,14 +265,25 @@ function openPage(name){
   navItems.forEach(item=>item.classList.toggle('active',item.dataset.page===name));
   if(name==='calendar')firstRun.step('calendar');
   if(name==='dashboard')countUpMetrics();
+  if(name==='creator')loadTraffic();
   document.querySelector('#sidebar').classList.remove('open');
   document.querySelector('#mobile-overlay').classList.remove('show');
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
 function route(){
-  const page = location.hash.replace('#','') || 'dashboard';
-  openPage(document.querySelector(`#page-${page}`) ? page : 'dashboard');
+  const raw = location.hash.replace('#','') || 'dashboard';
+  /* the creator dashboard is creators-only — once the session has settled,
+     anyone else falls back and the hash follows (so a reload doesn't retry).
+     Before the session answers, let the hash stand: the bootstrap gate in
+     checkSessionStatus() makes the final call once the role is known. */
+  if(raw==='creator'
+     && document.documentElement.dataset.session==='ready'
+     && document.documentElement.dataset.role!=='creator'){
+    location.hash='#dashboard';
+    return;
+  }
+  openPage(document.querySelector(`#page-${raw}`) ? raw : 'dashboard');
 }
 /* routing pauses while zen focus mode owns the screen */
 window.addEventListener('hashchange',()=>{if(!zen.active)route()});
@@ -2086,6 +2097,16 @@ checkSessionStatus().then(state=>{
   }
   /* data-auth starts as "guest" in the markup, so data-session is what tells
      other scripts the session check has actually settled */
+  /* the creator dashboard is creators-only — anyone else falls back; a
+     creator who deep-linked gets their traffic fetched now that the
+     session (and therefore the role) is known */
+  if(location.hash==='#creator'){
+    if(document.documentElement.dataset.role!=='creator'){
+      location.hash='#dashboard';
+    }else{
+      loadTraffic();
+    }
+  }
   document.documentElement.dataset.session='ready';
 });
 
@@ -3881,6 +3902,81 @@ if(modRows){
       loadModeration();
     }catch(err){showToast('Could not reach the server');}
   });
+}
+
+/* ============================================================
+   CREATOR DASHBOARD — site traffic + platform totals, creators only
+   ============================================================ */
+async function loadTraffic(){
+  const stats=document.querySelector('#creator-stats');
+  if(!stats)return;
+  /* belt and braces: never even ask the server from a non-creator session
+     (a 403 response would print a console error) */
+  if(document.documentElement.dataset.role!=='creator')return;
+  try{
+    const res=await fetch('traffic.php',{credentials:'same-origin'});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){
+      stats.innerHTML=`<p class="traffic-empty">${escapeHTML(data.message||'Only the Planify creators can see this.')}</p>`;
+      return;
+    }
+    const t=data.traffic,p=data.platform;
+
+    /* headline numbers, in the dashboard's own metric-card language */
+    const card=(iconId,color,label,value,small,foot,dark)=>`<article class="metric-card${dark?' dark':''}"><span class="metric-icon${dark?'':' '+(color||'')}"><svg class="ico" aria-hidden="true"><use href="#${iconId}"/></svg></span><p>${label}</p><strong>${value}<small>${small}</small></strong><div class="metric-foot"><span>${foot}</span></div></article>`;
+    stats.innerHTML=
+      card('i-trending','','Visits today',t.today,'',`${t.uniqueToday} unique`,true)+
+      card('i-home','violet','Visits this week',t.week,'',`${t.uniqueWeek} unique`)+
+      card('i-clock','green','Visits this month',t.month,'',`${t.total} all time`)+
+      card('i-user','orange','Members',p.users,'',`${p.new_users} new this week`)+
+      card('i-check','violet','Tasks',p.tasks,'',`${p.tasks_done} completed`)+
+      card('i-calendar','green','Bookings',p.appointments,'',`${p.bookings_pending} pending`)+
+      card('i-chat','orange','Messages',p.messages,'','sent so far')+
+      card('i-shield','','Services',p.services,'',`${p.ratings} ratings · ${p.verified} verified`);
+
+    /* one bar per day, last 14 days */
+    const chart=document.querySelector('#traffic-chart');
+    const total14=t.series.reduce((s,d)=>s+d.hits,0);
+    const totalEl=document.querySelector('#traffic-total');
+    if(totalEl)totalEl.textContent=`${total14} visit${total14===1?'':'s'}`;
+    if(chart){
+      if(total14===0){
+        chart.innerHTML='<p class="traffic-empty">No visits recorded yet — every page load from now on counts.</p>';
+      }else{
+        const max=Math.max(1,...t.series.map(d=>d.hits));
+        chart.innerHTML=t.series.map(d=>`<div class="traffic-bar${d.hits?' has':''}" style="height:${d.hits?Math.max(6,Math.round(d.hits/max*100)):2}%" title="${d.day} — ${d.hits} visit${d.hits===1?'':'s'} · ${d.uniques} unique"><span class="traffic-bar-day">${d.day.slice(8)}</span></div>`).join('');
+      }
+    }
+
+    /* the pages people actually open */
+    const pagesEl=document.querySelector('#traffic-pages');
+    if(pagesEl){
+      pagesEl.innerHTML=t.topPages.length
+        ? t.topPages.map(x=>`<li><span>${escapeHTML(x.path)}</span><b>${x.hits}</b></li>`).join('')
+        : '<li class="traffic-empty">Nothing tracked yet.</li>';
+    }
+
+    /* guests vs members vs creators, last 7 days */
+    const whoEl=document.querySelector('#traffic-who');
+    if(whoEl){
+      whoEl.innerHTML=
+        `<span class="who-chip"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg> Guests <b>${t.who.guest}</b></span>`+
+        `<span class="who-chip"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg> Members <b>${t.who.member}</b></span>`+
+        `<span class="who-chip creator"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg> Creators <b>${t.who.creator}</b></span>`;
+    }
+
+    /* what the creators have been doing */
+    const auditEl=document.querySelector('#creator-audit-list');
+    if(auditEl){
+      const recent=data.recent||[];
+      auditEl.innerHTML=recent.length?recent.map(a=>`
+        <div class="audit-row">
+          <span class="a-action">${escapeHTML(a.action)}</span>
+          <span class="a-note">${escapeHTML(a.creator)}${a.note?` — ${escapeHTML(a.note)}`:''}</span>
+          <span class="a-when">${escapeHTML(String(a.at||'').slice(0,16))}</span>
+        </div>`).join(''):'<div class="mod-audit-empty">No actions logged yet.</div>';
+    }
+  }catch(err){/* the dashboard keeps its empty state until the server answers */}
 }
 
 /* ============================================================

@@ -3,6 +3,7 @@
 // connect to the database
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/LoginAttempt.php';
+require_once __DIR__ . '/../models/Role.php';
 
 function verifyEmail($email, $registrationType, $university = null) {
     // Keep the address exactly as typed: the sign-up form validates the
@@ -266,8 +267,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         $_SESSION['email'] = $user['email'];
         $_SESSION['role'] = $user['role'] ?? null;
 
-        // Redirect to the Planify workspace
-        header('Location: ../public/index.php#dashboard');
+        // The creators land on their own dashboard; everyone else on the workspace
+        $destination = (roleIsCreator($user['role'] ?? null)
+            || isCreatorAccount($user['username'], $user['email']))
+            ? '#creator'
+            : '#dashboard';
+        header('Location: ../public/index.php' . $destination);
         exit;
 }
 

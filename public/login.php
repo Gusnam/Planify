@@ -1,3 +1,8 @@
+<?php
+// One page load = one visit on the creator dashboard (deduped per minute)
+require_once __DIR__ . '/../models/Traffic.php';
+logTraffic('login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>

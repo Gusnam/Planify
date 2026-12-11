@@ -95,3 +95,50 @@ Defects found and fixed by this sweep before the run went green:
 6. `UserController` — the email/university freeze now only applies once a
    university is actually on file, so a university sign-up that ended up
    without one gets a single completion save instead of a permanent 500.
+
+---
+
+# Part 3 — creator dashboard (scenarios 115–124, browser UI)
+
+Server-side twins live in `tests/e2e/creator-scenarios.js` (101–114).
+These ten drive the real page in Chrome (DevTools protocol) as the
+creator accounts `gusnam`, `m3`, `paramos` and as a plain member.
+
+Accounts used: `gusnam` (Creator), `tester1` (member), guest.
+
+## E. Creator sign-in and dashboard (115–119)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 115 | Sign in as `gusnam` from login.php | form POST redirects to `index.php#creator`; after one reload `data-role=creator` and `#page-creator` is the active page |
+| 116 | Dashboard metric cards | eight `.metric-card`s render — Visits today / this week / this month, Members, Tasks, Bookings, Messages, Services — each with a foot line |
+| 117 | 14-day traffic chart | fourteen `.traffic-bar`s with day labels plus a running “N visits” total in `.traffic-total` |
+| 118 | Top pages, audience, trail | `#traffic-pages` lists the hottest paths, three `.who-chip`s split guests / members / creators, `#creator-audit-list` shows the recent creator actions |
+| 119 | Creators nav section | visible for a creator; `display:none` for a signed-in member |
+
+## F. Gates, console, authority (120–124)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 120 | Member opens `#creator` after load | hash bounces to `#dashboard`, `#page-dashboard` active, **no** `traffic.php` request (so no 403 console error) |
+| 121 | Console across the creator run | zero `error` / `warn` / `issue` messages |
+| 122 | Moderation from the creator session | opens with the full account roster + audit trail, then returns to `#creator` |
+| 123 | `prefers-reduced-motion: reduce` | `.traffic-bar` and the metric cards report `animation-name: none` |
+| 124 | Print guard | the fetched stylesheet's `@media print` block contains `.page.active .traffic-bar{animation:none}` |
+
+## Results — 2026-12-11 (creators)
+
+**10/10 pass** (115–124), alongside **14/14** for
+`creator-scenarios.js` (101–114). Console during the whole creator run:
+zero product errors/warns/issues.
+
+Defect found and fixed by this sweep before the run went green:
+
+1. `planify.js` — the creator gate only ran at session bootstrap, so a
+   member who typed `#creator` *after* the page loaded stayed on the
+   page and `loadTraffic()` fetched a 403 (a console error).
+   `route()` now bounces non-creators once the session has settled
+   (and follows the hash so a reload doesn't retry), and
+   `loadTraffic()` refuses to ask the server from a non-creator
+   session at all. A creator deep-linking to `#creator` still gets
+   their traffic fetched the moment the session resolves.

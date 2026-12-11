@@ -1,3 +1,8 @@
+<?php
+// One page load = one visit on the creator dashboard (deduped per minute)
+require_once __DIR__ . '/../models/Traffic.php';
+logTraffic('index');
+?>
 <!DOCTYPE html>
 <html lang="en" data-auth="guest">
 <head>
@@ -320,6 +325,7 @@
         <a class="nav-item" href="#offers" data-page="offers"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>Offers</span><span class="nav-count" id="offer-count" hidden></span></a>
         <a class="nav-item" href="#messages" data-page="messages"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Messages</span><span class="nav-count" id="message-count" hidden></span></a>
         <p class="nav-label nav-creator">Creators</p>
+        <a class="nav-item nav-creator" href="#creator" data-page="creator"><svg class="icon" aria-hidden="true"><use href="#i-trending"/></svg><span>Creator dashboard</span></a>
         <a class="nav-item nav-creator" href="#moderation" data-page="moderation"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span>Moderation</span></a>
         <p class="nav-label">Account</p>
         <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Profile & Settings</span></a>
@@ -551,6 +557,33 @@
         <div class="panel mod-audit">
           <div class="panel-head"><div><p class="eyebrow">Trail</p><h2>Recent actions</h2></div></div>
           <div id="mod-audit-list"></div>
+        </div>
+      </section>
+
+      <!-- CREATOR DASHBOARD: creators only — every visit on the site -->
+      <section class="page" id="page-creator" data-title="Creator dashboard">
+        <div class="page-heading split">
+          <div><p class="eyebrow">Creators</p><h1>Creator dashboard</h1><p>Every visit, member and action on Planify — live.</p></div>
+          <div class="heading-actions"><button class="secondary-button" data-page-link="moderation"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg> Open moderation</button></div>
+        </div>
+        <div class="metrics-grid" id="creator-stats"></div>
+        <div class="creator-grid">
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">Last 14 days</p><h2>Site traffic</h2></div><span class="traffic-total" id="traffic-total"></span></div>
+            <div class="traffic-chart" id="traffic-chart" role="img" aria-label="Visits per day over the last 14 days"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div><p class="eyebrow">Last 30 days</p><h2>Top pages</h2></div></div>
+            <ul class="traffic-pages" id="traffic-pages"></ul>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">Last 7 days</p><h2>Who is visiting</h2></div></div>
+          <div class="traffic-who" id="traffic-who"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><p class="eyebrow">Trail</p><h2>Recent creator actions</h2></div></div>
+          <div id="creator-audit-list"></div>
         </div>
       </section>
 
