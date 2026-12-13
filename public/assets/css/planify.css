@@ -1290,6 +1290,22 @@ body.intro-active{overflow:hidden}
   scroll-behavior:smooth;
   transition:opacity .55s ease,transform .55s ease;
 }
+/* Paper grain over the landing — one warm texture, blended per theme so it
+   reads as material on cream and as film grain on noir.
+   Asset: "Vintage Paper Texture Aged Parchment Background" (pack: 50 Web &
+   Desktop Backgrounds) from craftwork.design — Craftwork Commercial License. */
+.intro::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:url("../img/paper-grain.jpg") center/cover no-repeat;
+  opacity:.24;mix-blend-mode:multiply;
+}
+/* Cool-tinted designs (frosted/sage/lavender/blueprint) get the same grain
+   as film instead of ink — multiply would wash them into muddy khaki. */
+html[data-version="glassy"] .intro::before,
+html[data-version="aiadmin"] .intro::before,
+html[data-version="fluenta"] .intro::before,
+html[data-version="blueprint"] .intro::before{mix-blend-mode:soft-light;opacity:.5}
+[data-theme="dark"] .intro::before{mix-blend-mode:soft-light;opacity:.45}
 body.intro-done .intro{opacity:0;transform:scale(.98);pointer-events:none}
 body.intro-done .app-shell{animation:pageIn .5s ease}
 

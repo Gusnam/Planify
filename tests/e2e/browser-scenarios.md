@@ -207,3 +207,35 @@ clean (only the pre-existing `profile.js` / guest-mode `log`s). Static
 battery after the change: npm 131/131, regress 26/26, tier1 50/50,
 `php -l` / `node --check` / CSS braces 1469/1469 / `git diff --check` clean,
 `login_attempts` = 0, integ01 0 tasks / `seeded_tasks = 0`.
+
+# Part 5 — paper grain on the landing (scenario 137, browser UI)
+
+The landing gained one warm paper texture as a static grain overlay:
+`.intro::before` paints `public/assets/img/paper-grain.jpg` (1920×1076
+JPEG, 123 KB, from craftwork.design — "Vintage Paper Texture Aged Parchment
+Background", Craftwork Commercial License; attribution lives in the CSS
+comment, never a signed URL) and blends it per design family so it reads as
+parchment on the cream versions and as film grain elsewhere. Driven in
+Chrome (DevTools protocol) against `http://127.0.0.1:8000/public/`.
+
+## K. Grain overlay (137)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 137 | Paper grain fits every design | `#intro::before` computes `background-image: url(../img/paper-grain.jpg)` served `200 image/jpeg`; paper versions (`original`, `noir`, `citrus`) blend `multiply` at `opacity:.24`, cool versions (`glassy`, `aiadmin`, `fluenta`, `blueprint`) switch to `soft-light` at `.5` (multiply would wash them into khaki), `[data-theme="dark"]` lands on `soft-light` at `.45`; the layer is static (`pointer-events:none`, no animation → reduced-motion untouched), `@media print` hides `.intro` and with it the grain; the shipped CSS carries the source + license comment and no expiring URL |
+
+## Results — 2026-12-13 (paper grain)
+
+**1/1 pass** (137). Visual sweep in Chrome over all seven versions × both
+themes: parchment warmth holds on `original`/`citrus`/`noir` light (A/B
+pixel check: mean luminance 231.9 → 217.8 with the grain on, cream turns
+warm without going dirty), the cool family keeps its own palette with a
+fine neutral grain, and noir dark reads as film grain on black rather than
+a stain. One real defect found and fixed during the sweep: the first cut
+used `multiply` everywhere, which turned glassy/blueprint's cool grounds
+muddy — those four versions now blend `soft-light`. Asset checks: HTTP 200,
+`image/jpeg`, `FF D8 FF` signature, 125,645 bytes. Static battery after the
+change: full `npm test` chain green (unit + smoke + rate-limit + 70 + 14,
+including `login_attempts` = 0), `php -l` / `node --check` ALL OK,
+CSS braces 1472/1472 balanced, `git diff --check` clean, integ01 0 tasks /
+`seeded_tasks = 0`.
