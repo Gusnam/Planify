@@ -153,6 +153,99 @@ const USER_NAME=guestName();
 /* what the greeting shows — the signed-in first name once the session resolves */
 let DISPLAY_NAME=USER_NAME;
 
+/* ===== Connection lost — one full-screen card for a dropped network or a
+   dead server (controllers/ErrorPage.php renders the server-side twin).
+   The fetch wrapper goes in before the first request: a network-level
+   failure rethrows exactly as before, it only raises the card on the way
+   past, and one live answer takes the card down again. ===== */
+const netGuard = { el:null, shown:false, dismissed:false, prevFocus:null };
+
+function buildConnectionCard(){
+  const wrap=document.createElement('div');
+  wrap.className='connection-lost';
+  wrap.id='connection-lost';
+  wrap.hidden=true;
+  wrap.setAttribute('role','alertdialog');
+  wrap.setAttribute('aria-modal','true');
+  wrap.setAttribute('aria-labelledby','connection-title');
+  wrap.innerHTML=
+    '<div class="auth-card">'+
+      '<a class="brand" href="index.php" aria-label="Planify home">'+
+        '<span class="brand-mark"><i></i><i></i><i></i></span>'+
+        '<strong>Planify</strong>'+
+      '</a>'+
+      '<p class="eyebrow">Connection lost</p>'+
+      '<h1 id="connection-title">We cannot reach Planify</h1>'+
+      '<p class="lead">Your network dropped or the server stopped answering. Nothing you saved is lost — try again when you are back.</p>'+
+      '<button type="button" class="primary-button full lg" data-connection-retry>Try again</button>'+
+      '<p class="auth-switch"><a href="#" data-connection-dismiss>Keep working offline</a></p>'+
+    '</div>';
+  wrap.querySelector('[data-connection-retry]').addEventListener('click', retryConnection);
+  wrap.querySelector('[data-connection-dismiss]').addEventListener('click', function(e){ e.preventDefault(); dismissConnection(); });
+  document.body.appendChild(wrap);
+  return wrap;
+}
+
+function showConnectionLost(){
+  if(netGuard.shown || netGuard.dismissed || !document.body) return;
+  if(!netGuard.el) netGuard.el=buildConnectionCard();
+  netGuard.prevFocus=document.activeElement;
+  netGuard.el.hidden=false;
+  netGuard.shown=true;
+  const retry=netGuard.el.querySelector('[data-connection-retry]');
+  if(retry) retry.focus();
+}
+
+function hideConnectionLost(){
+  if(!netGuard.shown) return;
+  netGuard.shown=false;
+  if(netGuard.el) netGuard.el.hidden=true;
+  const prev=netGuard.prevFocus;
+  netGuard.prevFocus=null;
+  if(prev && typeof prev.focus==='function'){ try{ prev.focus(); }catch(e){} }
+}
+
+function dismissConnection(){
+  netGuard.dismissed=true;
+  hideConnectionLost();
+}
+
+/* Try again probes the session endpoint: any live answer means the server
+   is back and the page reloads into fresh state; a refusal keeps the card
+   up so nothing pretends the connection returned. */
+function retryConnection(){
+  const retry=netGuard.el && netGuard.el.querySelector('[data-connection-retry]');
+  if(retry){ retry.disabled=true; retry.textContent='Reconnecting…'; }
+  fetch('session-status.php',{credentials:'same-origin'}).then(function(res){
+    if(res.ok){ location.reload(); return; }
+    if(retry){ retry.disabled=false; retry.textContent='Try again'; }
+  }).catch(function(){
+    if(retry){ retry.disabled=false; retry.textContent='Try again'; }
+  });
+}
+
+window.addEventListener('offline', showConnectionLost);
+window.addEventListener('online', function(){ netGuard.dismissed=false; hideConnectionLost(); });
+document.addEventListener('keydown', function(e){
+  if(netGuard.shown && e.key==='Escape') dismissConnection();
+});
+
+/* same request, same response, same rethrown error — a network-level
+   failure just raises the card first */
+const nativeFetch = window.fetch.bind(window);
+window.fetch = function(){
+  return nativeFetch.apply(null, arguments).then(function(res){
+    netGuard.dismissed=false;
+    if(netGuard.shown) hideConnectionLost();
+    return res;
+  }, function(err){
+    if(err && err.name==='TypeError') showConnectionLost();
+    throw err;
+  });
+};
+
+if(navigator.onLine===false) showConnectionLost();
+
 /* Gusnam put he's touch here */
 /* check session status on page load — if the user is logged in, the server returns their name and email, otherwise it returns a guest identity */
 async function checkSessionStatus() {

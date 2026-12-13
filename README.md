@@ -92,10 +92,10 @@ Plain PHP, CSS and JavaScript — no framework, no bundler, no dependencies at r
 ```bash
 git clone https://github.com/Gusnam/Planify-Task-Appointment-Management-System.git
 cd Planify-Task-Appointment-Management-System
-php -S localhost:8000
+php -S localhost:8000 router.php
 ```
 
-Open **http://localhost:8000/public/index.php** — the intro plays once, then the workspace. The server runs from the repository root so the pages can reach `controllers/` (schema in `database/`). Auth is real: `/public/login.php` (one field — e-mail, phone or username) and `/public/register.php` (first and last name, username, e-mail, password + confirmation), validated server-side.
+Open **http://localhost:8000/public/index.php** — the intro plays once, then the workspace. The server runs from the repository root so the pages can reach `controllers/` (schema in `database/`). `router.php` is the dev server's error router: a missing address lands on the styled **/public/404.php** card, a wrong HTTP method on **/public/405.php**, and a database outage renders the connection card instead of a stack trace (Apache does the same through the `ErrorDocument` lines in `.htaccess`). Auth is real: `/public/login.php` (one field — e-mail, phone or username) and `/public/register.php` (first and last name, username, e-mail, password + confirmation), validated server-side.
 
 ## Testing
 

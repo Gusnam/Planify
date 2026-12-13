@@ -232,6 +232,4 @@ if ($method === 'POST') {
     }
 }
 
-http_response_code(405);
-header('Allow: GET, POST');
-echo json_encode(['success' => false, 'message' => 'Method not allowed.']);
+methodNotAllowed('GET, POST');

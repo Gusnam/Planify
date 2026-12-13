@@ -123,10 +123,7 @@ if ($method === 'GET') {
 
 /* ---------------------------------------------------------------- POST */
 if ($method !== 'POST') {
-    http_response_code(405);
-    header('Allow: GET, POST');
-    echo json_encode(['success' => false, 'message' => 'Method not allowed.']);
-    exit;
+    methodNotAllowed('GET, POST');
 }
 
 $payload = json_decode(file_get_contents('php://input'), true);

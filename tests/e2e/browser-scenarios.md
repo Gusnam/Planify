@@ -239,3 +239,58 @@ change: full `npm test` chain green (unit + smoke + rate-limit + 70 + 14,
 including `login_attempts` = 0), `php -l` / `node --check` ALL OK,
 CSS braces 1472/1472 balanced, `git diff --check` clean, integ01 0 tasks /
 `seeded_tasks = 0`.
+
+# Part 6 — refusal pages and the connection card (scenarios 138–141, browser UI)
+
+404, 405 and "connection lost" gained one face: a shared card renderer
+(`controllers/ErrorPage.php`) on the same auth-card shell
+`authErrorPage()` already used. The dev server's `router.php` sends
+missing addresses to it (the bare host redirects to the landing), the
+`ErrorDocument` lines in `.htaccess` do the same under Apache, every
+endpoint's wrong-method refusal is negotiated (`Accept: text/html` → the
+card, everything else → the exact JSON it had, status and `Allow` header
+untouched), a 503 connection card replaces the raw PDO stack trace when
+the database stops answering, and `planify.js` raises a full-screen
+connection-lost overlay when the network drops or the server dies
+mid-session. Driven in Chrome (DevTools protocol) against
+`http://127.0.0.1:8000/public/` plus direct HTTP checks.
+
+## L. Refusal pages (138–140)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 138 | Missing address | `GET /controllers/login.php` → **404** + the card: eyebrow `Not found`, title `That page does not exist`, the requested path in the lead, absolute `/public/assets/css/planify.css`, `Back to home` / `Go to sign in`; `/` → **302** to `/public/index.php`; `/public/404.php` direct → 404 with the generic copy (a page never shows a card about itself) |
+| 139 | Wrong method, two faces | signed-in `PUT /public/tasks.php` with `Accept: text/html,…` → **405** + card (`This address only accepts GET, POST, DELETE requests.`) and `Allow: GET, POST, DELETE`; the same request with `Accept: */*` → the untouched `{"success":false,"message":"Method not allowed."}` under the same `Allow`; `controllers/TaskController.php` negotiates identically (`Allow: GET, POST`); the auth flow's own `authErrorPage(405, …)` copy is unchanged |
+| 140 | Database connection lost | with `dbname` temporarily broken: `GET /public/login.php` (browser) → **503** + `Retry-After: 10` + the connection card (`Connection lost` / `We could not reach the database` / `Try again` reloads the address); `POST /controllers/AuthController.php` (fetch) → **503** + `{"success":false,"message":"Connection lost. Try again in a moment."}`; restore → 200 |
+
+## M. Connection-lost overlay (141)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 141 | The app loses its connection | the `offline` event — or any `fetch` that rejects with `TypeError` — raises `#connection-lost`: `role="alertdialog"`, `aria-modal`, z-index 110 over zen (100) and the intro (90), retry button focused; `online` or any live response hides it; Escape or **Keep working offline** acknowledges it so further failures stay quiet until the connection recovers (then it re-arms); **Try again** probes `session-status.php` and reloads on a live answer; the stylesheet carries both guards — `prefers-reduced-motion` kills the two entry animations, `@media print` hides the overlay with zen and the toast |
+
+## Results — 2026-12-13 (refusal pages + connection card)
+
+**4/4 pass** (138–141), verified end to end against the dev server now
+run with `router.php`. A missing address answers 404 with the card and the
+requested path in the lead (the bare host 302s to the landing, direct
+`/public/404.php` gets the generic copy). The wrong-method refusal wears
+both faces: signed-in `PUT /public/tasks.php` returns the 405 card with
+`Allow: GET, POST, DELETE` under `Accept: text/html` and the byte-identical
+`{"success":false,"message":"Method not allowed."}` under `Accept: */*`
+(`controllers/TaskController.php` negotiates the same with `Allow: GET,
+POST`; the auth flow's own `authErrorPage(405, …)` copy is untouched).
+Breaking `dbname` for one round trip turned a browser hit into the 503
+connection card with `Retry-After: 10` and a fetch into
+`{"success":false,"message":"Connection lost. Try again in a moment."}`;
+restore → 200. The overlay's state machine ran in Chrome: offline event
+or dead-port fetch raises it (focused retry, `alertdialog`, z-index 110
+over the landing), `online` or any live response hides it, Escape and
+**Keep working offline** acknowledge it until recovery re-arms, **Try
+again** probed `session-status.php` and reloaded into a clean page; both
+stylesheet guards present (reduced-motion, print). Console carried only
+the deliberate dead-port probe errors. Static battery after the change:
+full `npm test` chain green (unit + smoke + rate-limit + 70 + 14,
+`login_attempts` = 0), `php -l` / `node --check` ALL OK, CSS braces
+1480/1480 balanced, `git diff --check` clean, integ01 0 tasks /
+`seeded_tasks = 0`.
