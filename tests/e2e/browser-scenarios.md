@@ -164,13 +164,13 @@ Account used: `tester1`. Test seams: `window.__focusTimer`, `window.__zen`,
 | 125 | Initial render | `#timer-time` holds `.sr-only[data-flip-text]` = `25:00` plus four aria-hidden `.flip-digit`s (top/bot halves each); the visible flaps read `25:00` |
 | 126 | Click **1 hour** on the ladder | digits flip (2 `.flipping` mid-swing, none 500 ms later), `Focus 60` / `Break 15` labels, `aria-checked` + `.active` follow, clock and `--hg-sm` recompute (`60:00`, 1500→3600 s) |
 | 127 | Four-block cycle via `__focusTimer.finish()` | each focus→break pair advances the dots; after the 4th block: mode `break`, 900 s, state **Long break ready**, label `Break 15`, all four dots done, toast “Four blocks done — 25 min banked. Take a 15 min long break” |
-| 128 | Run then finish the long break | running state reads **Long break**, `.timer-hourglass.is-flowing`, `--hg-sm` eases below 1, `.hg-sand-top` matrix shows `scaleY<1`, stream `animation-name: hgFlow`; finishing it resets the cycle (sessions 0, dots clear, `Break 5`) |
+| 128 | Run then finish the long break | running state reads **Long break**, `.timer-hourglass.is-flowing`, `--hg-sm` eases below 1, `#hg-top-reveal` matrix shows `scaleY<1` (the drain clip that empties `.hg-sand-top`), stream `animation-name: hgFlow`; finishing it resets the cycle (sessions 0, dots clear, `Break 5`) |
 
 ## H. Hourglass, focus zone, guards (129–132)
 
 | # | Scenario | Expected |
 |---|----------|----------|
-| 129 | Hourglass fits **all** themes | no gate: `.timer-hourglass` computes `display:block` on every version (`original`, `glassy`, `aiadmin`, `fluenta`, `noir`, `blueprint`, `citrus`); sand fill follows `--acc` per version + accent (original/green `rgb(31,111,80)`, noir/green `rgb(255,100,89)`, blueprint/green `rgb(47,111,224)`, citrus/green `rgb(255,201,60)`, original/violet `rgb(140,107,245)`, citrus/amber `rgb(201,138,30)`), and the egg's gold `#C9962B` scopes over any accent via `html.egg-found .timer-hourglass{--acc:#C9962B}` |
+| 129 | Hourglass fits **all** themes | no gate: `.timer-hourglass` computes `display:block` on every version (`original`, `glassy`, `aiadmin`, `fluenta`, `noir`, `blueprint`, `citrus`); the dither cells (`.hg-dith-on`, the sand's `fill:url(#hg-dither)` rides `--acc`) follow `--acc` per version + accent (original/green `rgb(31,111,80)`, noir/green `rgb(255,100,89)`, blueprint/green `rgb(47,111,224)`, citrus/green `rgb(255,201,60)`, original/violet `rgb(140,107,245)`, citrus/amber `rgb(201,138,30)`), and the egg's gold `#C9962B` scopes over any accent via `html.egg-found .timer-hourglass{--acc:#C9962B}` |
 | 130 | Focus zone 90-min Flow | modal lists five choices `15/25/45/1 hour/90`; picking 90 sets `aria-checked=true` + `.active` and clears the custom field; `#fs-start` opens zen with `mins=90`, `__zen.clock()` = `90:00` with four flip digits; `__zen.leave()` closes the overlay without crediting minutes |
 | 131 | `prefers-reduced-motion: reduce` | duration change swaps instantly (never a `.flipping` class), value correct immediately; `--hg-sm` jumps straight to each second's target (no eased intermediates in the trail); while the timer runs the stream reports `animation-name: none` (progress kept, pulse dropped) |
 | 132 | Shipped CSS guards | fetched stylesheet: `@media print` hides `.flip-digits,.timer-hourglass` and unclips `.timer-clock .sr-only, .zen-clock .sr-only`; the reduce block guards `.flip-digit.flipping` leaves and `.timer-hourglass.is-flowing .hg-stream-line` |
@@ -354,3 +354,44 @@ Static battery after the change: full `npm test` chain green (54 unit +
 28 smoke + 19 rate-limit + 70 + 14, `login_attempts` = 0),
 `php -l` / `node --check` ALL OK, CSS braces 1485/1485 balanced,
 `git diff --check` clean, integ01 0 tasks / `seeded_tasks = 0`.
+
+# Part 8 - the 8-bit hourglass (scenario 148, browser UI)
+
+The timer's hourglass was redrawn as the pixel hourglass from the user's
+reference (Dribbble "Animated 8-Bit Hourglass" by J.R. Patten): full-width
+end caps, stepped glass walls, a stepped neck and checker-dithered sand,
+with the JS contract untouched (pumpHourglass still eases --hg-sm /
+--hg-sr, is-flowing, the egg, all seven themes, and the print and
+reduced-motion guards behave exactly as before). The smooth scaleY heaps
+could not survive the dither (scaling squashes a pattern), so the art is
+now fixed and the clips move instead: the top surface falls through a
+drain clip (#hg-drain, a rect at y=10..36 scaled by
+scaleY(var(--hg-sm)) with its bottom edge pinned) while the stepped pile
+keeps its shape, both heaps fill from a static 2x2 checker
+(#hg-dither, --acc cells on transparent), and the outline path itself
+is the pixel silhouette - one path used as both the 3-unit miter stroke
+and the clip (#hg-inner), drawn after the sand. Driven in Chrome
+(DevTools protocol) with System.Drawing row scans over the pinned 42x68
+element.
+
+## P. The pixel hourglass (148)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 148 | The 8-bit hourglass drains without losing its pixels | structure: bars span the full 42px at rel rows 1..5 and 62..66, chamber walls 2px at x=106..107/134..135, shoulder steps at rel 20 and 27, neck walls at 115..116/125..126 (rows 29..43), flare at 44..47; states (gold row scans, egg session --acc #C9962B): sm=1 gold from row 11 (surface y=10) through the pyramid tip at 35, then a gap (stream off at sr=0) and the heap from 43; sm=0.3 surface at row 30 = viewBox 28.2 (= 36-26x0.3) with the solid 2px stream at rows 36..43 (sr=1); sm=0.6 surface at row 22 (= 20.4); sm=0 zero top gold, heap intact; sand never crosses ink at any row (neck gold 118..124 inside walls 115..116/125..126, chamber gold <=132 inside 134) and the checker leaves card gaps (gold counts below span widths); live path: #timer-toggle start eases sm 1.0000 -> 0.9987 -> 0.9973 with `is-flowing` on and sr flipping to 1 below the 0.998 threshold (clock 25:00 -> 24:58 -> 24:56), pause+reset returns sm 1.0000 / sr 0 / 25:00 / sessions 0; the preview iframe carries the same art (fill resolves to url(#hg-dither), its decorative pump draining at sm 0.9553); themes ride the vars (noir ink #131313 card #FFFFFF, glassy ink #2C2118 card #FFFAF2, egg gold over any accent); at 390px: clock 38..147, hourglass 311..353 on the same row without overlap, side panel stacked at y=644, no horizontal scroll; scenarios 128/129 expectations updated to the new mechanism (drain-clip matrix instead of the .hg-sand-top scaleY, dither cells instead of a solid fill) |
+
+## Results - 2026-12-14 (the 8-bit hourglass)
+
+**1/1 pass** (148), verified in Chrome with System.Drawing row scans at
+--hg-sm 1 / 0.6 / 0.3 / 0 over the pinned element. The surface lands
+exactly where the drain math says (28.2 for 0.3, 20.4 for 0.6), the
+full state shows chamber + pyramid + gap + heap, the empty state shows
+no top sand at all, every row keeps gold strictly inside the outline,
+and the checker gaps are present throughout. The live path eases and
+resets cleanly, the preview iframe runs the same art through its
+decorative pump, the vars carry every theme checked, and the 390px
+sweep has no overlap or horizontal scroll. Static battery after the
+change: full npm test chain green (54 unit + 28 smoke + 19 rate-limit
++ 70 + 14, login_attempts = 0), php -l / node --check ALL OK, CSS
+braces 1485/1485 balanced, git diff --check clean, integ01 0 tasks /
+seeded_tasks = 0, landing console carries no errors or warnings.

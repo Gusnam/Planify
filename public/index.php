@@ -429,22 +429,36 @@ logTraffic('index');
               <div class="timer-hourglass" aria-hidden="true">
                 <svg viewBox="0 0 40 64" focusable="false">
                   <defs>
-                    <!-- the glass interior: sand is clipped to it so a drained
-                         heap can never paint over the outline as it shrinks -->
+                    <!-- the glass interior: stepped pixel walls, drawn as one
+                         path that is both the stroke and the clip, so sand
+                         can never paint over the outline -->
                     <clipPath id="hg-inner" clipPathUnits="userSpaceOnUse">
-                      <path d="M10 8 H30 L21.4 31 H18.6 L30 56 H10 L21.4 33 H18.6 Z"/>
+                      <path d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
                     </clipPath>
+                    <!-- the drain line: --hg-sm drops the top surface from
+                         y=10 (full) to y=36 (empty), bottom edge pinned -->
+                    <clipPath id="hg-drain" clipPathUnits="userSpaceOnUse">
+                      <rect id="hg-top-reveal" x="0" y="10" width="40" height="26"/>
+                    </clipPath>
+                    <!-- 2x2 checker: the dither every grain of sand is cut
+                         from, kept static while the drain clip moves -->
+                    <pattern id="hg-dither" width="4" height="4" patternUnits="userSpaceOnUse">
+                      <rect class="hg-dith-on" x="0" y="0" width="2" height="2"/>
+                      <rect class="hg-dith-on" x="2" y="2" width="2" height="2"/>
+                    </pattern>
                   </defs>
                   <g class="hg-glass">
-                    <path class="hg-outline" d="M10 8 H30 L21.4 31 H18.6 L30 56 H10 L21.4 33 H18.6 Z"/>
-                    <g class="hg-sand" clip-path="url(#hg-inner)">
-                      <path class="hg-sand-top" d="M12.4 10.5 C15 14.2 17.4 16.2 20 16.6 C22.6 16.2 25 14.2 27.6 10.5 L21.1 30.4 L18.9 30.4 Z"/>
-                      <path class="hg-sand-bot" d="M18.9 33.6 L21.1 33.6 C23.6 40.4 25.9 47.4 27.6 53.5 L12.4 53.5 C14.1 47.4 16.4 40.4 18.9 33.6 Z"/>
+                    <g clip-path="url(#hg-inner)">
+                      <path class="hg-sand-top" clip-path="url(#hg-drain)"
+                            d="M7 10 H33 V20 H29 V26 H26 V31 H24 V34 H21 L20 36 L19 34 H16 V31 H14 V26 H11 V20 H7 Z"/>
+                      <rect class="hg-stream-line" x="19" y="34" width="2" height="7"/>
+                      <path class="hg-sand-bot"
+                            d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
                     </g>
-                    <rect class="hg-stream-line" x="19.3" y="31" width="1.4" height="22.6"/>
+                    <path class="hg-outline" d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
                   </g>
-                  <rect class="hg-bar" x="6" y="3" width="28" height="4"/>
-                  <rect class="hg-bar" x="6" y="57" width="28" height="4"/>
+                  <rect class="hg-bar" x="0" y="0" width="40" height="6"/>
+                  <rect class="hg-bar" x="0" y="58" width="40" height="6"/>
                 </svg>
               </div>
               <div class="timer-side">

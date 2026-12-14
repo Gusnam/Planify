@@ -3356,18 +3356,21 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 @keyframes fdLeafBot{from{transform:rotateX(90deg)}to{transform:rotateX(0deg)}}
 
 /* ---------- Hourglass (every theme) ----------
-   Sand pours from the neck: --hg-sm (0..1, rAF-smoothed) shrinks the top
-   heap into the neck while the bottom mound grows out of it, and --hg-sr
-   carries the grain stream. Every colour rides --acc, so all seven versions
-   and every accent fit without a single override. */
+   An 8-bit hourglass: full-width end caps, stepped glass walls drawn as
+   one stroke (miter joins, so every corner stays a pixel corner) and a
+   checker-dithered grain. --hg-sm (0..1, rAF-eased) drops the top surface
+   through the fixed drain clip while the pile below keeps its shape, and
+   --hg-sr lights the falling stream only while sand is actually moving.
+   Every colour rides --ink / --acc / --card, so all seven versions and
+   every accent (and the egg's gold) fit without a single override. */
 .timer-hourglass{display:block}
 .timer-hourglass svg{display:block;width:42px;height:68px}
-.hg-outline{fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linejoin:round}
+.hg-outline{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
 .hg-bar{fill:var(--ink)}
-.hg-sand-top,.hg-sand-bot,.hg-stream-line{fill:var(--acc)}
-.hg-sand-top{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(var(--hg-sm,1))}
-.hg-sand-bot{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(calc(1 - var(--hg-sm,1)))}
-.hg-stream-line{opacity:var(--hg-sr,0)}
+.hg-sand-top,.hg-sand-bot{fill:url(#hg-dither)}
+.hg-dith-on{fill:var(--acc)}
+#hg-top-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(var(--hg-sm,1))}
+.hg-stream-line{fill:var(--acc);opacity:var(--hg-sr,0)}
 .timer-hourglass.is-flowing .hg-stream-line{animation:hgFlow .7s ease-in-out infinite}
 @keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.35}}
 html.egg-found .timer-hourglass{--acc:#C9962B} /* the egg's gold, scoped to the timer */
