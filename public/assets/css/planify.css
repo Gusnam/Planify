@@ -1952,14 +1952,40 @@ body.zen-on{overflow:hidden}
 .zen .eyebrow{margin:0}
 .zen h2{margin:0;font:700 clamp(1.7rem,4.4vw,2.6rem) var(--serif);letter-spacing:-.01em}
 .zen-sub{margin:0;color:var(--muted);font-size:.9rem;line-height:1.6}
-.zen-mark{display:flex;gap:7px}
-.zen-mark i{
-  width:11px;height:11px;border-radius:50%;background:var(--green);
-  animation:zenPulse 1.2s ease-in-out infinite;
+/* the loading badge — a ring around a point-symmetric hourglass that
+   squash-stretches: the circle breathes wide, then tall, while the glyph
+   flattens to a line at each extreme, rebounds mirrored (the hourglass
+   turning over) and swells a touch past rest. Pure transform/opacity, so
+   the compositor carries it and the clock never stutters. */
+.zen-loader{display:grid;place-items:center;width:76px;height:76px}
+.zen-loader svg{display:block;width:100%;height:100%;overflow:visible}
+.zl-badge,.zl-glyph{transform-box:view-box;transform-origin:50% 50%;will-change:transform}
+.zl-badge{animation:zlSquash 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.zl-glyph{animation:zlFlip 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.zl-ring{fill:none;stroke:var(--green);stroke-width:8.5}
+.zl-rib{fill:none;stroke:var(--green);stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+@keyframes zlSquash{
+  0%,100%{transform:scale(1,1)}
+  22%{transform:scale(1.16,.74)}
+  50%{transform:scale(1,1)}
+  72%{transform:scale(.74,1.16)}
 }
-.zen-mark i:nth-child(2){animation-delay:.18s;opacity:.65}
-.zen-mark i:nth-child(3){animation-delay:.36s;opacity:.4}
-@keyframes zenPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.5);opacity:.45}}
+@keyframes zlFlip{
+  0%,14%{transform:scale(1,1)}
+  22%{transform:scale(1,-.1)}
+  32%{transform:scale(1.1,-1.1)}
+  44%,64%{transform:scale(1,-1)}
+  72%{transform:scale(1,.1)}
+  82%{transform:scale(1.1,1.1)}
+  94%,100%{transform:scale(1,1)}
+}
+/* the same badge keeps loading behind the running clock — huge, faint,
+   out of the way: it paints under the digits and ignores the pointer */
+.zen-ghost{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(72vw,380px);opacity:.07;pointer-events:none;z-index:-1;
+}
+.zen-ghost svg{display:block;width:100%;height:auto;overflow:visible}
 .zen-eyebrow{
   margin:0;color:var(--muted);font-size:.72rem;font-weight:700;
   letter-spacing:.14em;text-transform:uppercase;
@@ -3181,6 +3207,8 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .nav-item.active,.task-check.checked::after,.segmented button.active,
   .modal-backdrop,.notification-dot,
   #notification-button:has(.notification-dot:not([hidden]))::before{animation:none}
+  /* the zen badge rests as the plain ring-and-hourglass mark it starts from */
+  .zl-badge,.zl-glyph{animation:none}
   .metric-card::after,.panel::after,.kanban-card::after{content:none}
   .panel:hover{transform:none}
   .slot:hover:not(:disabled),.toast-undo:hover,.toast-undo:active{transform:none}

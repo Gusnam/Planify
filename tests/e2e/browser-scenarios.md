@@ -395,3 +395,49 @@ change: full npm test chain green (54 unit + 28 smoke + 19 rate-limit
 + 70 + 14, login_attempts = 0), php -l / node --check ALL OK, CSS
 braces 1485/1485 balanced, git diff --check clean, integ01 0 tasks /
 seeded_tasks = 0, landing console carries no errors or warnings.
+
+# Part 9 - the zen loading badge (scenario 149, browser UI)
+
+The zen welcome lost its three-dot mark for the loading badge from the
+user's reference (Dribbble "A little loading" by Sam Revier): a ring
+around a point-symmetric hourglass glyph - top bar, corner-to-corner
+diagonal, bottom bar and a curl off each bar end, all in the theme's
+--green - that squash-stretches on a 2.4s cycle. The circle breathes
+wide (scale 1.16 x 0.74) then tall (0.74 x 1.16) while the glyph
+flattens to a line at each extreme (scaleY crossing 0), rebounds
+mirrored (scaleY -1 - the hourglass turning over; a 180 rotation would
+be invisible on a point-symmetric mark, so the flip is a reflection)
+and swells a touch past rest (1.1) before settling. The same badge
+keeps loading behind the running clock as .zen-ghost: min(72vw,380px),
+opacity .07, z-index -1, pointer-events none, so it paints under the
+digits and never sees input. Both groups animate transform only, so the
+compositor carries them through a whole session; the welcome still
+auto-advances at 1.8s (Begin skips ahead), the reduced-motion guard
+parks each group at its resting ring-and-glyph, and print still hides
+the zen layer whole. The old .zen-mark / zenPulse rules are gone with
+the markup - no stale references anywhere.
+
+## Q. The zen loading badge (149)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 149 | The zen screens wear the squash-stretch loading badge | welcome: .zen-loader 76x76 above the eyebrow, .zl-ring/.zl-rib stroke var(--green) (#C2352B, the same red the eyebrow wears), badge on zlSquash and glyph on zlFlip; sampled over a cycle: badge scaleX 0.741..1.16 and scaleY 0.74..1.159 (wide then tall ellipse), glyph scaleY reaching -1 (full mirror), passing through ~0 at both squash extremes (collapse) and overshooting to ~1.09 (swell); flow: welcome auto-advances to the stage at 1.8s, Begin skips it, __zen.start(25) takes the skipWelcome path straight into a running 25:00 stage; stage ghost: .zen-ghost 380x380 at 1440 and 820 (min(72vw,380)), 281 at 390 (72vw), opacity .07, z-index -1, same zlSquash/zlFlip running behind the clock with the digits fully legible over it; reduced motion: matchMedia matches, both groups report animationName none with transform none (static ring + state-A glyph) while the ghost stays as a still watermark; viewports 390/820/1440: no horizontal overflow (scrollWidth = innerWidth), stage rows eyebrow -> clock -> bar -> hint -> leave stacked without overlap (390: y 326..538), ghost centered on the overlay; console carries no errors or warnings on welcome, stage or reload; print: .zen still display:none with the badge inside it |
+
+## Results - 2026-12-14 (the zen loading badge)
+
+**1/1 pass** (149), verified in Chrome through the DevTools protocol.
+The welcome badge renders at 76px in the theme red and the transform
+samples confirm the whole cycle - the badge hits both ellipses exactly
+(0.741/1.16, 0.74/1.159), the glyph reaches the full mirror (scaleY
+-1), collapses through zero at each extreme and swells to 1.09 on the
+rebound, matching the reference's blink-and-flip. The 1.8s advance,
+the Begin skip and the __zen.start(25) skipWelcome path all land on a
+running stage; the ghost sits at 380px (281 at 390), opacity .07,
+z-index -1, animating behind legible digits. Under reduced motion both
+groups report animationName none with no transform, 390/820/1440 show
+no horizontal scroll and no row overlap, and the console stays clean
+through welcome, stage and a hard reload. Static battery after the
+change: full npm test chain green (54 unit + 28 smoke + 19 rate-limit
++ 70 + 14, login_attempts = 0), php -l / node --check ALL OK, CSS
+braces 1501/1501 balanced, git diff --check clean, integ01 0 tasks /
+seeded_tasks = 0.

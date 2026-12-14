@@ -730,13 +730,32 @@ logTraffic('index');
   <!-- ZEN FOCUS MODE — covers the whole app while a session runs -->
   <div class="zen" id="zen-overlay" hidden>
     <div class="zen-welcome" id="zen-welcome">
-      <span class="zen-mark"><i></i><i></i><i></i></span>
+      <div class="zen-loader" aria-hidden="true">
+        <svg viewBox="0 0 100 100" focusable="false">
+          <g class="zl-badge">
+            <circle class="zl-ring" cx="50" cy="50" r="45"/>
+            <g class="zl-glyph">
+              <path class="zl-rib" d="M24 23 H76 M24 77 H76 M24 30 L76 70 M76 23 C79 31 74 38 63 39 M24 77 C21 69 26 62 37 61"/>
+            </g>
+          </g>
+        </svg>
+      </div>
       <p class="eyebrow">Focus mode</p>
       <h2>Welcome to focus mode</h2>
       <p class="zen-sub" id="zen-welcome-sub">One task. One timer. Nothing else.</p>
       <button class="primary-button" id="zen-begin" type="button">Begin <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
     </div>
     <div class="zen-stage" id="zen-stage" hidden>
+      <div class="zen-ghost" aria-hidden="true">
+        <svg viewBox="0 0 100 100" focusable="false">
+          <g class="zl-badge">
+            <circle class="zl-ring" cx="50" cy="50" r="45"/>
+            <g class="zl-glyph">
+              <path class="zl-rib" d="M24 23 H76 M24 77 H76 M24 30 L76 70 M76 23 C79 31 74 38 63 39 M24 77 C21 69 26 62 37 61"/>
+            </g>
+          </g>
+        </svg>
+      </div>
       <p class="zen-eyebrow" id="zen-task-label">Free focus</p>
       <div class="zen-clock tabular" id="zen-clock" role="timer" aria-label="Focus time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
       <div class="zen-bar"><i id="zen-bar-fill"></i></div>
