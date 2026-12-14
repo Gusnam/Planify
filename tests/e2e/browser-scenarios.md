@@ -294,3 +294,63 @@ full `npm test` chain green (unit + smoke + rate-limit + 70 + 14,
 `login_attempts` = 0), `php -l` / `node --check` ALL OK, CSS braces
 1480/1480 balanced, `git diff --check` clean, integ01 0 tasks /
 `seeded_tasks = 0`.
+
+# Part 7 - the clock, the hourglass and the phone (scenarios 142-147, browser UI)
+
+Three defects reported together and one smoothness pass: the drained
+hourglass painted its sand over the glass outline, the zen overlay could
+open blank, the landing's preview embed showed a frozen 25:00 below its
+own fold, and the hot paths carried per-frame work (and two permanent
+`will-change` layers) no running app needs. The landing also took its
+first Craftwork reference pass. Driven in Chrome (DevTools protocol)
+against `http://127.0.0.1:8000/public/` with pixel scans
+(System.Drawing) wherever a screenshot could not be trusted.
+
+## N. Hourglass, zen, preview (142-144)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 142 | Sand never leaves the glass | `public/index.php` gains `<clipPath id="hg-inner">` (the outline path) on `.hg-sand`; at `--hg-sm` 0.3 a row scan shows gold only inside the interior (y=361: gold x=232 within outline x=231..240; before: 230..241 over the stroke), and at 0.8/0.1/0 the heap and walls stay clipped; egg gold (`--acc` #C9962B) and every theme follow the same clip |
+| 143 | Zen never opens blank | `startZen(..., skipWelcome=true)` unhides `#zen-stage` alongside hiding `#zen-welcome`; `window.__zen.start(25)` renders the flip clock (`24:59`, 5 digits, stage visible, hit-test lands on the clock), `__zen.leave()` closes it, and `__zen.clock()` still returns text for the suites |
+| 144 | The preview is alive | the landing's iframe (src stays `index.php#dashboard`) scrolls itself to `#focus-timer` on `load` (+ a fonts-ready re-aim), so the clock card sits in view (y=154 in-frame); a decorative countdown ticks it (`24:42` -> `24:39` over 3.2s, `--hg-sm` draining) with no sound/scoring, guarded by `window.self!==window.top && !timerRunning && !document.hidden`; a real `#timer-toggle` click takes over (text matches `__focusTimer.state()` exactly, `24:16` == expected) and reset returns 25:00 |
+
+## O. Smoothness and the phone (145-147)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 145 | Hot paths stop paying rent | `pumpHourglass` caches `.timer-hourglass`, the last-written `--hg-sm`/`--hg-sr` strings (no `querySelector`/`getPropertyValue`/`matchMedia` per frame) and still eases (0.9987 -> 0.9980 while running); one shared `REDUCED_MQ` feeds `flipReduced()`; `will-change:transform` moves from the flipping leaves to the `.fd-leaf` base (flip animation `fdLeafTop` 0.16s still runs) and `.preview-window` keeps its layer only under `body.intro-active`; on phones/touch the sticky topbar drops its backdrop blur for a solid paper underlay (`backdrop-filter:none`, `::before` var(--paper)) |
+| 146 | 390 / 820 / 1440 | phone: clock x=38 w=109 and hourglass x=310 both inside 390 (no horizontal scroll - `scrollLeft` stays 0; the +7 scrollWidth is fixed-element bookkeeping), zen clock fits (118..279), topbar blur off; 820: sidebar off-canvas (-260), clock 56..174, hourglass 243, side 353 - no overlap; 1440: clock 331..492, hourglass 704, side 958; hero CTAs inside the first viewport (y=588 < 900) |
+| 147 | Craftwork reference pass | references studied: Amie (productivity calendar, floating note cards - the preview window's hard offset shadow already answers it) and the free live Atoks template (centered social-proof -> tight headline -> one CTA pair -> product visual; Inter Tight 900 palette deliberately not taken over the paper system); landing audit: single visible intro h1 (the other 11 are SPA sections behind the overlay), hover states present on nav links and chips, hero structure complies; one skill-driven refinement taken: `text-wrap:balance` on h1-h3 and `text-wrap:pretty` on p (hero still renders its two balanced lines; rotating phrase widths unchanged) |
+
+## Results - 2026-12-14 (clock + hourglass + phone)
+
+**6/6 pass** (142-147), verified in Chrome with System.Drawing pixel
+scans wherever the screenshot pipeline could not be trusted. The sand is
+now clipped to the glass: at `--hg-sm` 0.3 gold sits at x=232 inside the
+outline's 231..240 (it used to paint 230..241 over the stroke), and
+0.8/0.1/0 stay inside across themes and the egg's gold. Zen opens with a
+clock instead of a blank stage: `__zen.start(25)` unhides `#zen-stage`,
+renders `24:59` in five flip digits, the hit-test lands on the clock and
+`__zen.leave()` closes it. The landing's preview embed aims itself at
+`#focus-timer` after `load` (plus a fonts-ready re-aim), so the card
+sits in view and a decorative countdown ticks it down (24:42 -> 24:39
+over 3.2s, sand draining) - and a real toggle click takes over cleanly
+(clock text equals `__focusTimer.state()` exactly, reset returns 25:00).
+The hot paths stopped paying rent: `pumpHourglass` caches the element
+and the last-written `--hg-sm`/`--hg-sr` strings, one shared
+`prefers-reduced-motion` query feeds `flipReduced()`, the flip leaves
+keep their compositor layer from the `.fd-leaf` base rule (the `.flipping`
+animation still runs: `fdLeafTop` 0.16s), `.preview-window` only holds
+its layer while the landing is alive, and the phone topbar drops its
+per-scroll backdrop blur for a solid paper underlay. Responsive sweep:
+390 (clock 38..147, hourglass 310, zen clock 118..279, no horizontal
+scroll), 820 (sidebar off-canvas, clock 56..174, hourglass 243, side
+353), 1440 (clock 331..492, hourglass 704, side 958, hero CTAs at
+y=588 inside the fold). The Craftwork pass studied Amie and the free
+live Atoks template, audited the landing (single visible intro h1,
+hovers present, hero rhythm compliant) and took one skill-driven
+refinement: `text-wrap:balance` on h1-h3, `text-wrap:pretty` on p.
+Static battery after the change: full `npm test` chain green (54 unit +
+28 smoke + 19 rate-limit + 70 + 14, `login_attempts` = 0),
+`php -l` / `node --check` ALL OK, CSS braces 1485/1485 balanced,
+`git diff --check` clean, integ01 0 tasks / `seeded_tasks = 0`.

@@ -428,9 +428,16 @@ logTraffic('index');
               <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
               <div class="timer-hourglass" aria-hidden="true">
                 <svg viewBox="0 0 40 64" focusable="false">
+                  <defs>
+                    <!-- the glass interior: sand is clipped to it so a drained
+                         heap can never paint over the outline as it shrinks -->
+                    <clipPath id="hg-inner" clipPathUnits="userSpaceOnUse">
+                      <path d="M10 8 H30 L21.4 31 H18.6 L30 56 H10 L21.4 33 H18.6 Z"/>
+                    </clipPath>
+                  </defs>
                   <g class="hg-glass">
                     <path class="hg-outline" d="M10 8 H30 L21.4 31 H18.6 L30 56 H10 L21.4 33 H18.6 Z"/>
-                    <g class="hg-sand">
+                    <g class="hg-sand" clip-path="url(#hg-inner)">
                       <path class="hg-sand-top" d="M12.4 10.5 C15 14.2 17.4 16.2 20 16.6 C22.6 16.2 25 14.2 27.6 10.5 L21.1 30.4 L18.9 30.4 Z"/>
                       <path class="hg-sand-bot" d="M18.9 33.6 L21.1 33.6 C23.6 40.4 25.9 47.4 27.6 53.5 L12.4 53.5 C14.1 47.4 16.4 40.4 18.9 33.6 Z"/>
                     </g>

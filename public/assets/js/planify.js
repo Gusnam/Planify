@@ -2894,7 +2894,10 @@ if(quietEnabledEl)quietEnabledEl.addEventListener('change',()=>{
    Both clocks render through renderFlip(): the readable value lives in the
    .sr-only span, the visible value in aria-hidden flap digits that swing
    over one another the way a station board does. */
-const flipReduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* one shared media query: flipDigitTo and the hourglass pump read it every
+   frame, so never let matchMedia re-evaluate on the hot path */
+const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
+const flipReduced=()=>REDUCED_MQ.matches;
 const flipClocks=new WeakMap();
 function flipDigitTo(d,next){
   if(d.v===next)return;
@@ -3017,13 +3020,13 @@ function stopTimer(){
    render aims the target at the truth and this loop eases --hg-sm toward it
    at 60fps, so the heaps pour fluidly between seconds (and snap instantly
    when motion is reduced or the gap is already closed). */
-let hgSmooth=null,hgRaf=0;
+let hgSmooth=null,hgRaf=0,hgEl=null,hgSmSet='',hgSrSet='';
 function pumpHourglass(){
   if(hgRaf)return;
   hgRaf=requestAnimationFrame(function step(){
     hgRaf=0;
-    const hg=document.querySelector('.timer-hourglass');
-    if(!hg)return;
+    if(!hgEl||!hgEl.isConnected)hgEl=document.querySelector('.timer-hourglass');
+    if(!hgEl)return;
     const p=timerMode==='focus'?Math.max(0,Math.min(1,timerLeft/timerDuration())):0;
     if(hgSmooth===null||flipReduced()){
       hgSmooth=p;
@@ -3031,10 +3034,11 @@ function pumpHourglass(){
       const gap=p-hgSmooth;
       hgSmooth=Math.abs(gap)<0.0004?p:hgSmooth+gap*0.16;
     }
+    /* write only what changed — no getPropertyValue round-trips per frame */
     const sm=hgSmooth.toFixed(4);
     const sr=hgSmooth>0.002&&hgSmooth<0.998?'1':'0';
-    if(hg.style.getPropertyValue('--hg-sm')!==sm)hg.style.setProperty('--hg-sm',sm);
-    if(hg.style.getPropertyValue('--hg-sr')!==sr)hg.style.setProperty('--hg-sr',sr);
+    if(hgSmSet!==sm){hgEl.style.setProperty('--hg-sm',sm);hgSmSet=sm;}
+    if(hgSrSet!==sr){hgEl.style.setProperty('--hg-sr',sr);hgSrSet=sr;}
     if(hgSmooth!==p)pumpHourglass();
   });
 }
@@ -3096,6 +3100,20 @@ window.__focusTimer={
   finish:finishSession,
   state:()=>({mode:timerMode,left:timerLeft,running:timerRunning,sessions:focusSessions})
 };
+
+/* The landing page embeds this app again inside .preview-frame, where no one
+   starts a real session — so the embed's clock would sit frozen at 25:00.
+   In the frame only, run a quiet decorative countdown through the same
+   render path: digits flip, sand drains, and at zero it refills. No deadline,
+   no finish sound, no Focus minutes — and it stands down the moment a real
+   session starts (or the tab is hidden). */
+if(window.self!==window.top){
+  setInterval(()=>{
+    if(timerRunning||document.hidden)return;
+    timerLeft=timerLeft>0?timerLeft-1:timerDuration();
+    renderTimer();
+  },1000);
+}
 
 /* ---------- Focus session (chooser) + zen focus mode ---------- */
 let fsTaskId=0;   // 0 → just the timer
@@ -3165,6 +3183,7 @@ function startZen(mins,task,skipWelcome){
   resetLeaveButton();
   if(skipWelcome){
     document.querySelector('#zen-welcome').hidden=true;
+    document.querySelector('#zen-stage').hidden=false;
     beginZenCountdown();
   }else{
     document.querySelector('#zen-welcome').hidden=false;
@@ -3553,6 +3572,27 @@ function initIntro(){
   if(hash&&document.querySelector(`#page-${hash}`))finish(true);
 }
 initIntro();
+
+/* The landing's preview embed: aim it at the focus timer — its flip clock
+   and draining sand are the "live" part of "live dashboard". Re-aim once
+   after fonts settle, because the web-font swap moves the card. */
+(function aimPreview(){
+  const frame=document.querySelector('.preview-frame');
+  if(!frame)return;
+  const aim=()=>{
+    try{
+      const doc=frame.contentDocument,win=frame.contentWindow;
+      const card=doc&&doc.querySelector('#focus-timer');
+      if(card&&win)win.scrollTo(0,Math.max(0,card.offsetTop-20));
+    }catch(e){/* the embed is not readable yet — load will aim it */}
+  };
+  frame.addEventListener('load',()=>{
+    aim();
+    setTimeout(aim,600);
+    const doc=frame.contentDocument;
+    if(doc&&doc.fonts&&doc.fonts.ready)doc.fonts.ready.then(aim);
+  });
+})();
 
 renderTasks();buildCalendar();renderProviders();renderAvailability();renderGreeting();renderInsights();route();
 

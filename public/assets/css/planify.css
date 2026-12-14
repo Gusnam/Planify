@@ -180,7 +180,8 @@ button,a{-webkit-tap-highlight-color:transparent}
 a{color:var(--green)}
 :focus-visible{outline:2px solid var(--green);outline-offset:2px}
 ::selection{background:var(--ink);color:var(--card)}
-h1,h2,h3{font-family:var(--serif);letter-spacing:-.02em;line-height:1.15}
+h1,h2,h3{font-family:var(--serif);letter-spacing:-.02em;line-height:1.15;text-wrap:balance}
+p{text-wrap:pretty}
 time,.tabular,.priority-pill,.nav-count,.rating,.day-number,.stat strong,
 .metric-card>strong,.progress-row,.hours input,.month-day,.booking-stats strong{
   font-variant-numeric:tabular-nums;
@@ -1393,9 +1394,12 @@ a.primary-button,a.secondary-button{text-decoration:none}
 .preview-window{
   max-width:860px;margin:0 auto;border:1px solid var(--ink);border-radius:var(--r);
   background:var(--card);box-shadow:14px 14px 0 color-mix(in srgb,var(--ink),transparent 90%);
-  transform-origin:50% 100%;will-change:transform;
+  transform-origin:50% 100%;
   transition:opacity .85s ease var(--d,0s);overflow:hidden;text-align:left;
 }
+/* the tilt only runs while the landing is alive — keep the compositor layer
+   for the scroll animation, not for the app session that follows */
+body.intro-active .preview-window{will-change:transform}
 .pw-top{
   display:flex;align-items:center;gap:7px;padding:12px 16px;
   border-bottom:1px solid var(--rule);background:var(--paper-2);
@@ -3341,11 +3345,11 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 .fd-top i,.fd-leaf-top i{top:0}
 .fd-bot,.fd-leaf-bot{bottom:0}
 .fd-bot i,.fd-leaf-bot i{top:-100%}
-.fd-leaf{opacity:0;pointer-events:none}
+.fd-leaf{opacity:0;pointer-events:none;will-change:transform}
 .fd-leaf-top{transform-origin:bottom center}
 .fd-leaf-bot{transform-origin:top center}
-.flip-digit.flipping .fd-leaf-top{opacity:1;will-change:transform;animation:fdLeafTop .16s cubic-bezier(.55,0,.85,.5) forwards}
-.flip-digit.flipping .fd-leaf-bot{opacity:1;will-change:transform;animation:fdLeafBot .16s cubic-bezier(.15,.5,.45,1) .16s both}
+.flip-digit.flipping .fd-leaf-top{opacity:1;animation:fdLeafTop .16s cubic-bezier(.55,0,.85,.5) forwards}
+.flip-digit.flipping .fd-leaf-bot{opacity:1;animation:fdLeafBot .16s cubic-bezier(.15,.5,.45,1) .16s both}
 /* one continuous fall: gravity speeds the top half up, the landing eases the
    bottom half down at the matching speed, so the halves never jerk apart */
 @keyframes fdLeafTop{from{transform:rotateX(0deg)}to{transform:rotateX(-90deg)}}
@@ -3373,6 +3377,16 @@ html.egg-found .timer-hourglass svg{filter:drop-shadow(0 0 5px rgba(201,150,43,.
 @media(prefers-reduced-motion:reduce){
   .flip-digit.flipping .fd-leaf-top,.flip-digit.flipping .fd-leaf-bot{animation:none;opacity:0}
   .timer-hourglass.is-flowing .hg-stream-line{animation:none}
+}
+/* ---------- Smoothness on phones ----------
+   The sticky topbar is the one surface the page scrolls *behind*, so its
+   backdrop blur re-rasters on every scroll frame — the single most
+   expensive effect on a small screen. On phones and touch-first devices
+   drop the blur and stand the bar on solid paper; the version tint still
+   paints over that paper, so each design keeps its colour. */
+@media(max-width:768px),(hover:none){
+  .topbar,html[data-version] .topbar{backdrop-filter:none;-webkit-backdrop-filter:none}
+  .topbar::before{content:"";position:absolute;inset:0;background:var(--paper);z-index:-1}
 }
 @media print{
   .flip-digits,.timer-hourglass{display:none!important}
