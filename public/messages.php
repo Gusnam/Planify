@@ -39,24 +39,34 @@ if ($method === 'GET' && !isset($_GET['with'])) {
         $cnx = getCnx();
 
         // Anyone the user has written to, plus anyone who wrote to them.
+        // Latest message per conversation is selected deterministically by
+        // (Date_created_Message DESC, id DESC) without non-aggregated GROUP BY columns.
         $stmt = $cnx->prepare(
             "SELECT u.id, u.username, u.first_name, u.last_name, u.avatar, u.verified, u.role,
-                    m.body AS last_body, m.Date_created_Message AS last_at, m.sender_id AS last_sender,
-                    (SELECT COUNT(*) FROM messages x
-                      WHERE x.sender_id = u.id AND x.recipient_id = ? AND x.read_at IS NULL) AS unread
-             FROM users u
-             JOIN (
-                SELECT CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS other_id,
-                       body, Date_created_Message, sender_id, MAX(id) AS mid
+                    last_msg.body AS last_body, last_msg.Date_created_Message AS last_at,
+                    last_msg.sender_id AS last_sender,
+                    COALESCE(unread_counts.unread, 0) AS unread
+             FROM (
+                SELECT id, sender_id, recipient_id, body, Date_created_Message,
+                       CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS other_id,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END
+                           ORDER BY Date_created_Message DESC, id DESC
+                       ) AS rn
                 FROM messages
                 WHERE sender_id = ? OR recipient_id = ?
-                GROUP BY other_id
-             ) last ON last.other_id = u.id
-             JOIN messages m ON m.id = last.mid
-             WHERE u.id <> ?
-             ORDER BY m.Date_created_Message DESC"
+             ) last_msg
+             JOIN users u ON u.id = last_msg.other_id
+             LEFT JOIN (
+                SELECT sender_id, COUNT(*) AS unread
+                FROM messages
+                WHERE recipient_id = ? AND read_at IS NULL
+                GROUP BY sender_id
+             ) unread_counts ON unread_counts.sender_id = u.id
+             WHERE last_msg.rn = 1 AND u.id <> ?
+             ORDER BY last_msg.Date_created_Message DESC, last_msg.id DESC"
         );
-        $stmt->execute([$userId, $userId, $userId, $userId, $userId]);
+        $stmt->execute([$userId, $userId, $userId, $userId, $userId, $userId]);
         $rows = $stmt->fetchAll();
 
         echo json_encode([
