@@ -15,7 +15,7 @@ function createTask($userId, $title, $description, $status, $priority, $dueDate,
 
         $stmt = $cnx->prepare($sql);
 
-        return $stmt->execute([
+        $ok = $stmt->execute([
             $userId,
             $title,
             $description,
@@ -25,6 +25,8 @@ function createTask($userId, $title, $description, $status, $priority, $dueDate,
             $category,
             $repeat
         ]);
+
+        return $ok ? (int) $cnx->lastInsertId() : false;
 
     } catch (PDOException $e) {
         error_log("Task creation failed: " . $e->getMessage());

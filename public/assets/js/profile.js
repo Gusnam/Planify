@@ -4,6 +4,62 @@ console.log("🔥 PROFILE.JS IS RUNNING!");
 // (a defer script can execute after the event on a fast reload).
 let profileHydrated = false;
 
+function applyUniversityProfileLocks(profileForm, user) {
+    if (!profileForm || !user) {
+        return;
+    }
+
+    const isUniversityAccount =
+        user.registration_type === 'university';
+    const savedUniversity = user.university || '';
+    // An account is only frozen once it actually carries a university —
+    // a university sign-up that never picked one must stay editable so
+    // the profile can be completed (the server allows that one save).
+    const frozen = isUniversityAccount && !!savedUniversity;
+
+    const emailField = profileForm.elements.namedItem('email');
+
+    if (emailField) {
+        emailField.readOnly = frozen;
+    }
+
+    // The University field is part of the profile for every account:
+    // normal accounts see it filled from their row (and may change it),
+    // frozen university accounts see it locked to the registered choice.
+    const universityField = profileForm.elements.namedItem('university');
+
+    if (universityField) {
+        const universityLabel = universityField.closest('label');
+
+        if (universityLabel) {
+            universityLabel.hidden = false;
+        }
+
+        if (savedUniversity) {
+            // Check whether the university already exists
+            const universityExists = Array.from(
+                universityField.options
+            ).some(option => option.value === savedUniversity);
+
+            // Add unsupported university if necessary
+            if (!universityExists) {
+                const option = document.createElement('option');
+                option.value = savedUniversity;
+                option.textContent = savedUniversity;
+                universityField.appendChild(option);
+            }
+
+            universityField.value = savedUniversity;
+        } else {
+            universityField.value = '';
+        }
+
+        universityField.disabled = frozen;
+    }
+}
+
+window.planifyApplyUniversityProfileLocks = applyUniversityProfileLocks;
+
 async function hydrateProfileForm() {
     if (profileHydrated) {
         return;
@@ -33,57 +89,9 @@ async function hydrateProfileForm() {
             return;
         }
 
-        
         const user = data.user;
 
-        const isUniversityAccount =
-            user.registration_type === 'university';
-        const savedUniversity = user.university || '';
-        // An account is only frozen once it actually carries a university —
-        // a university sign-up that never picked one must stay editable so
-        // the profile can be completed (the server allows that one save).
-        const frozen = isUniversityAccount && !!savedUniversity;
-
-        const emailField = profileForm.elements.namedItem('email');
-
-        if (emailField) {
-            emailField.readOnly = frozen;
-        }
-
-        // The University field is part of the profile for every account:
-        // normal accounts see it filled from their row (and may change it),
-        // frozen university accounts see it locked to the registered choice.
-        const universityField = profileForm.elements.namedItem('university');
-
-        if (universityField) {
-            const universityLabel = universityField.closest('label');
-
-            if (universityLabel) {
-                universityLabel.hidden = false;
-            }
-
-            if (savedUniversity) {
-                // Check whether the university already exists
-                const universityExists = Array.from(
-                    universityField.options
-                ).some(option => option.value === savedUniversity);
-
-                // Add unsupported university if necessary
-                if (!universityExists) {
-                    const option = document.createElement('option');
-                    option.value = savedUniversity;
-                    option.textContent = savedUniversity;
-                    universityField.appendChild(option);
-                }
-
-                universityField.value = savedUniversity;
-            } else {
-                universityField.value = '';
-            }
-
-            universityField.disabled = frozen;
-        }
-
+        applyUniversityProfileLocks(profileForm, user);
 
         // Populate profile fields
         const fields = {
@@ -153,6 +161,12 @@ async function bootProfileForm() {
     await waitForSessionAuth();
 
     if (document.documentElement.dataset.auth !== 'user') {
+        return;
+    }
+
+    // planify.js already loads the authenticated profile and applies the
+    // university locks above — skip the duplicate GET request.
+    if (window.__planifyProfileManaged) {
         return;
     }
 
