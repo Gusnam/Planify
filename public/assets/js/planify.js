@@ -114,13 +114,13 @@ const providers = [
 // Weekly hours shown on My Availability. `dow` is provider_availability's
 // day_of_week: 0 = Sunday .. 6 = Saturday (JavaScript Date.getDay()).
 const availability = [
-  {day:'Monday',dow:1,enabled:true,start:'09:00',end:'16:00'},
-  {day:'Tuesday',dow:2,enabled:true,start:'10:00',end:'18:00'},
-  {day:'Wednesday',dow:3,enabled:true,start:'09:00',end:'15:00'},
-  {day:'Thursday',dow:4,enabled:false,start:'09:00',end:'17:00'},
-  {day:'Friday',dow:5,enabled:true,start:'14:00',end:'18:00'},
-  {day:'Saturday',dow:6,enabled:false,start:'09:00',end:'12:00'},
-  {day:'Sunday',dow:0,enabled:false,start:'09:00',end:'12:00'}
+  {day:'Monday',dow:1,id:null,enabled:true,start:'09:00',end:'16:00',defaultStart:'09:00',defaultEnd:'16:00',multiBlock:false,blockCount:0,blocks:[]},
+  {day:'Tuesday',dow:2,id:null,enabled:true,start:'10:00',end:'18:00',defaultStart:'10:00',defaultEnd:'18:00',multiBlock:false,blockCount:0,blocks:[]},
+  {day:'Wednesday',dow:3,id:null,enabled:true,start:'09:00',end:'15:00',defaultStart:'09:00',defaultEnd:'15:00',multiBlock:false,blockCount:0,blocks:[]},
+  {day:'Thursday',dow:4,id:null,enabled:false,start:'09:00',end:'17:00',defaultStart:'09:00',defaultEnd:'17:00',multiBlock:false,blockCount:0,blocks:[]},
+  {day:'Friday',dow:5,id:null,enabled:true,start:'14:00',end:'18:00',defaultStart:'14:00',defaultEnd:'18:00',multiBlock:false,blockCount:0,blocks:[]},
+  {day:'Saturday',dow:6,id:null,enabled:false,start:'09:00',end:'12:00',defaultStart:'09:00',defaultEnd:'12:00',multiBlock:false,blockCount:0,blocks:[]},
+  {day:'Sunday',dow:0,id:null,enabled:false,start:'09:00',end:'12:00',defaultStart:'09:00',defaultEnd:'12:00',multiBlock:false,blockCount:0,blocks:[]}
 ];
 
 // Booked appointments — seeded demo meetings plus anything confirmed on the booking page.
@@ -195,6 +195,12 @@ function applyGuestIdentity(){
   if(firstName)firstName.value=nameParts[0]||'Planifier';
   const lastName=document.querySelector('#settings-form [name="last_name"]');
   if(lastName)lastName.value=nameParts.slice(1).join(' ');
+  if(typeof syncFullName==='function')syncFullName();
+  if(typeof syncBioCount==='function')syncBioCount();
+  if(typeof snapshotForm==='function'){
+    settingsInitial=snapshotForm();
+    settingsInitialBanner=document.querySelector('#banner-choices .banner-swatch.active')?.dataset.banner||'aurora';
+  }
 }
 
 //Gusnam: Apply the demo identity only when the visitor is not authenticated. This ensures that logged-in users see their own profile information, while guests see a generated identity.
@@ -808,8 +814,8 @@ function renderTasks(){
     board.innerHTML=`<div class="board-empty"><span class="be-mark" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span><div class="be-copy"><h2>Nothing planned yet.</h2><p>Your board fills up the moment you add something. Start with one task — you can drag it between columns after that.</p></div><button type="button" class="primary-button" data-new-task><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New task</button></div>`;
     const beBtn=board.querySelector('[data-new-task]');
     if(beBtn)beBtn.addEventListener('click',()=>openModal('#task-modal'));
-  }else board.innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu" aria-label="Options"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${task.title}, ${task.priority} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${task.category}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${task.title}</h3><p>${task.description}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p class="column-empty">No tasks here</p>'}</section>`).join('');
-  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${task.title}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" name="row-status-${task.id}" aria-label="Status for ${task.title}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button class="card-menu" data-delete-task="${task.id}">Delete</button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
+  }else board.innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu" aria-label="Options"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${task.title}, ${task.priority} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${task.category}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${task.title}</h3><p>${task.description}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><button type="button" class="card-menu" data-edit-task="${task.id}" aria-label="Edit ${task.title}">Edit</button><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p class="column-empty">No tasks here</p>'}</section>`).join('');
+  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${task.title}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" name="row-status-${task.id}" aria-label="Status for ${task.title}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button type="button" class="card-menu" data-edit-task="${task.id}">Edit</button> <button class="card-menu" data-delete-task="${task.id}">Delete</button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
   // FLIP: play the position changes captured before the re-render
   if(!reduceMotion)document.querySelectorAll('#kanban .kanban-card[data-task-id]').forEach(c=>{
     if(!c.animate)return;
@@ -829,19 +835,97 @@ function renderTasks(){
 
 /* ---- recurring tasks: completing a weekly task schedules next week's copy ---- */
 let recurringSeq=0;
+function refreshTaskViews(){
+  renderTasks();
+  buildCalendar();
+  renderInsights();
+}
+function persistTaskUpdate(task, status){
+  return taskApi('update', {
+    id: String(task.id),
+    title: task.title,
+    description: (task.description || '').trim() || 'No description added.',
+    status: toDatabaseStatus(status),
+    priority: toDatabasePriority(task.priority),
+    due_date: task.deadline,
+    category: task.category || 'Study',
+    repeat: task.repeat ? '1' : '0'
+  });
+}
 function spawnRecurring(task){
   if(!task||!task.repeat)return null;
   const spawned=CORE.recurringCopy(task,Date.now()+(recurringSeq++));
+  spawned.description=(spawned.description||'').trim()||'No description added.';
+  spawned.repeat=Boolean(spawned.repeat);
+  if(tasks.some(t=>t.spawnedBy===task.id&&t.deadline===spawned.deadline&&t.title===spawned.title)){
+    return null;
+  }
   tasks.push(spawned);
-  createTaskOnServer(spawned);
+  if(tasksAreRemote){
+    const sentStatus=spawned.status;
+    spawned.serverPending=true;
+    spawned._tempId=true;
+    spawned._create=taskApi('create',{
+      title:spawned.title,
+      description:spawned.description,
+      due_date:spawned.deadline,
+      priority:toDatabasePriority(spawned.priority),
+      status:toDatabaseStatus(sentStatus),
+      category:spawned.category||'Study',
+      repeat:spawned.repeat?'1':'0'
+    }).then(data=>{
+      const realId=Number(data&&data.id);
+      if(!realId||realId<1){
+        throw new Error('Server did not return a valid task ID.');
+      }
+      spawned.id=realId;
+      spawned._tempId=false;
+      spawned.serverPending=false;
+      if(!spawned._cancelled){
+        refreshTaskViews();
+        if(spawned.status!==sentStatus){
+          persistTaskUpdate(spawned,spawned.status).catch(error=>{
+            spawned.status=sentStatus;
+            refreshTaskViews();
+            showToast('Could not save task status: '+error.message);
+          });
+        }
+      }
+      return realId;
+    }).catch(error=>{
+      spawned.serverPending=false;
+      const i=tasks.indexOf(spawned);
+      if(i>-1)tasks.splice(i,1);
+      refreshTaskViews();
+      if(!spawned._cancelled){
+        showToast('Could not schedule recurring task: '+error.message);
+      }
+      return null;
+    });
+  }
   return spawned;
 }
-function unspawnRecurring(spawned){
-  if(!spawned)return;
+async function unspawnRecurring(spawned){
+  if(!spawned||spawned._unspawning)return;
+  spawned._unspawning=true;
+  spawned._cancelled=true;
   const i=tasks.indexOf(spawned);
   if(i>-1)tasks.splice(i,1);
-  // undoing a completion must not leave next week's copy behind on the server
-  deleteTaskOnServer(spawned);
+  if(!tasksAreRemote)return;
+  let id=spawned._tempId?null:spawned.id;
+  if(spawned.serverPending&&spawned._create){
+    id=await spawned._create;
+  }
+  if(!id||spawned._tempId)return;
+  try{
+    await taskApi('delete',{id:String(id)});
+  }catch(error){
+    if(!tasks.includes(spawned))tasks.push(spawned);
+    spawned._unspawning=false;
+    spawned._cancelled=false;
+    refreshTaskViews();
+    showToast('Could not remove recurring copy: '+error.message);
+  }
 }
 
 /* Task transition function (Updated By Gusnam)*/
@@ -853,30 +937,26 @@ function transitionTask(task, nextStatus, message) {
   }
 
   task.status = nextStatus;
-  renderTasks();
-
-  // Save the new status in the database for logged-in users.
-  if (tasksAreRemote) {
-    taskApi('update', {
-      id: String(task.id),
-      title: task.title,
-      description: task.description || 'No description added.',
-      status: toDatabaseStatus(nextStatus),
-      priority: toDatabasePriority(task.priority),
-      due_date: task.deadline,
-      category: task.category || 'Study',
-      repeat: task.repeat ? '1' : '0'
-    }).catch(error => {
-      task.status = prev;
-      renderTasks();
-      showToast('Could not save task status: ' + error.message);
-    });
-
-  }
 
   const spawned = nextStatus === 'Completed'
     ? spawnRecurring(task)
     : null;
+
+  let undone = false;
+
+  // Save the new status in the database for logged-in users (never with a temp ID).
+  if (tasksAreRemote && !task.serverPending && !task._tempId) {
+    persistTaskUpdate(task, nextStatus).catch(error => {
+      if (undone) return;
+      undone = true;
+      task.status = prev;
+      unspawnRecurring(spawned);
+      refreshTaskViews();
+      showToast('Could not save task status: ' + error.message);
+    });
+  }
+
+  refreshTaskViews();
 
   if (nextStatus === 'Completed') {
     playTaskSound();
@@ -892,11 +972,20 @@ function transitionTask(task, nextStatus, message) {
     changed: true,
     message: finalMessage,
     undo: () => {
+      if (undone) return;
+      undone = true;
       task.status = prev;
       unspawnRecurring(spawned);
-      renderTasks();
+      refreshTaskViews();
 
-      // The next step will also persist undo actions.
+      if (tasksAreRemote && !task.serverPending && !task._tempId) {
+        persistTaskUpdate(task, prev).catch(error => {
+          undone = false;
+          task.status = nextStatus;
+          refreshTaskViews();
+          showToast('Could not undo task status: ' + error.message);
+        });
+      }
     }
   };
 }
@@ -904,7 +993,7 @@ function transitionTask(task, nextStatus, message) {
 /* Removes a task from the board — the row's Delete button and the drag
    zone below the kanban both land here, so guests get an undoable local
    delete and signed-in users get the server round-trip. */
-function removeTaskById(id){
+async function removeTaskById(id){
   const index = tasks.findIndex(t => t.id === Number(id));
 
   if (index === -1) return;
@@ -912,7 +1001,13 @@ function removeTaskById(id){
   const removed = tasks[index];
 
   if (tasksAreRemote) {
-    taskApi('delete', { id: String(removed.id) })
+    let targetId = removed._tempId ? null : removed.id;
+    if (removed.serverPending && removed._create) {
+      targetId = await removed._create;
+    }
+    if (!targetId || removed._tempId) return;
+
+    taskApi('delete', { id: String(targetId) })
       .then(async () => {
         await loadTasksFromDatabase();
         showToast('Task deleted');
@@ -920,11 +1015,11 @@ function removeTaskById(id){
       .catch(error => showToast(error.message));
   } else {
     tasks.splice(index, 1);
-    renderTasks();
+    refreshTaskViews();
 
     showToast('Task deleted', () => {
       tasks.splice(index, 0, removed);
-      renderTasks();
+      refreshTaskViews();
     });
   }
 }
@@ -932,6 +1027,11 @@ function removeTaskById(id){
 document.addEventListener('click',e=>{
   const complete=e.target.closest('[data-complete]');
   if(complete){const task=tasks.find(t=>t.id===Number(complete.dataset.complete));if(task){const next=task.status==='Completed'?'To do':'Completed';const t=transitionTask(task,next,next==='Completed'?'Task completed — nice work!':'Task moved back to your list');if(t.changed)showToast(t.message,t.undo);}}
+
+  const edit = e.target.closest('[data-edit-task]');
+  if (edit) {
+    openEditTaskModal(edit.dataset.editTask);
+  }
 
   // delete task (Updated By Gusnam)
   const del = e.target.closest('[data-delete-task]');
@@ -1044,8 +1144,51 @@ document.querySelector('#priority-filter').addEventListener('change',renderTasks
 document.querySelector('#task-sort')?.addEventListener('change',renderTasks);
 document.querySelectorAll('[data-task-view]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-task-view]').forEach(b=>b.classList.toggle('active',b===btn));document.querySelector('#kanban').hidden=btn.dataset.taskView==='list';document.querySelector('#task-table-wrap').hidden=btn.dataset.taskView!=='list';}));
 
+let editingTaskId=null;
+function resetTaskModal(){
+  editingTaskId=null;
+  const form=document.querySelector('#task-form');
+  if(form)form.reset();
+  const eyebrow=document.querySelector('#task-modal .modal-head .eyebrow');
+  if(eyebrow)eyebrow.textContent='Create';
+  const heading=document.querySelector('#task-modal-title');
+  if(heading)heading.textContent='New task';
+  const submitBtn=document.querySelector('#task-form .modal-actions .primary-button');
+  if(submitBtn)submitBtn.textContent='Create task';
+}
+function openEditTaskModal(id){
+  const task=tasks.find(t=>t.id===Number(id));
+  if(!task)return;
+  if(task.serverPending||task._tempId){
+    showToast('Task is still saving — please try again in a moment');
+    return;
+  }
+  editingTaskId=task.id;
+  document.querySelector('#new-task-title').value=task.title||'';
+  document.querySelector('#new-task-description').value=task.description||'';
+  document.querySelector('#new-task-deadline').value=task.deadline||'';
+  document.querySelector('#new-task-priority').value=task.priority||'Medium';
+  document.querySelector('#new-task-status').value=task.status||'To do';
+  const catEl=document.querySelector('#new-task-category');
+  if(catEl)catEl.value=task.category||'Study';
+  const repEl=document.querySelector('#new-task-repeat');
+  if(repEl)repEl.checked=Boolean(task.repeat);
+  const eyebrow=document.querySelector('#task-modal .modal-head .eyebrow');
+  if(eyebrow)eyebrow.textContent='Edit';
+  const heading=document.querySelector('#task-modal-title');
+  if(heading)heading.textContent='Edit task';
+  const submitBtn=document.querySelector('#task-form .modal-actions .primary-button');
+  if(submitBtn)submitBtn.textContent='Save changes';
+  openModal('#task-modal');
+}
 function openModal(id){document.querySelector(id).hidden=false;document.body.style.overflow='hidden'}
-function closeModals(){document.querySelectorAll('.modal').forEach(m=>m.hidden=true);document.body.style.overflow=''}
+function closeModals(){
+  const taskModal=document.querySelector('#task-modal');
+  const shouldResetTask=editingTaskId!==null||(taskModal&&!taskModal.hidden);
+  document.querySelectorAll('.modal').forEach(m=>m.hidden=true);
+  document.body.style.overflow='';
+  if(shouldResetTask)resetTaskModal();
+}
 
 /* HoldToConfirm (lab) — destructive actions replace the native confirm()
    with a 1.6-second press-and-hold. Pointer and keyboard both work; the
@@ -1110,7 +1253,7 @@ function holdToConfirm({title,message,confirmLabel='Hold to confirm'}){
    focus restore), so no interaction ever leaves the page for a
    Chrome-styled dialog. Resolves with the entered value, or null on
    cancel. */
-function askPrompt({eyebrow='Planify',title,message='',label='Value',field='text',value='',placeholder='',min=null,max=null,options=null,confirmLabel='Continue'}){
+function askPrompt({eyebrow='Planify',title,message='',hint='',onOpen=null,label='Value',field='text',value='',placeholder='',min=null,max=null,options=null,confirmLabel='Continue'}){
   return new Promise(resolve=>{
     const prevFocus=document.activeElement;
     const wrap=document.createElement('div');
@@ -1125,7 +1268,8 @@ function askPrompt({eyebrow='Planify',title,message='',label='Value',field='text
       const bounds=(min!==null?` min="${min}"`:'')+(max!==null?` max="${max}"`:'');
       control=`<input id="${inputId}" type="${type}" value="${escapeHTML(String(value))}" placeholder="${escapeHTML(placeholder)}" autocomplete="off"${bounds}${field==='number'?' inputmode="numeric"':''}>`;
     }
-    wrap.innerHTML=`<div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="ask-modal-title"><div class="modal-head"><div><p class="eyebrow">${escapeHTML(eyebrow)}</p><h2 id="ask-modal-title">${escapeHTML(title)}</h2></div><button type="button" data-ask-cancel aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>${message?`<p class="hold-note">${escapeHTML(message)}</p>`:''}<form id="ask-form"><label>${escapeHTML(label)}${control}</label><div class="modal-actions"><button type="button" class="secondary-button" data-ask-cancel>Cancel</button><button type="submit" class="primary-button">${escapeHTML(confirmLabel)}</button></div></form></section>`;
+    const hintHtml=(hint||typeof onOpen==='function')?`<p class="field-hint" data-ask-hint style="margin:0 0 14px;line-height:1.5"${hint?'':' hidden'}>${escapeHTML(hint)}</p>`:'';
+    wrap.innerHTML=`<div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="ask-modal-title"><div class="modal-head"><div><p class="eyebrow">${escapeHTML(eyebrow)}</p><h2 id="ask-modal-title">${escapeHTML(title)}</h2></div><button type="button" data-ask-cancel aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>${message?`<p class="hold-note">${escapeHTML(message)}</p>`:''}${hintHtml}<form id="ask-form"><label>${escapeHTML(label)}${control}</label><div class="modal-actions"><button type="button" class="secondary-button" data-ask-cancel>Cancel</button><button type="submit" class="primary-button">${escapeHTML(confirmLabel)}</button></div></form></section>`;
     document.body.appendChild(wrap);
     document.body.style.overflow='hidden';
     const close=val=>{
@@ -1141,6 +1285,9 @@ function askPrompt({eyebrow='Planify',title,message='',label='Value',field='text
     wrap.querySelectorAll('[data-ask-cancel]').forEach(b=>b.addEventListener('click',()=>close(null)));
     wrap.querySelector('.modal-backdrop').addEventListener('click',()=>close(null));
     wrap.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close(null)}});
+    if(typeof onOpen==='function'){
+      try{onOpen(wrap);}catch(err){}
+    }
     wrap.querySelector('#'+inputId).focus();
   });
 }
@@ -1150,8 +1297,13 @@ document.querySelectorAll('[data-close-modal]').forEach(b=>b.addEventListener('c
 
 
 // new task form: validate, send to API, refresh board, reset form, close modal, show toast (By Gusnam)
+let savingTask = false;
 document.querySelector('#task-form').addEventListener('submit', async e => {
   e.preventDefault();
+  if (savingTask) return;
+  savingTask = true;
+  const submitBtn = e.target.querySelector('.modal-actions .primary-button');
+  if (submitBtn) submitBtn.disabled = true;
 
   const title = document.querySelector('#new-task-title').value.trim();
   const description =
@@ -1166,6 +1318,72 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
 
 
   try {
+    if (editingTaskId !== null) {
+      const existing = tasks.find(t => t.id === Number(editingTaskId));
+      if (!existing) {
+        closeModals();
+        showToast('Task not found.');
+        return;
+      }
+
+      const prevStatus = existing.status;
+      const becameCompleted = prevStatus !== 'Completed' && status === 'Completed';
+
+      if (!tasksAreRemote) {
+        existing.title = title;
+        existing.description = description;
+        existing.deadline = deadline;
+        existing.priority = priority;
+        existing.status = status;
+        existing.category = category;
+        existing.repeat = Boolean(repeat);
+
+        const spawned = becameCompleted && existing.repeat
+          ? spawnRecurring(existing)
+          : null;
+
+        closeModals();
+        refreshTaskViews();
+        showToast(spawned
+          ? 'Task updated — next week’s copy is scheduled'
+          : 'Task updated in guest mode');
+        return;
+      }
+
+      if (existing.serverPending || existing._tempId) {
+        showToast('Task is still saving — please try again in a moment');
+        return;
+      }
+
+      await taskApi('update', {
+        id: String(existing.id),
+        title,
+        description,
+        due_date: deadline,
+        priority: toDatabasePriority(priority),
+        status: toDatabaseStatus(status),
+        category,
+        repeat: String(repeat)
+      });
+
+      await loadTasksFromDatabase();
+
+      let spawned = null;
+      if (becameCompleted && Boolean(repeat)) {
+        const reloaded = tasks.find(t => t.id === existing.id);
+        if (reloaded) {
+          spawned = spawnRecurring(reloaded);
+          if (spawned) refreshTaskViews();
+        }
+      }
+
+      closeModals();
+      showToast(spawned
+        ? 'Task updated — next week’s copy is scheduled'
+        : 'Task updated successfully');
+      return;
+    }
+
     if (!tasksAreRemote) {
       tasks.unshift({
         id: Date.now(),
@@ -1175,7 +1393,7 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
         priority,
         status,
         category,
-        repeat
+        repeat: Boolean(repeat)
       });
 
       e.target.reset();
@@ -1204,6 +1422,9 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
     showToast('Task created successfully');
   } catch (error) {
     showToast(error.message);
+  } finally {
+    savingTask = false;
+    if (submitBtn) submitBtn.disabled = false;
   }
 });
 
@@ -1601,68 +1822,587 @@ document.querySelector('#provider-chips').addEventListener('click',e=>{
 });
 
 /* ============================================================
-   AVAILABILITY PERSISTENCE — My Availability posts the whole week
-   to availability.php (one row per weekday, 0 = Sunday).
+   AVAILABILITY PERSISTENCE — My Availability persists weekly
+   provider schedules through controllers/AvailabilityController.php.
    ============================================================ */
-function renderAvailability(){document.querySelector('#availability-days').innerHTML=availability.map((d,i)=>`<div class="availability-day"><strong>${d.day}</strong><label class="switch-row"><input data-day-toggle="${i}" type="checkbox" name="day-enabled-${i}" ${d.enabled?'checked':''} aria-label="Enable ${d.day}"><span></span></label><div class="hours"><input type="time" data-day-time="${i}" data-part="start" name="day-${i}-start" value="${d.start}" aria-label="${d.day} start time" ${d.enabled?'':'disabled style="opacity:.4"'}><span>to</span><input type="time" data-day-time="${i}" data-part="end" name="day-${i}-end" value="${d.end}" aria-label="${d.day} end time" ${d.enabled?'':'disabled style="opacity:.4"'}></div><button class="remove-hour" aria-label="Remove ${d.day} hours"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>`).join('')}
+const AVAILABILITY_API = '../controllers/AvailabilityController.php';
+const availabilityInFlight = new Set();
 
-/* Merges the stored week into the seven slots above. Days the server has not
-   seen yet keep the demo hours, so a provider opens a sensible schedule and
-   their first save persists all seven rows. */
-async function loadAvailability(){
-  if(!isSignedIn()||!(AUTH.permissions&&AUTH.permissions.manageOffers))return;
-  try{
-    const res=await fetch('availability.php',{credentials:'same-origin'});
-    if(res.status!==200)return;
-    const data=await res.json();
-    if(!data.success||!Array.isArray(data.days))return;
-    data.days.forEach(row=>{
-      const slot=availability.find(d=>d.dow===row.day);
-      if(slot){slot.enabled=!!row.enabled;slot.start=row.start;slot.end=row.end;}
-    });
-    renderAvailability();
-  }catch(err){/* offline — the demo week stays up */}
+function canManageAvailability(){
+  return isSignedIn() && Boolean(AUTH.permissions && (AUTH.permissions.ownAvailability || AUTH.permissions.manageOffers));
 }
 
-async function saveAvailability(){
-  /* the demo week still toasts for guests, it just has nowhere to go */
-  if(!isSignedIn()||!(AUTH.permissions&&AUTH.permissions.manageOffers)){
+function normalizeAvailabilityTime(value, fallback = '09:00'){
+  if(typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  const match = trimmed.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+  return match ? `${match[1]}:${match[2]}` : fallback;
+}
+
+function resetAvailabilityToEmpty(){
+  availability.forEach(slot => {
+    slot.id = null;
+    slot.enabled = false;
+    slot.start = slot.defaultStart;
+    slot.end = slot.defaultEnd;
+    slot.multiBlock = false;
+    slot.blockCount = 0;
+    slot.blocks = [];
+  });
+}
+
+function snapshotAvailabilitySlot(slot){
+  return {
+    id: slot.id,
+    enabled: slot.enabled,
+    start: slot.start,
+    end: slot.end,
+    multiBlock: slot.multiBlock,
+    blockCount: slot.blockCount,
+    blocks: Array.isArray(slot.blocks) ? slot.blocks.map(b => ({ ...b })) : []
+  };
+}
+
+function restoreAvailabilitySlot(slot, prev){
+  if(!slot || !prev) return;
+  slot.id = prev.id;
+  slot.enabled = prev.enabled;
+  slot.start = prev.start;
+  slot.end = prev.end;
+  slot.multiBlock = prev.multiBlock;
+  slot.blockCount = prev.blockCount;
+  slot.blocks = prev.blocks;
+}
+
+async function availabilityApi(method = 'GET', payload = null, query = ''){
+  const opts = { method, credentials: 'same-origin' };
+  if(payload !== null && method !== 'GET'){
+    opts.headers = { 'Content-Type': 'application/json' };
+    opts.body = JSON.stringify(payload);
+  }
+  const res = await fetch(`${AVAILABILITY_API}${query}`, opts);
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok && Boolean(data.success), status: res.status, data };
+}
+
+function renderAvailability(){
+  const container = document.querySelector('#availability-days');
+  if(!container) return;
+  const remoteMode = canManageAvailability();
+  container.innerHTML = availability.map((d,i)=>{
+    const busy = availabilityInFlight.has(d.dow);
+    const locked = d.multiBlock || busy;
+    const inputsDisabled = locked || !d.enabled;
+    const removeDisabled = locked || (remoteMode ? d.id === null : !d.enabled);
+    let warningHtml = '';
+    if(d.multiBlock){
+      const summary = d.blocks.map(b => `${b.start}–${b.end}${b.enabled ? '' : ' (inactive)'}`).join(', ');
+      warningHtml = `<small class="field-hint" data-day-warning="${i}" style="grid-column:1 / -1;margin-top:0;color:var(--red,#b91c1c)">${d.blockCount} saved blocks (${escapeHTML(summary)}) — protected from single-row edits.</small>`;
+    }
+    return `<div class="availability-day" data-day-index="${i}"${d.id !== null ? ` data-availability-id="${d.id}"` : ''}${d.multiBlock ? ' data-multi-block="true"' : ''}><strong>${d.day}</strong><label class="switch-row"><input data-day-toggle="${i}" type="checkbox" name="day-enabled-${i}" ${d.enabled?'checked':''} ${locked?'disabled':''} aria-label="Enable ${d.day}"><span></span></label><div class="hours"><input type="time" data-day-time="${i}" data-part="start" name="day-${i}-start" value="${d.start}" aria-label="${d.day} start time" ${inputsDisabled?'disabled style="opacity:.4"':''}><span>to</span><input type="time" data-day-time="${i}" data-part="end" name="day-${i}-end" value="${d.end}" aria-label="${d.day} end time" ${inputsDisabled?'disabled style="opacity:.4"':''}></div><button type="button" class="remove-hour" data-day-remove="${i}" aria-label="Remove ${d.day} hours" ${removeDisabled?'disabled style="opacity:.35"':''}><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>${warningHtml}</div>`;
+  }).join('');
+}
+
+/* Hydrates the seven weekday rows from MariaDB via AvailabilityController.php.
+   Signed-in providers with zero saved records start with all seven days
+   inactive (never presenting demo defaults as persisted database rows). */
+async function loadAvailability(options = {}){
+  if(!canManageAvailability()) return;
+  const silentError = Boolean(options && options.silentError);
+  try{
+    const { ok, status, data } = await availabilityApi('GET');
+    if(!ok || !Array.isArray(data.availability)){
+      resetAvailabilityToEmpty();
+      unavailabilityPeriods = [];
+      unavailabilityLoadError = data.message || 'Could not load your availability.';
+      renderAvailability();
+      renderUnavailability();
+      if(!silentError && status !== 401){
+        showToast(data.message || 'Could not load your availability');
+      }
+      return;
+    }
+    resetAvailabilityToEmpty();
+    const byDow = new Map();
+    data.availability.forEach(row => {
+      const dow = Number(row.day_of_week);
+      if(!Number.isInteger(dow) || dow < 0 || dow > 6) return;
+      if(!byDow.has(dow)) byDow.set(dow, []);
+      byDow.get(dow).push(row);
+    });
+    availability.forEach(slot => {
+      const rows = byDow.get(slot.dow) || [];
+      if(rows.length === 1){
+        const row = rows[0];
+        slot.id = Number(row.id);
+        slot.enabled = Boolean(row.is_active);
+        slot.start = normalizeAvailabilityTime(row.start_time, slot.defaultStart);
+        slot.end = normalizeAvailabilityTime(row.end_time, slot.defaultEnd);
+        slot.multiBlock = false;
+        slot.blockCount = 1;
+        slot.blocks = [{ id: slot.id, start: slot.start, end: slot.end, enabled: slot.enabled }];
+      } else if(rows.length > 1){
+        slot.id = null;
+        slot.multiBlock = true;
+        slot.blockCount = rows.length;
+        slot.blocks = rows.map(row => ({
+          id: Number(row.id),
+          start: normalizeAvailabilityTime(row.start_time, slot.defaultStart),
+          end: normalizeAvailabilityTime(row.end_time, slot.defaultEnd),
+          enabled: Boolean(row.is_active)
+        }));
+        slot.enabled = slot.blocks.some(b => b.enabled);
+        slot.start = slot.blocks[0].start;
+        slot.end = slot.blocks[0].end;
+      }
+    });
+    if(Array.isArray(data.unavailability)){
+      unavailabilityPeriods = data.unavailability.map(normalizeUnavailabilityRow);
+      unavailabilityLoadError = '';
+    }
+    renderAvailability();
+    renderUnavailability();
+  }catch(err){
+    resetAvailabilityToEmpty();
+    unavailabilityPeriods = [];
+    unavailabilityLoadError = 'Could not reach the server to load availability.';
+    renderAvailability();
+    renderUnavailability();
+    if(!silentError){
+      showToast('Could not reach the server to load availability');
+    }
+  }
+}
+
+async function saveAvailability(index, prevState){
+  const slot = availability[index];
+  if(!slot) return;
+
+  /* Guest mode keeps the local demo week without calling backend APIs. */
+  if(!canManageAvailability()){
     showToast('Availability updated');
     return;
   }
-  const days=availability.map(d=>({day:d.dow,enabled:!!d.enabled,start:d.start,end:d.end}));
+
+  if(slot.multiBlock){
+    restoreAvailabilitySlot(slot, prevState);
+    renderAvailability();
+    showToast('This weekday has multiple saved blocks and is protected from single-row edits');
+    return;
+  }
+
+  if(slot.start >= slot.end){
+    restoreAvailabilitySlot(slot, prevState);
+    renderAvailability();
+    showToast('End time must be after the start time');
+    return;
+  }
+
+  if(availabilityInFlight.has(slot.dow)){
+    restoreAvailabilitySlot(slot, prevState);
+    renderAvailability();
+    return;
+  }
+
+  availabilityInFlight.add(slot.dow);
+  renderAvailability();
+  let shouldReload = false;
   try{
-    const res=await fetch('availability.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({days})});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok||!data.success){showToast(data.message||'Could not save your availability');return;}
-    showToast(data.message||'Availability updated');
-  }catch(err){showToast('Could not reach the server');}
+    const isCreate = slot.id === null;
+    const payload = isCreate
+      ? {
+          action: 'create_availability',
+          day_of_week: slot.dow,
+          start_time: slot.start,
+          end_time: slot.end,
+          is_active: Boolean(slot.enabled)
+        }
+      : {
+          action: 'update_availability',
+          id: slot.id,
+          day_of_week: slot.dow,
+          start_time: slot.start,
+          end_time: slot.end,
+          is_active: Boolean(slot.enabled)
+        };
+
+    const { ok, status, data } = await availabilityApi('POST', payload);
+    if(!ok){
+      restoreAvailabilitySlot(slot, prevState);
+      showToast(data.message || 'Could not save your availability');
+      if(status === 404 || status === 409){
+        shouldReload = true;
+      }
+    } else {
+      const saved = data.availability || null;
+      const savedId = saved && saved.id !== undefined ? Number(saved.id) : Number(data.id);
+      if(Number.isInteger(savedId) && savedId > 0){
+        slot.id = savedId;
+      }
+      if(saved){
+        slot.enabled = Boolean(saved.is_active);
+        slot.start = normalizeAvailabilityTime(saved.start_time, slot.start);
+        slot.end = normalizeAvailabilityTime(saved.end_time, slot.end);
+      }
+      slot.multiBlock = false;
+      slot.blockCount = slot.id !== null ? 1 : 0;
+      slot.blocks = slot.id !== null ? [{ id: slot.id, start: slot.start, end: slot.end, enabled: slot.enabled }] : [];
+      showToast(data.message || (isCreate ? 'Availability saved' : 'Availability updated'));
+    }
+  }catch(err){
+    restoreAvailabilitySlot(slot, prevState);
+    showToast('Could not reach the server');
+  }finally{
+    availabilityInFlight.delete(slot.dow);
+    renderAvailability();
+  }
+  if(shouldReload){
+    await loadAvailability({ silentError: true });
+  }
+}
+
+async function deleteAvailabilityDay(index){
+  const slot = availability[index];
+  if(!slot) return;
+
+  if(!canManageAvailability()){
+    if(!slot.enabled) return;
+    slot.enabled = false;
+    renderAvailability();
+    showToast('Availability removed');
+    return;
+  }
+
+  if(slot.multiBlock){
+    showToast('This weekday has multiple saved blocks and is protected from single-row edits');
+    return;
+  }
+
+  if(slot.id === null) return;
+  if(availabilityInFlight.has(slot.dow)) return;
+
+  const prevState = snapshotAvailabilitySlot(slot);
+  availabilityInFlight.add(slot.dow);
+  renderAvailability();
+  let shouldReload = false;
+  try{
+    const { ok, status, data } = await availabilityApi('POST', {
+      action: 'delete_availability',
+      id: slot.id
+    });
+    if(!ok){
+      restoreAvailabilitySlot(slot, prevState);
+      showToast(data.message || 'Could not delete availability schedule');
+      if(status === 404 || status === 409){
+        shouldReload = true;
+      }
+    } else {
+      slot.id = null;
+      slot.enabled = false;
+      slot.start = slot.defaultStart;
+      slot.end = slot.defaultEnd;
+      slot.multiBlock = false;
+      slot.blockCount = 0;
+      slot.blocks = [];
+      showToast(data.message || 'Availability schedule deleted');
+    }
+  }catch(err){
+    restoreAvailabilitySlot(slot, prevState);
+    showToast('Could not reach the server');
+  }finally{
+    availabilityInFlight.delete(slot.dow);
+    renderAvailability();
+  }
+  if(shouldReload){
+    await loadAvailability({ silentError: true });
+  }
 }
 
 document.querySelector('#availability-days').addEventListener('change',e=>{
   const toggle=e.target.closest('[data-day-toggle]');
   if(toggle){
-    availability[Number(toggle.dataset.dayToggle)].enabled=toggle.checked;
+    const idx=Number(toggle.dataset.dayToggle);
+    const day=availability[idx];
+    if(!day)return;
+    if(day.multiBlock){
+      renderAvailability();
+      showToast('This weekday has multiple saved blocks and is protected from single-row edits');
+      return;
+    }
+    if(availabilityInFlight.has(day.dow)){
+      renderAvailability();
+      return;
+    }
+    const prevState=snapshotAvailabilitySlot(day);
+    day.enabled=toggle.checked;
     renderAvailability();
-    saveAvailability();
+    saveAvailability(idx,prevState);
     return;
   }
   const time=e.target.closest('[data-day-time]');
   if(!time)return;
-  const day=availability[Number(time.dataset.dayTime)];
+  const idx=Number(time.dataset.dayTime);
+  const day=availability[idx];
   if(!day||!time.value)return;
+  if(day.multiBlock){
+    renderAvailability();
+    showToast('This weekday has multiple saved blocks and is protected from single-row edits');
+    return;
+  }
+  if(availabilityInFlight.has(day.dow)){
+    renderAvailability();
+    return;
+  }
   const part=time.dataset.part==='end'?'end':'start';
-  const previous=day[part];
+  const prevState=snapshotAvailabilitySlot(day);
   day[part]=time.value;
   if(day.start>=day.end){
     // reject it the way the slot form does, and put the old hours back
-    day[part]=previous;
+    restoreAvailabilitySlot(day,prevState);
     showToast('End time must be after the start time');
     renderAvailability();
     return;
   }
-  saveAvailability();
+  saveAvailability(idx,prevState);
 });
+
+document.querySelector('#availability-days').addEventListener('click',e=>{
+  const removeBtn=e.target.closest('[data-day-remove]');
+  if(!removeBtn||removeBtn.disabled)return;
+  deleteAvailabilityDay(Number(removeBtn.dataset.dayRemove));
+});
+
+/* ============================================================
+   UNAVAILABILITY PERSISTENCE — Provider time-off exceptions
+   managed through controllers/AvailabilityController.php.
+   ============================================================ */
+let unavailabilityPeriods = [];
+let unavailabilityCreating = false;
+const unavailabilityDeleting = new Set();
+let unavailabilityLoadError = '';
+
+function normalizeUnavailabilityRow(row){
+  return {
+    id: Number(row.id),
+    providerId: Number(row.provider_id || 0),
+    start: String(row.start_datetime || ''),
+    end: String(row.end_datetime || ''),
+    reason: row.reason === null || row.reason === undefined ? '' : String(row.reason)
+  };
+}
+
+function formatUnavailabilityDatetime(value){
+  if(typeof value !== 'string') return '';
+  const trimmed = value.trim().replace('T', ' ');
+  return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(trimmed) ? trimmed.slice(0, 16) : trimmed;
+}
+
+function parseUnavailabilityInput(raw){
+  if(typeof raw !== 'string') return null;
+  const match = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if(!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] ? Number(match[6]) : 0;
+  const dt = new Date(year, month - 1, day, hour, minute, second, 0);
+  if(
+    dt.getFullYear() !== year ||
+    dt.getMonth() !== month - 1 ||
+    dt.getDate() !== day ||
+    dt.getHours() !== hour ||
+    dt.getMinutes() !== minute
+  ){
+    return null;
+  }
+  return {
+    api: `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}`,
+    ms: dt.getTime()
+  };
+}
+
+function renderUnavailability(){
+  const list = document.querySelector('#unavailability-list');
+  const statusEl = document.querySelector('#unavail-status');
+  if(!list) return;
+
+  if(statusEl){
+    if(unavailabilityLoadError && canManageAvailability()){
+      statusEl.textContent = unavailabilityLoadError;
+      statusEl.hidden = false;
+    } else {
+      statusEl.textContent = '';
+      statusEl.hidden = true;
+    }
+  }
+
+  if(!canManageAvailability()){
+    list.innerHTML = '<p class="field-hint">Sign in as a service provider to manage unavailable periods.</p>';
+    return;
+  }
+
+  if(!unavailabilityPeriods.length){
+    list.innerHTML = '<p class="field-hint">No unavailable periods scheduled.</p>';
+    return;
+  }
+
+  list.innerHTML = unavailabilityPeriods.map(p => {
+    const busy = unavailabilityDeleting.has(p.id);
+    const range = `${formatUnavailabilityDatetime(p.start)} to ${formatUnavailabilityDatetime(p.end)}`;
+    const reasonHtml = p.reason
+      ? `<small class="field-hint" style="margin-top:2px">${escapeHTML(p.reason)}</small>`
+      : '<small class="field-hint" style="margin-top:2px">No reason provided</small>';
+    return `<div data-unavailability-id="${p.id}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--rule)"><div><strong style="font-size:.82rem">${escapeHTML(range)}</strong>${reasonHtml}</div><button type="button" class="remove-hour" data-unavail-delete="${p.id}" aria-label="Delete unavailable period ${escapeHTML(range)}" ${busy ? 'disabled style="opacity:.35"' : ''}><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>`;
+  }).join('');
+}
+
+async function loadUnavailability(options = {}){
+  if(!canManageAvailability()) return;
+  const silentError = Boolean(options && options.silentError);
+  try{
+    const { ok, status, data } = await availabilityApi('GET', null, '?type=unavailability');
+    if(!ok || !Array.isArray(data.unavailability)){
+      unavailabilityLoadError = data.message || 'Could not load unavailable periods.';
+      renderUnavailability();
+      if(!silentError && status !== 401){
+        showToast(data.message || 'Could not load unavailable periods');
+      }
+      return;
+    }
+    unavailabilityPeriods = data.unavailability.map(normalizeUnavailabilityRow);
+    unavailabilityLoadError = '';
+    renderUnavailability();
+  }catch(err){
+    unavailabilityLoadError = 'Could not reach the server to load unavailable periods.';
+    renderUnavailability();
+    if(!silentError){
+      showToast('Could not reach the server to load unavailable periods');
+    }
+  }
+}
+
+const unavailForm = document.querySelector('#unavailability-form');
+if(unavailForm){
+  unavailForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    if(!canManageAvailability()){
+      showToast('Sign in as a service provider to save unavailable periods');
+      return;
+    }
+    if(unavailabilityCreating) return;
+
+    const startInput = document.querySelector('#unavail-start');
+    const endInput = document.querySelector('#unavail-end');
+    const reasonInput = document.querySelector('#unavail-reason');
+    const submitBtn = document.querySelector('#unavail-submit');
+
+    const startParsed = parseUnavailabilityInput(startInput ? startInput.value : '');
+    const endParsed = parseUnavailabilityInput(endInput ? endInput.value : '');
+    const reason = reasonInput ? reasonInput.value.trim() : '';
+
+    if(!startParsed || !endParsed){
+      showToast('Enter valid start and end dates and times');
+      return;
+    }
+    if(startParsed.ms >= endParsed.ms){
+      showToast('End date and time must be after the start date and time');
+      return;
+    }
+    if(endParsed.ms <= Date.now()){
+      showToast('Unavailability end date and time must be in the future');
+      return;
+    }
+    if(reason.length > 255){
+      showToast('Reason must be 255 characters or fewer');
+      return;
+    }
+
+    unavailabilityCreating = true;
+    if(submitBtn) submitBtn.disabled = true;
+    let shouldReload = false;
+    try{
+      const { ok, status, data } = await availabilityApi('POST', {
+        action: 'create_unavailability',
+        start_datetime: startParsed.api,
+        end_datetime: endParsed.api,
+        reason: reason || null
+      });
+      if(!ok){
+        showToast(data.message || 'Could not save unavailable period');
+        if(status === 404 || status === 409){
+          shouldReload = true;
+        }
+      } else {
+        unavailForm.reset();
+        showToast(data.message || 'Unavailability period created successfully.');
+        shouldReload = true;
+      }
+    }catch(err){
+      showToast('Could not reach the server');
+    }finally{
+      unavailabilityCreating = false;
+      if(submitBtn) submitBtn.disabled = false;
+    }
+    if(shouldReload){
+      await loadUnavailability({ silentError: true });
+    }
+  });
+}
+
+const unavailListEl = document.querySelector('#unavailability-list');
+if(unavailListEl){
+  unavailListEl.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-unavail-delete]');
+    if(!btn || btn.disabled) return;
+    if(!canManageAvailability()) return;
+
+    const id = Number(btn.dataset.unavailDelete);
+    if(!Number.isInteger(id) || id < 1) return;
+    if(unavailabilityDeleting.has(id)) return;
+
+    const period = unavailabilityPeriods.find(p => p.id === id);
+    const rangeLabel = period
+      ? `${formatUnavailabilityDatetime(period.start)} to ${formatUnavailabilityDatetime(period.end)}`
+      : `#${id}`;
+    const reasonSuffix = period && period.reason ? ` (${period.reason})` : '';
+    const confirmed = await holdToConfirm({
+      title: 'Delete unavailable period?',
+      message: `Remove ${escapeHTML(rangeLabel)}${escapeHTML(reasonSuffix)} from your blocked times?`,
+      confirmLabel: 'Hold to delete'
+    });
+    if(!confirmed) return;
+    if(unavailabilityDeleting.has(id)) return;
+
+    unavailabilityDeleting.add(id);
+    renderUnavailability();
+    let shouldReload = false;
+    try{
+      const { ok, status, data } = await availabilityApi('POST', {
+        action: 'delete_unavailability',
+        id
+      });
+      if(!ok){
+        showToast(data.message || 'Could not delete unavailable period');
+        if(status === 404 || status === 409){
+          shouldReload = true;
+        }
+      } else {
+        showToast(data.message || 'Unavailability period deleted successfully.');
+        shouldReload = true;
+      }
+    }catch(err){
+      showToast('Could not reach the server');
+    }finally{
+      unavailabilityDeleting.delete(id);
+      renderUnavailability();
+    }
+    if(shouldReload){
+      await loadUnavailability({ silentError: true });
+    }
+  });
+}
 document.querySelector('#copy-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText('https://planify.ma/abderrahmane')}catch{}showToast('Booking link copied');});
 
 // ---- Settings: tab switching ----
@@ -1764,6 +2504,7 @@ syncBioCount();
 
 function snapshotForm(){return new FormData(settingsForm)}
 let settingsInitial=snapshotForm();
+let settingsInitialBanner=document.querySelector('#banner-choices .banner-swatch.active')?.dataset.banner||'aurora';
 
 /* the settings form posts as multipart form data — the shape the profile controller reads */
 function profileFormData(){
@@ -1793,7 +2534,22 @@ function applyProfileToForm(p){
   set('first_name',p.first_name);
   set('last_name',p.last_name);
   set('email',p.email);
-  set('university',p.university||'');
+  if(typeof window.planifyApplyUniversityProfileLocks==='function'){
+    window.planifyApplyUniversityProfileLocks(settingsForm,p);
+  }else{
+    const savedUni=p.university||'';
+    const frozen=p.registration_type==='university'&&!!savedUni;
+    if(profileEmail)profileEmail.readOnly=frozen;
+    if(profileUniversity){
+      if(savedUni&&!Array.from(profileUniversity.options).some(o=>o.value===savedUni)){
+        const opt=document.createElement('option');
+        opt.value=savedUni;opt.textContent=savedUni;
+        profileUniversity.appendChild(opt);
+      }
+      profileUniversity.value=savedUni;
+      profileUniversity.disabled=frozen;
+    }
+  }
   set('role',p.role||'');
   buildTimezones(p.timezone||'Africa/Casablanca');
   applyBannerStyle(p.banner_style||'aurora');
@@ -1808,7 +2564,7 @@ function applyProfileToForm(p){
   set('social_linkedin',p.social_linkedin||'');
   set('social_github',p.social_github||'');
   set('username',p.username||'');
-  if(p.avatar)setAvatarImage(p.avatar);
+  setAvatarImage(p.avatar||null);
   syncProfileEmail();
   syncFullName();
   syncBioCount();
@@ -1860,9 +2616,20 @@ settingsForm.addEventListener('submit',async e=>{
     if(!res.ok){setButtonLabel(saveBtn,'Not saved',1800);showToast(data.message||'Could not save your profile');return;}
     if(data.user){
       AUTH.profile=data.user;
+      if(data.user.role){
+        const nextPerms=rolePermissionsClient(data.user.role);
+        if(nextPerms.roleKey!=='guest'){
+          AUTH.role=data.user.role;
+          AUTH.roleKey=nextPerms.roleKey;
+          AUTH.permissions=nextPerms;
+          document.documentElement.dataset.role=AUTH.roleKey;
+        }
+      }
       if(AUTH.user){AUTH.user.first_name=data.user.first_name;AUTH.user.username=data.user.username;applyUserIdentity();}
+      applyProfileToForm(data.user);
+    }else{
+      settingsInitial=snapshotForm();
     }
-    settingsInitial=snapshotForm();
     setButtonLabel(saveBtn,'Saved ✓',1700);
     showToast('Profile changes saved');
   }catch(err){
@@ -1873,13 +2640,22 @@ settingsForm.addEventListener('submit',async e=>{
   }
 });
 document.querySelector('#settings-cancel').addEventListener('click',()=>{
+  settingsForm.querySelectorAll(':invalid').forEach(f=>f.setCustomValidity(''));
+  if(AUTH.profile){
+    applyProfileToForm(AUTH.profile);
+    showToast('Changes discarded');
+    return;
+  }
+  if(AUTH.authenticated){
+    showToast('Profile could not be loaded — please refresh');
+    return;
+  }
   for(const [key,value] of settingsInitial){
     const field=settingsForm.elements.namedItem(key);
     if(field)field.value=value;
   }
-  settingsForm.querySelectorAll(':invalid').forEach(f=>f.setCustomValidity(''));
-  if(AUTH.profile){applyProfileToForm(AUTH.profile);}
-  else{setAvatarImage(null);}
+  applyBannerStyle(settingsInitialBanner);
+  setAvatarImage(null);
   syncProfileEmail();
   syncFullName();
   syncBioCount();
@@ -2057,16 +2833,35 @@ function applyUserIdentity(){
   const sideAvatar=document.querySelector('.user-mini .avatar');
   if(sideAvatar)sideAvatar.textContent=(name[0]||'P').toUpperCase();
 }
+window.__planifyProfileManaged=true;
+function clearDemoProfileFields(){
+  ['first_name','last_name','username','email','university','bio','pronouns','company','location','url','public_email','social_x','social_linkedin','social_github'].forEach(n=>{
+    const f=settingsForm.elements.namedItem(n);
+    if(f)f.value='';
+  });
+  setAvatarImage(null);
+  syncFullName();
+  syncBioCount();
+}
 async function loadProfile(){
   try{
     const res=await fetch('../controllers/UserController.php',{credentials:'same-origin'});
     if(res.status===401)return;
-    const data=await res.json();
-    if(!data.user)return;
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success||!data.user){
+      console.error('Profile loading failed:',data.message||res.status);
+      clearDemoProfileFields();
+      showToast(data.message||'Could not load your profile. Please refresh.');
+      return;
+    }
     AUTH.profile=data.user;
     applyProfileToForm(data.user);
     maybeRolePopup();
-  }catch(err){/* the server is unreachable — keep the demo defaults */}
+  }catch(err){
+    console.error('Error loading profile:',err);
+    clearDemoProfileFields();
+    showToast('Could not load your profile. Please refresh.');
+  }
 }
 /* Session management: one session check drives auth, role gating and data loading */
 checkSessionStatus().then(state=>{
@@ -2085,7 +2880,10 @@ checkSessionStatus().then(state=>{
     loadOffers();
     loadBookings();
     loadConversations();
-    loadTasks();
+    loadTasksFromDatabase().catch(error => {
+      console.error('Task loading failed:', error);
+      showToast('Could not load your tasks. Please refresh.');
+    });
     loadAvailability();
     if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
   }else{
@@ -2165,6 +2963,11 @@ const roleSelectEl=document.querySelector('#profile-role');
 if(roleSelectEl){
   roleSelectEl.addEventListener('change',async()=>{
     if(roleSelectEl.disabled)return;
+    if(!AUTH.authenticated){
+      showToast('Sign in to change your role');
+      syncRoleUI();
+      return;
+    }
     const role=roleSelectEl.value;
     try{
       const roleForm=new FormData();
@@ -2983,12 +3786,8 @@ function completeZen(){
   addFocusMins(mins);
   let undo=null;
   if(task&&task.status!=='Completed'){
-    const prev=task.status;
-    task.status='Completed';
-    const spawned=spawnRecurring(task);
-    playTaskSound();
-    renderTasks();
-    undo=()=>{task.status=prev;unspawnRecurring(spawned);renderTasks();};
+    const t=transitionTask(task,'Completed',`“${task.title}” completed`);
+    if(t.changed)undo=t.undo;
   }
   document.querySelector('#zen-stage').hidden=true;
   document.querySelector('#zen-done').hidden=false;
@@ -3009,8 +3808,9 @@ function leaveZenNow(){
   const task=zen.task;
   closeZen();
   if(task&&task.status!=='Completed'){
-    task.status='In progress';
-    renderTasks();
+    if(task.status!=='In progress'){
+      transitionTask(task,'In progress',`“${task.title}” marked In progress`);
+    }
     showToast(`Focus session ended early — “${task.title}” marked In progress`);
   }else{
     showToast('Focus session ended early');
@@ -3328,7 +4128,7 @@ function initIntro(){
 }
 initIntro();
 
-renderTasks();buildCalendar();renderProviders();renderAvailability();renderGreeting();renderInsights();route();
+renderTasks();buildCalendar();renderProviders();renderAvailability();renderUnavailability();renderGreeting();renderInsights();route();
 
 /* ============================================================
    OFFERS — browse, publish, book (wired to services.php)
@@ -3500,14 +4300,73 @@ async function setStatusOffer(id,status,msg){
   }catch(err){showToast('Could not reach the server');}
 }
 
+const AVAILABILITY_WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const AVAILABILITY_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function formatProviderAvailabilityHint(rows){
+  if(!Array.isArray(rows) || !rows.length){
+    return 'This provider has no active weekly availability published right now. Final slot eligibility is verified when you book.';
+  }
+  const byDow = new Map();
+  rows.forEach(row => {
+    const dow = Number(row.day_of_week);
+    if(!Number.isInteger(dow) || dow < 0 || dow > 6) return;
+    const start = normalizeAvailabilityTime(row.start_time, '');
+    const end = normalizeAvailabilityTime(row.end_time, '');
+    if(!start || !end) return;
+    if(!byDow.has(dow)) byDow.set(dow, []);
+    byDow.get(dow).push(`${start}–${end}`);
+  });
+  const parts = [];
+  AVAILABILITY_WEEKDAY_ORDER.forEach(dow => {
+    const blocks = byDow.get(dow);
+    if(blocks && blocks.length){
+      parts.push(`${AVAILABILITY_WEEKDAY_SHORT[dow]} ${blocks.join(', ')}`);
+    }
+  });
+  if(!parts.length){
+    return 'This provider has no active weekly availability published right now. Final slot eligibility is verified when you book.';
+  }
+  return `Provider weekly hours: ${parts.join(' · ')}. Final slot eligibility is verified when you book.`;
+}
+
 /* Booking an offer: pick a date/time in an in-app prompt modal */
 async function openBookingDialog(serviceId){
   const offer=OFFERS.find(o=>o.id===Number(serviceId));
   if(!offer)return;
+  const providerId=Number(offer.providerId ?? offer.provider_id ?? (offer.provider && offer.provider.id));
+  const initialHint=!isSignedIn()
+    ? 'Sign in to view this provider’s weekly availability.'
+    : (Number.isInteger(providerId) && providerId > 0)
+      ? 'Checking provider weekly availability…'
+      : 'Provider availability is unavailable right now. Final slot eligibility is verified when you book.';
   const when=await askPrompt({
     eyebrow:'Booking',
     title:`Book “${offer.title}”`,
     message:'Enter the date and time as YYYY-MM-DD HH:MM.',
+    hint:initialHint,
+    onOpen:wrap=>{
+      if(!isSignedIn()||!Number.isInteger(providerId)||providerId<1)return;
+      const hintEl=wrap.querySelector('[data-ask-hint]');
+      if(!hintEl)return;
+      availabilityApi('GET',null,`?provider_id=${encodeURIComponent(providerId)}`)
+        .then(({ok,status,data})=>{
+          if(!wrap.isConnected||!hintEl.isConnected)return;
+          if(status===401){
+            hintEl.textContent='Sign in to view this provider’s weekly availability.';
+            return;
+          }
+          if(!ok||!Array.isArray(data.availability)){
+            hintEl.textContent='Could not load provider availability right now. You can still submit a time — the server will verify eligibility.';
+            return;
+          }
+          hintEl.textContent=formatProviderAvailabilityHint(data.availability);
+        })
+        .catch(()=>{
+          if(!wrap.isConnected||!hintEl.isConnected)return;
+          hintEl.textContent='Could not load provider availability right now. You can still submit a time — the server will verify eligibility.';
+        });
+    },
     label:'Date and time',
     value:new Date(Date.now()+86400000).toISOString().slice(0,10)+' 10:00',
     placeholder:'YYYY-MM-DD HH:MM',
@@ -3517,15 +4376,57 @@ async function openBookingDialog(serviceId){
   bookOffer(serviceId,when.trim());
 }
 
+const APPOINTMENT_API='../controllers/AppointmentController.php';
+
+async function appointmentApi(method='GET',payload=null,query=''){
+  const opts={method,credentials:'same-origin'};
+  if(payload!==null){
+    opts.headers={'Content-Type':'application/json'};
+    opts.body=JSON.stringify(payload);
+  }
+  const res=await fetch(APPOINTMENT_API+query,opts);
+  const data=await res.json().catch(()=>({}));
+  return {ok:res.ok&&Boolean(data.success),status:res.status,data};
+}
+
+function appointmentFromApi(row,side){
+  const other=side==='client'?(row.provider||{}):(row.student||{});
+  return {
+    id:Number(row.id??row.appointments_id),
+    serviceId:Number(row.service_id),
+    title:row.title||'',
+    price:Number(row.price||0),
+    when:row.appointment_datetime||'',
+    status:row.status||'pending',
+    created:row.date_created_appointment||'',
+    other:{
+      username:other.username||'',
+      name:other.name||other.username||''
+    },
+    side
+  };
+}
+
+let bookingInFlight=false;
 async function bookOffer(serviceId,when){
+  if(bookingInFlight)return;
+  bookingInFlight=true;
   try{
-    const res=await fetch('appointments.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'book',serviceId:Number(serviceId),when})});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.message||'Could not book that');return;}
+    const {ok,status,data}=await appointmentApi('POST',{
+      action:'create',
+      service_id:Number(serviceId),
+      appointment_datetime:when
+    });
+    if(status===401){showToast(data.message||'Please sign in to book an appointment');return;}
+    if(!ok){showToast(data.message||'Could not book that');return;}
     showToast(data.status==='pending'?'Booking requested — the provider will confirm':'Appointment booked');
     loadOffers();
     loadBookings();
-  }catch(err){showToast('Could not reach the server');}
+  }catch(err){
+    showToast('Could not reach the server');
+  }finally{
+    bookingInFlight=false;
+  }
 }
 
 /* ============================================================
@@ -3570,12 +4471,10 @@ async function loadBookings(){
   const panel=document.querySelector('#bookings-panel');
   if(!panel||!AUTH.authenticated)return;
   try{
-    const res=await fetch('appointments.php',{credentials:'same-origin'});
-    if(res.status===401)return;
-    const data=await res.json();
-    if(!data.success)return;
-    const mine=data.asClient||[];
-    const theirs=data.asProvider||[];
+    const {ok,status,data}=await appointmentApi('GET');
+    if(status===401||status===403||!ok)return;
+    const mine=(data.asClient||[]).map(r=>appointmentFromApi(r,'client'));
+    const theirs=(data.asProvider||[]).map(r=>appointmentFromApi(r,'provider'));
     panel.hidden=!(mine.length||theirs.length);
     const fill=(id,list,emptyText)=>{
       const box=document.querySelector(id);
@@ -3607,15 +4506,23 @@ if(bookingsPanel){
   });
 }
 
+const apptActionInFlight=new Set();
 async function apptAction(payload,msg){
+  const key=String(payload&&payload.id||'');
+  if(key&&apptActionInFlight.has(key))return;
+  if(key)apptActionInFlight.add(key);
   try{
-    const res=await fetch('appointments.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.message||'Could not update the appointment');return;}
+    const {ok,status,data}=await appointmentApi('POST',payload);
+    if(status===401){showToast(data.message||'Please sign in again');return;}
+    if(!ok){showToast(data.message||'Could not update the appointment');return;}
     showToast(msg);
     loadBookings();
     loadOffers();
-  }catch(err){showToast('Could not reach the server');}
+  }catch(err){
+    showToast('Could not reach the server');
+  }finally{
+    if(key)apptActionInFlight.delete(key);
+  }
 }
 
 async function rateOffer(serviceId){
@@ -4002,22 +4909,6 @@ if(bannerChoices){
     applyBannerStyle(b.dataset.banner);
   });
 }
-/* Gusnam made his touch here also */
-/* Session management (login, logout, token refresh)*/
-(async function initializeTaskBackend() {
-  const session = await checkSessionStatus();
-
-  if (session?.authenticated) {
-    try {
-      await loadTasksFromDatabase();
-      showToast('Your tasks have been loaded');
-    } catch (error) {
-      console.error('Task loading failed:', error);
-      showToast('Could not load your tasks. Please refresh.');
-    }
-  }
-})();
-
 /* ============================================================
    LIBRARY PORTS — vanilla versions of components surveyed from
    Magic UI, Spectrum UI and friends. Every autonomous animation

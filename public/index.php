@@ -505,6 +505,30 @@ logTraffic('index');
           <article class="panel weekly-availability"><div class="panel-head"><div><p class="eyebrow">Recurring schedule</p><h2>Weekly hours</h2></div><label class="switch-row"><input type="checkbox" id="weekly-active" name="weekly-active" checked><span></span>Active</label></div><div id="availability-days"></div></article>
           <aside><article class="panel share-card"><div class="share-icon"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg></div><p class="eyebrow">Public booking page</p><h3>planify.ma/abderrahmane</h3><p>Share this link so people can book a meeting with you.</p><button class="secondary-button full" id="copy-link">Copy link</button></article><article class="panel booking-stats"><p class="eyebrow">This month</p><div><strong>8</strong><span>Bookings received</span></div><div><strong>12.5h</strong><span>Time scheduled</span></div><div><strong>2</strong><span>Slots remaining</span></div></article></aside>
         </div>
+        <article class="panel" id="unavailability-panel" style="margin-top:16px">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">Exceptions &amp; time off</p>
+              <h2>Unavailable periods</h2>
+            </div>
+          </div>
+          <form id="unavailability-form" class="form-grid" style="margin-top:12px" novalidate>
+            <label>Start date &amp; time
+              <input type="datetime-local" id="unavail-start" name="start_datetime" required>
+            </label>
+            <label>End date &amp; time
+              <input type="datetime-local" id="unavail-end" name="end_datetime" required>
+            </label>
+            <label class="full-field">Reason (optional)
+              <input type="text" id="unavail-reason" name="reason" maxlength="255" placeholder="e.g. Exam week, holiday, or personal appointment">
+            </label>
+            <div class="form-actions full-field" style="margin-top:0">
+              <button type="submit" class="primary-button" id="unavail-submit">Add unavailable period</button>
+            </div>
+          </form>
+          <p class="field-hint" id="unavail-status" hidden></p>
+          <div id="unavailability-list" style="margin-top:14px"></div>
+        </article>
       </section>
 
       <!-- OFFERS: the marketplace every role can browse; providers publish -->
