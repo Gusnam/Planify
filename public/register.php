@@ -14,6 +14,7 @@ logTraffic('register');
   <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="assets/css/planify.css">
+  <script src="assets/js/holidays.js"></script>
   <script>
   (function(){try{
     var d=document.documentElement;
@@ -23,6 +24,11 @@ logTraffic('register');
     d.dataset.accent=localStorage.getItem('planify.accent.'+(d.dataset.theme==='dark'?'dark':'light'))||localStorage.getItem('planify.accent')||'green';
     d.dataset.density=localStorage.getItem('planify.density')||'comfortable';
     d.dataset.textsize=localStorage.getItem('planify.textsize')||'default';
+    /* date-reserved holiday theme (assets/js/holidays.js) — same window as the app */
+    var n=new Date(),pd=function(x){return(x<10?'0':'')+x};
+    var iso=n.getFullYear()+'-'+pd(n.getMonth()+1)+'-'+pd(n.getDate());
+    var hol=window.PlanifyHolidays&&PlanifyHolidays.active(iso);
+    if(hol&&localStorage.getItem('planify.holiday.skip')!==hol.id+':'+iso)d.dataset.holiday=hol.id;
   }catch(e){}})();
   </script>
 </head>

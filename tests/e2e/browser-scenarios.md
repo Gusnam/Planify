@@ -441,3 +441,61 @@ change: full npm test chain green (54 unit + 28 smoke + 19 rate-limit
 + 70 + 14, login_attempts = 0), php -l / node --check ALL OK, CSS
 braces 1501/1501 balanced, git diff --check clean, integ01 0 tasks /
 seeded_tasks = 0.
+
+# Part 10 - date-reserved holiday themes (scenario 150, browser UI)
+
+Every observance gets its own paper: assets/js/holidays.js (UMD,
+PlanifyHolidays) carries 40 ids across the year - New Year, Epiphany,
+Orthodox Christmas, Navruz, Holi, Rama Navami, Vaisakhi, Easter,
+Orthodox Easter, Vesak, Qingming, Songkran, Chinese New Year, the
+Lantern Festival, Raksha Bandhan, Janmashtami, Ganesh Chaturthi,
+Mid-Autumn, Navratri, Diwali, Obon, Maha Shivaratri, Guru Nanak, the
+Islamic New Year, Ashura, Mawlid, Ramadan, Eid al-Fitr, Arafah, Eid
+al-Adha, Rosh Hashana, Yom Kippur, Sukkot, Chanukah, Purim, Pesach,
+Shavuot, Halloween, Christmas and Kwanzaa - each with a start-end
+window per year (Hebrew and Chinese tables, Drik Hindu/Buddhist dates,
+exact Islamic tables with a Kuwaiti fallback, Julian computus for the
+Orthodox Pascha) and a shortest-window rule for the days where two
+overlap: Dec 26 wears Christmas, Feb 18 2026 wears Chinese New Year,
+Apr 5 2026 wears Qingming. A synchronous script tag and three lines of
+pre-paint JS on index, login and register set html[data-holiday] from
+the local date before the first paint, honouring planify.holiday.skip.
+
+In the stylesheet a pin re-derives every --v-* surface token from the
+holiday colours, so a chosen design keeps its type and radius (Noir
+stays 0px/Syne, Glassy 18px/Archivo) while the reserved surfaces win;
+40 light and 40 dark palettes then set --paper/--card/--ink/--muted/
+--rule/--h-acc, and one late rule funnels --h-acc into --acc so an
+accent picked in Appearance loses only while the window holds. The
+Design version row grows a locked .holiday-chip (#i-lock + name) that
+reads out the reserved dates on click; touching any design, theme or
+accent choice pauses today's window (skip = id:YYYY-MM-DD) and the
+chip stays as the paused indicator. Static palettes only - the block
+carries zero animation, so the existing reduce and print guards stand
+unchanged.
+
+## Q. Date-reserved holiday themes (150)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 150 | The app wears the reserved theme for the day it is | registry: PlanifyHolidays exposes 40 ids with active/describe/windowsOfYear; stubbed clock through the shipped pre-paint block: 2026-12-25 -> christmas, 2026-12-24 and 2026-12-26 -> christmas, 2026-12-27 -> kwanzaa (shortest window), 2026-02-18 -> cny (over ramadan), 2026-04-05 -> qingming (over easter), 2026-12-15 -> unset, skip `christmas:2026-12-25` -> unset on Dec 25 while Dec 24 still applies; active('2026-02-30') -> null; describe('christmas',2026) = 24-26 Dec 2026, describe('kwanzaa',2026) = Dec 26, 2026 - Jan 1, 2027; surfaces: christmas light --paper #F1F4EE / --ink #17221A / --acc #A8231C, dark --paper #0F1511 / --ink #F3F0E8 / --acc #E86A61, --vbg and --v-card-bg follow the holiday paper/card, --acc = --h-acc while held; ten sampled ids (diwali, eid_fitr, holi, rosh_hashana, navruz, chanukah, vesak, kwanzaa, halloween, purim) resolve to their exact palette in both themes; pin keeps the design's identity - noir + christmas stays --r 0px with Syne/Space Grotesk, glassy + christmas stays --r 18px with Archivo, both on christmas surfaces; chip: .holiday-chip sits under the seven design buttons with #i-lock, 623px wide at 1920 and 307px at 390, segment wraps, no overflow; click -> "Christmas - reserved 24-26 Dec 2026"; picking Glassy while held drops data-holiday, applies the design, stores `planify.holiday.skip = christmas:2026-12-15` and leaves the chip, which then toasts "... - paused today"; `__holiday` seam = {active, describe, apply, clear} and clear() never writes the skip; viewports 390/1920: no horizontal scroll, version buttons wrap 4+3 over the full-width chip; console carries no errors or warnings on app, login and register; the holiday block holds 0 animation/transition references, so reduced motion and print behave exactly as before |
+
+## Results - 2026-12-15 (date-reserved holiday themes)
+
+**1/1 pass** (150), verified in Chrome through the DevTools protocol.
+The pre-paint block lifted straight out of login.php runs against a
+stubbed clock and lands on christmas for Dec 24-26, kwanzaa for Dec 27,
+cny for Feb 18 2026 and nothing at all for Dec 15 - and refuses the
+skip key's date while still applying the neighbouring one. The light
+and dark Christmas reads compute to the exact palette in the CSS, ten
+more ids resolve identically in both themes, and the pin proves itself
+both ways: Noir keeps 0px corners and Syne, Glassy keeps 18px and
+Archivo, both wearing the pine paper. The locked chip wraps under the
+design row at 1920 and at 390 with no overflow, reads out "Christmas -
+reserved 24-26 Dec 2026", and after a design click the theme drops,
+the skip lands in localStorage and the chip toasts the paused state
+while staying visible. Landing, app, login and register consoles are
+clean. Static battery after the change: full npm test chain green (88
+unit + 28 smoke + 19 rate-limit + 70 + 14, login_attempts = 0), php -l
+/ node --check ALL OK, CSS braces 1587/1587 balanced, git diff --check
+clean, integ01 0 tasks / seeded_tasks = 0.

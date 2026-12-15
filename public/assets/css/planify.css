@@ -2722,6 +2722,175 @@ html[data-version="blueprint"][data-theme="dark"][data-accent="green"]{--acc:#2F
 html[data-version="citrus"][data-accent="green"]{--acc:#F5B301;--on-acc:#1A1405}
 html[data-version="citrus"][data-theme="dark"][data-accent="green"]{--acc:#FFC93C;--on-acc:#1A1405}
 
+/* ============================================================
+   DATE-RESERVED HOLIDAY THEMES — one palette per observance,
+   applied by assets/js/holidays.js while its date window holds
+   (html[data-holiday] rides over data-version). Cascade:
+   - the pin re-derives every surface token from the holiday
+     colours, so a chosen design take keeps its type and radius
+     but never wins over the reserved surfaces;
+   - each palette sets --paper/--card/--ink/--muted/--rule and
+     --h-acc (light and dark are separately tuned); --paper-2,
+     --rule-2 and --green re-derive automatically;
+   - one late rule funnels --h-acc into --acc, outranking every
+     accent signature (an accent picked in Appearance still wins
+     outside the window — it loses only while the holiday holds).
+   No motion here: static palettes need no reduce/print guards.
+   ============================================================ */
+html[data-holiday][data-theme]{
+  --vbg:var(--paper);
+  --v-card-bg:var(--card);
+  --v-card-line:var(--rule);
+  --v-card-shadow:none;
+  --v-card-blur:none;
+  --v-side:var(--paper-2);
+  --v-side-line:var(--rule);
+  --v-top:var(--paper);
+  --v-top-line:var(--rule);
+  --v-active:var(--ink);
+  --v-active-fg:var(--card);
+  --v-metric-dark:var(--ink);
+  --v-search-r:4px;
+  --v-search-shadow:none;
+  --v-hard:var(--ink);
+}
+html[data-holiday][data-theme][data-accent]{--acc:var(--h-acc)}
+
+/* New Year — champagne paper, midnight ink, antique gold */
+html[data-holiday="newyear"]:not([data-theme="dark"]){--paper:#F5F3EB;--card:#FFFDF6;--ink:#1E1B12;--muted:#6E674F;--rule:#E5E1D2;--h-acc:#8A6E16}
+html[data-holiday="newyear"][data-theme="dark"]{--paper:#141209;--card:#221F14;--ink:#F7F1DE;--muted:#ADA586;--rule:#39341F;--h-acc:#E0BC4F}
+/* Epiphany — starlight blue on frozen paper */
+html[data-holiday="epiphany"]:not([data-theme="dark"]){--paper:#EFF3F8;--card:#FEFEFF;--ink:#16202C;--muted:#5D6A79;--rule:#D9E1EB;--h-acc:#2C5D8E}
+html[data-holiday="epiphany"][data-theme="dark"]{--paper:#0E131A;--card:#19212B;--ink:#EAF1F8;--muted:#93A3B4;--rule:#28323F;--h-acc:#74A9DA}
+/* Orthodox Christmas (Jan 7) — deep red on snow */
+html[data-holiday="orthodox_christmas"]:not([data-theme="dark"]){--paper:#F6EFE9;--card:#FFFBF8;--ink:#241714;--muted:#74625A;--rule:#E9DAD1;--h-acc:#9C2B24}
+html[data-holiday="orthodox_christmas"][data-theme="dark"]{--paper:#17100D;--card:#241A16;--ink:#F8EBE5;--muted:#AC968E;--rule:#3B2B25;--h-acc:#E0685C}
+/* Navruz — sabzeh green, spring renewal */
+html[data-holiday="navruz"]:not([data-theme="dark"]){--paper:#F0F5EA;--card:#FEFFFB;--ink:#18251B;--muted:#60705F;--rule:#DCE6D4;--h-acc:#2E7A4C}
+html[data-holiday="navruz"][data-theme="dark"]{--paper:#101510;--card:#1B231B;--ink:#EDF5E9;--muted:#97A692;--rule:#2B362A;--h-acc:#74C28C}
+/* Holi — rangoli magenta */
+html[data-holiday="holi"]:not([data-theme="dark"]){--paper:#F7EFF5;--card:#FFFBFE;--ink:#291626;--muted:#7A6174;--rule:#EBD9E6;--h-acc:#A82E88}
+html[data-holiday="holi"][data-theme="dark"]{--paper:#160F15;--card:#241A23;--ink:#F9EDF6;--muted:#B29BAC;--rule:#3C2B39;--h-acc:#E876C8}
+/* Rama Navami — peacock blue */
+html[data-holiday="rama_navami"]:not([data-theme="dark"]){--paper:#EDF2FA;--card:#FCFDFF;--ink:#132039;--muted:#5C6985;--rule:#D7DFEE;--h-acc:#2D5CA6}
+html[data-holiday="rama_navami"][data-theme="dark"]{--paper:#0E131D;--card:#191F2C;--ink:#E9EFF9;--muted:#94A1B8;--rule:#293246;--h-acc:#79A8E8}
+/* Vaisakhi — harvest marigold */
+html[data-holiday="vaisakhi"]:not([data-theme="dark"]){--paper:#FAF2E0;--card:#FFFDF6;--ink:#2A1E0C;--muted:#7A6A46;--rule:#F0E1BD;--h-acc:#9E610C}
+html[data-holiday="vaisakhi"][data-theme="dark"]{--paper:#171208;--card:#241C10;--ink:#F9F0DA;--muted:#B0A17D;--rule:#3B3019;--h-acc:#F0AE4E}
+/* Easter — paschal lilac */
+html[data-holiday="easter"]:not([data-theme="dark"]){--paper:#F3F0FA;--card:#FDFCFF;--ink:#201B33;--muted:#6B6487;--rule:#E0DAF0;--h-acc:#6B5BC4}
+html[data-holiday="easter"][data-theme="dark"]{--paper:#131120;--card:#1E1B2E;--ink:#F0EDFA;--muted:#A49EC4;--rule:#2F2A45;--h-acc:#A79AEA}
+/* Orthodox Easter — paschal cream and red */
+html[data-holiday="orthodox_easter"]:not([data-theme="dark"]){--paper:#F7F2EA;--card:#FFFDF9;--ink:#26181A;--muted:#77646A;--rule:#EBDDD7;--h-acc:#A32B36}
+html[data-holiday="orthodox_easter"][data-theme="dark"]{--paper:#161010;--card:#231A1B;--ink:#F9ECEC;--muted:#AE9A9C;--rule:#3C2C2E;--h-acc:#E2707A}
+/* Vesak — saffron lotus */
+html[data-holiday="vesak"]:not([data-theme="dark"]){--paper:#FAF3E1;--card:#FFFDF6;--ink:#292110;--muted:#7C7050;--rule:#F0E5C5;--h-acc:#96680E}
+html[data-holiday="vesak"][data-theme="dark"]{--paper:#161209;--card:#231D10;--ink:#F8F1DC;--muted:#B3A57F;--rule:#3A3119;--h-acc:#EFB93F}
+/* Qingming — willow rain green */
+html[data-holiday="qingming"]:not([data-theme="dark"]){--paper:#EFF4EC;--card:#FCFEFA;--ink:#16241A;--muted:#5D6E60;--rule:#DAE5D4;--h-acc:#39784E}
+html[data-holiday="qingming"][data-theme="dark"]{--paper:#0F1511;--card:#1A231C;--ink:#EBF4ED;--muted:#93A798;--rule:#293630;--h-acc:#79C295}
+/* Songkran — splash blue */
+html[data-holiday="songkran"]:not([data-theme="dark"]){--paper:#ECF4F8;--card:#FDFFFF;--ink:#0E2230;--muted:#56707E;--rule:#D4E4ED;--h-acc:#1673A4}
+html[data-holiday="songkran"][data-theme="dark"]{--paper:#0B141A;--card:#16222A;--ink:#E8F3F8;--muted:#8FA6B2;--rule:#253540;--h-acc:#5FB6E0}
+/* Chinese New Year — vermillion and gold */
+html[data-holiday="cny"]:not([data-theme="dark"]){--paper:#FAEFE6;--card:#FFFCF9;--ink:#2B1512;--muted:#7E635B;--rule:#EEDBD2;--h-acc:#B0271E}
+html[data-holiday="cny"][data-theme="dark"]{--paper:#170F0C;--card:#251A15;--ink:#FAEDE6;--muted:#B39C93;--rule:#3E2C24;--h-acc:#F0645A}
+/* Lantern Festival — lantern glow */
+html[data-holiday="lantern"]:not([data-theme="dark"]){--paper:#FBF1E5;--card:#FFFDFA;--ink:#2A1A10;--muted:#7D6A57;--rule:#F1E0CC;--h-acc:#AD4E14}
+html[data-holiday="lantern"][data-theme="dark"]{--paper:#17110B;--card:#241B12;--ink:#FAF0E4;--muted:#B4A48F;--rule:#3E301F;--h-acc:#F58B45}
+/* Raksha Bandhan — rani pink thread */
+html[data-holiday="raksha_bandhan"]:not([data-theme="dark"]){--paper:#FAF0F3;--card:#FFFDFE;--ink:#2B1620;--muted:#7D6271;--rule:#EFDCE4;--h-acc:#B8355A}
+html[data-holiday="raksha_bandhan"][data-theme="dark"]{--paper:#160F13;--card:#241A20;--ink:#F9EDF2;--muted:#B29BA6;--rule:#3C2B34;--h-acc:#EC7195}
+/* Krishna Janmashtami — peacock indigo */
+html[data-holiday="janmashtami"]:not([data-theme="dark"]){--paper:#EEF1FA;--card:#FEFEFF;--ink:#151A38;--muted:#5E6487;--rule:#D9DCF0;--h-acc:#2F4FAE}
+html[data-holiday="janmashtami"][data-theme="dark"]{--paper:#101124;--card:#1B1C33;--ink:#ECEDF9;--muted:#9A9DC2;--rule:#2C2E4D;--h-acc:#7FA0F0}
+/* Ganesh Chaturthi — sankashti orange */
+html[data-holiday="ganesh_chaturthi"]:not([data-theme="dark"]){--paper:#FCF1E9;--card:#FFFDFA;--ink:#2C1A0E;--muted:#7F6A55;--rule:#F1DFD0;--h-acc:#A55A0D}
+html[data-holiday="ganesh_chaturthi"][data-theme="dark"]{--paper:#171109;--card:#241B11;--ink:#FAF1E5;--muted:#B4A48B;--rule:#3D301D;--h-acc:#F59B3C}
+/* Mid-Autumn — indigo night and moon gold */
+html[data-holiday="mid_autumn"]:not([data-theme="dark"]){--paper:#F6F2E5;--card:#FFFDFA;--ink:#232015;--muted:#6F6A55;--rule:#E7E0CA;--h-acc:#8A6E14}
+html[data-holiday="mid_autumn"][data-theme="dark"]{--paper:#10131F;--card:#1B1E2E;--ink:#F2F0E4;--muted:#9E9EB2;--rule:#2B2F45;--h-acc:#E8C34A}
+/* Navratri — festive red */
+html[data-holiday="navratri"]:not([data-theme="dark"]){--paper:#F9F0EC;--card:#FFFCFE;--ink:#2B1516;--muted:#7D6360;--rule:#EFDBD7;--h-acc:#C22B33}
+html[data-holiday="navratri"][data-theme="dark"]{--paper:#16100F;--card:#241A18;--ink:#F9EDEA;--muted:#B29B96;--rule:#3C2C28;--h-acc:#F06A66}
+/* Diwali — lamp glow on indigo night */
+html[data-holiday="diwali"]:not([data-theme="dark"]){--paper:#F7F1E4;--card:#FFFDF8;--ink:#241B10;--muted:#726453;--rule:#EAE0CC;--h-acc:#9E6610}
+html[data-holiday="diwali"][data-theme="dark"]{--paper:#0F1219;--card:#1A1E29;--ink:#F7F1E3;--muted:#A5A3B0;--rule:#2A2F3D;--h-acc:#F2A93B}
+/* Obon — indigo lantern violet */
+html[data-holiday="obon"]:not([data-theme="dark"]){--paper:#F1F0F6;--card:#FDFDFF;--ink:#1C1B2C;--muted:#64627C;--rule:#DEDEE8;--h-acc:#5752A0}
+html[data-holiday="obon"][data-theme="dark"]{--paper:#101019;--card:#1C1B26;--ink:#EEEDEF;--muted:#9C9AB0;--rule:#2B2A3A;--h-acc:#9C97E8}
+/* Maha Shivaratri — midnight indigo */
+html[data-holiday="shivaratri"]:not([data-theme="dark"]){--paper:#EEEFF7;--card:#FCFDFF;--ink:#16172B;--muted:#5E6076;--rule:#D8D9E9;--h-acc:#3A3D94}
+html[data-holiday="shivaratri"][data-theme="dark"]{--paper:#0D0E17;--card:#181926;--ink:#EDEEF7;--muted:#9799AF;--rule:#27283A;--h-acc:#8B8EE0}
+/* Guru Nanak Gurpurab — saffron */
+html[data-holiday="guru_nanak"]:not([data-theme="dark"]){--paper:#FAF2E6;--card:#FFFDF8;--ink:#2A1F10;--muted:#7B6E52;--rule:#F0E3CC;--h-acc:#A85A10}
+html[data-holiday="guru_nanak"][data-theme="dark"]{--paper:#161109;--card:#241C11;--ink:#F8F1E1;--muted:#B2A487;--rule:#3A301C;--h-acc:#F5A44A}
+/* Islamic New Year — crescent emerald */
+html[data-holiday="islamic_new_year"]:not([data-theme="dark"]){--paper:#EFF4EF;--card:#FDFFFC;--ink:#142520;--muted:#5A6E68;--rule:#D8E4DD;--h-acc:#16785C}
+html[data-holiday="islamic_new_year"][data-theme="dark"]{--paper:#0C1512;--card:#17211D;--ink:#E9F4F0;--muted:#8FA69F;--rule:#243330;--h-acc:#5FC2A4}
+/* Ashura — solemn slate teal */
+html[data-holiday="ashura"]:not([data-theme="dark"]){--paper:#F0F2F2;--card:#FCFEFE;--ink:#152225;--muted:#5C6C6F;--rule:#D9E1E2;--h-acc:#26666B}
+html[data-holiday="ashura"][data-theme="dark"]{--paper:#0C1315;--card:#151F21;--ink:#EAF2F3;--muted:#93A5A7;--rule:#243133;--h-acc:#5FA6AB}
+/* Mawlid — mihrab green */
+html[data-holiday="mawlid"]:not([data-theme="dark"]){--paper:#F0F4EC;--card:#FDFFFB;--ink:#16251C;--muted:#5C6E60;--rule:#DBE5D8;--h-acc:#22784A}
+html[data-holiday="mawlid"][data-theme="dark"]{--paper:#0E1510;--card:#182219;--ink:#EBF5EC;--muted:#93A796;--rule:#26342A;--h-acc:#6FBE8B}
+/* Ramadan — night navy */
+html[data-holiday="ramadan"]:not([data-theme="dark"]){--paper:#EDEFF7;--card:#FCFDFF;--ink:#151A2E;--muted:#5C627E;--rule:#D7DBEA;--h-acc:#2C4A96}
+html[data-holiday="ramadan"][data-theme="dark"]{--paper:#0C1020;--card:#171B2E;--ink:#ECEDF8;--muted:#979CBB;--rule:#262B45;--h-acc:#7E9BE0}
+/* Eid al-Fitr — feast green */
+html[data-holiday="eid_fitr"]:not([data-theme="dark"]){--paper:#EEF5F0;--card:#FDFFFC;--ink:#14251C;--muted:#596E60;--rule:#D6E6D9;--h-acc:#17805A}
+html[data-holiday="eid_fitr"][data-theme="dark"]{--paper:#0D1512;--card:#172220;--ink:#EAF5EF;--muted:#8FA89B;--rule:#233330;--h-acc:#5EC49B}
+/* Arafah Day — ihram white and sand */
+html[data-holiday="arafah"]:not([data-theme="dark"]){--paper:#F5F3EC;--card:#FFFDFB;--ink:#232119;--muted:#6C6959;--rule:#E5E1D3;--h-acc:#6B7A4E}
+html[data-holiday="arafah"][data-theme="dark"]{--paper:#12120F;--card:#1E1E19;--ink:#F2F1EA;--muted:#A5A494;--rule:#302F27;--h-acc:#A9BC8C}
+/* Eid al-Adha — pasture green */
+html[data-holiday="eid_adha"]:not([data-theme="dark"]){--paper:#F0F3EA;--card:#FDFFFA;--ink:#16241A;--muted:#5C6C58;--rule:#DCE5D5;--h-acc:#256B3E}
+html[data-holiday="eid_adha"][data-theme="dark"]{--paper:#0E1410;--card:#182119;--ink:#ECF4EA;--muted:#92A58F;--rule:#253227;--h-acc:#68B985}
+/* Rosh Hashana — apple and honey */
+html[data-holiday="rosh_hashana"]:not([data-theme="dark"]){--paper:#FAF4E2;--card:#FFFEF9;--ink:#282210;--muted:#7B7250;--rule:#EFE7C7;--h-acc:#8F6E10}
+html[data-holiday="rosh_hashana"][data-theme="dark"]{--paper:#16130A;--card:#232013;--ink:#F8F3E0;--muted:#B3A97F;--rule:#3A341C;--h-acc:#F0C75E}
+/* Yom Kippur — atonement white, slate */
+html[data-holiday="yom_kippur"]:not([data-theme="dark"]){--paper:#F4F4F2;--card:#FFFFFF;--ink:#1D1D1B;--muted:#6B6B66;--rule:#E3E3DF;--h-acc:#46536A}
+html[data-holiday="yom_kippur"][data-theme="dark"]{--paper:#121211;--card:#1C1C1A;--ink:#F4F4F1;--muted:#A3A39C;--rule:#2D2D2A;--h-acc:#94A3B8}
+/* Sukkot — etrog fronds */
+html[data-holiday="sukkot"]:not([data-theme="dark"]){--paper:#F1F5E9;--card:#FDFFFA;--ink:#1A2616;--muted:#607056;--rule:#DEE7D1;--h-acc:#4A7C2E}
+html[data-holiday="sukkot"][data-theme="dark"]{--paper:#10150D;--card:#1B2318;--ink:#EEF5E9;--muted:#9AAA92;--rule:#2A3626;--h-acc:#8FC46E}
+/* Chanukah — candle blue */
+html[data-holiday="chanukah"]:not([data-theme="dark"]){--paper:#EDF1F8;--card:#FCFDFF;--ink:#131C33;--muted:#596483;--rule:#D6DDEF;--h-acc:#2B57B8}
+html[data-holiday="chanukah"][data-theme="dark"]{--paper:#0C1120;--card:#161D31;--ink:#EBEFFA;--muted:#96A0BE;--rule:#242C47;--h-acc:#7FA3EE}
+/* Purim — masked purple */
+html[data-holiday="purim"]:not([data-theme="dark"]){--paper:#F4EFF8;--card:#FDFCFF;--ink:#221A32;--muted:#6A6184;--rule:#DFD8EE;--h-acc:#7C3FA8}
+html[data-holiday="purim"][data-theme="dark"]{--paper:#131020;--card:#1E1A2C;--ink:#F1EDF9;--muted:#A49DC0;--rule:#2E2743;--h-acc:#B692EC}
+/* Pesach — matzah and blue */
+html[data-holiday="pesach"]:not([data-theme="dark"]){--paper:#F5F2EA;--card:#FFFDF7;--ink:#262114;--muted:#746D55;--rule:#E9E2CE;--h-acc:#2F5FA8}
+html[data-holiday="pesach"][data-theme="dark"]{--paper:#101420;--card:#1A1E2B;--ink:#EFF1F7;--muted:#9BA1B2;--rule:#262C3D;--h-acc:#7FA5E4}
+/* Shavuot — Sinai green */
+html[data-holiday="shavuot"]:not([data-theme="dark"]){--paper:#EEF4EB;--card:#FDFFFA;--ink:#17251B;--muted:#5D6E5F;--rule:#DBE5D6;--h-acc:#2E7D4F}
+html[data-holiday="shavuot"][data-theme="dark"]{--paper:#0E1410;--card:#182119;--ink:#ECF4EB;--muted:#93A694;--rule:#243126;--h-acc:#74C28E}
+/* Halloween — pumpkin night */
+html[data-holiday="halloween"]:not([data-theme="dark"]){--paper:#FBF1E5;--card:#FFFDFA;--ink:#241610;--muted:#7B6653;--rule:#F1DEC9;--h-acc:#B04E0C}
+html[data-holiday="halloween"][data-theme="dark"]{--paper:#12100C;--card:#1E1A14;--ink:#F9F1E6;--muted:#B0A491;--rule:#342C1F;--h-acc:#F5822F}
+/* Christmas — pine and berry */
+html[data-holiday="christmas"]:not([data-theme="dark"]){--paper:#F1F4EE;--card:#FDFEFC;--ink:#17221A;--muted:#5E6E61;--rule:#DBE3D9;--h-acc:#A8231C}
+html[data-holiday="christmas"][data-theme="dark"]{--paper:#0F1511;--card:#1A231C;--ink:#F3F0E8;--muted:#A2A79A;--rule:#29332B;--h-acc:#E86A61}
+/* Kwanzaa — pan-African red and green */
+html[data-holiday="kwanzaa"]:not([data-theme="dark"]){--paper:#F8F1E9;--card:#FFFCFA;--ink:#241713;--muted:#75655B;--rule:#EBDCD3;--h-acc:#A3282A}
+html[data-holiday="kwanzaa"][data-theme="dark"]{--paper:#141110;--card:#201B18;--ink:#F7EFE9;--muted:#AC9E95;--rule:#382E28;--h-acc:#E0655C}
+
+/* the locked Design-version chip — planify.js injects it into the
+   version row only while a holiday window holds; clicking reads out
+   the reserved dates (and notes when today's window is paused) */
+html[data-holiday] .version-row .segmented{flex-wrap:wrap;max-width:100%}
+html[data-holiday] .version-row .segmented .holiday-chip{
+  flex:1 1 100%;display:flex;align-items:center;justify-content:center;gap:6px;
+  padding:7px 15px;font-size:.78rem;
+  color:var(--ink);background:color-mix(in srgb,var(--acc),transparent 88%);
+}
+html[data-holiday] .version-row .segmented .holiday-chip:hover{
+  background:color-mix(in srgb,var(--acc),transparent 76%);color:var(--ink);
+}
+html[data-holiday] .version-row .segmented .holiday-chip .ico{width:13px;height:13px;color:var(--acc)}
+
 /* type: each take picks its own display family (see the @import above) */
 html[data-version="fluenta"] h1,html[data-version="fluenta"] h2,html[data-version="fluenta"] h3{font-weight:800;letter-spacing:-.035em}
 html[data-version="fluenta"] .page-heading h1{font-size:clamp(2.1rem,4.4vw,3.1rem)}

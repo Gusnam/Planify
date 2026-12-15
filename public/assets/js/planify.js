@@ -2472,10 +2472,87 @@ applyAccent();
 applyDensity();
 applyTextsize();
 
+/* ---- Date-reserved holiday theme (assets/js/holidays.js) ----
+   The early script in index.php / login.php / register.php layers
+   data-holiday over the version before first paint; this mirrors it
+   at boot, injects the locked chip into the Design-version row, and
+   stores the day's opt-out whenever a real design choice is picked
+   while a holiday applies (planify.holiday.skip = id:YYYY-MM-DD,
+   valid that day only — the observance returns the next day). */
+const HOL=window.PlanifyHolidays;
+let holidayApplied=null;
+function todayISO(){
+  const n=new Date(),p=x=>String(x).padStart(2,'0');
+  return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate());
+}
+function holidaySkip(){return store.get('planify.holiday.skip','')}
+function renderHolidayChip(hit,date){
+  const seg=document.querySelector('#version-segment');
+  if(!seg)return;
+  const old=seg.querySelector('.holiday-chip');
+  if(old)old.remove();
+  if(!hit)return;
+  const b=document.createElement('button');
+  b.type='button';
+  b.className='holiday-chip';
+  b.setAttribute('aria-label',hit.name+' — reserved dates');
+  b.innerHTML='<svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span></span>';
+  b.querySelector('span').textContent=hit.name;
+  b.addEventListener('click',()=>{
+    const year=+(date||todayISO()).slice(0,4);
+    const dates=HOL&&HOL.describe(hit.id,year);
+    const paused=holidayApplied?'':' · paused today';
+    showToast(dates?hit.name+' — reserved '+dates+paused:hit.name+' — reserved dates unavailable');
+  });
+  seg.appendChild(b);
+}
+function applyHoliday(date){
+  const d=date||todayISO();
+  const hit=(HOL&&HOL.active(d))||null;
+  const paused=!!hit&&holidaySkip()===hit.id+':'+d;
+  holidayApplied=(hit&&!paused)?hit:null;
+  const html=document.documentElement;
+  if(holidayApplied)html.dataset.holiday=holidayApplied.id;
+  else delete html.dataset.holiday;
+  /* the chip stays for the whole reserved window — paused today it still
+     reads out the dates and says so on click */
+  renderHolidayChip(hit,d);
+  return holidayApplied;
+}
+function holidayOptOut(){
+  if(!holidayApplied)return;
+  const hit=holidayApplied;
+  store.set('planify.holiday.skip',hit.id+':'+todayISO());
+  holidayApplied=null;
+  delete document.documentElement.dataset.holiday;
+  renderHolidayChip(hit,todayISO());
+}
+applyHoliday();
+window.__holiday={
+  active:d=>(HOL&&HOL.active(d))||null,
+  describe:(id,y)=>(HOL&&HOL.describe(id,y))||null,
+  apply(d){
+    if(!HOL)return null;
+    const hit=HOL.active(d);
+    if(!hit)return null;
+    holidayApplied=hit;
+    document.documentElement.dataset.holiday=hit.id;
+    renderHolidayChip(hit,d);
+    return hit;
+  },
+  clear(){
+    holidayApplied=null;
+    delete document.documentElement.dataset.holiday;
+    const old=document.querySelector('#version-segment .holiday-chip');
+    if(old)old.remove();
+  }
+};
+
 document.querySelector('#theme-toggle').addEventListener('click',()=>{
   themeChoice=document.documentElement.dataset.theme==='dark'?'light':'dark';
   fadeTheme();
   applyTheme();
+  holidayOptOut();
   showToast(themeChoice==='dark'?'Dark mode on':'Light mode on');
 });
 document.querySelector('#theme-segment').addEventListener('click',e=>{
@@ -2484,6 +2561,7 @@ document.querySelector('#theme-segment').addEventListener('click',e=>{
   themeChoice=b.dataset.themeChoice;
   fadeTheme();
   applyTheme();
+  holidayOptOut();
   showToast(themeChoice==='system'?'Theme follows your system':themeChoice==='dark'?'Dark mode on':'Light mode on');
 });
 mqDark.addEventListener('change',()=>{if(themeChoice==='system'){fadeTheme();applyTheme()}});
@@ -2493,6 +2571,7 @@ document.querySelector('#accent-swatches').addEventListener('click',e=>{
   accentLight=b.dataset.accentChoice;
   fadeTheme();
   applyAccent();
+  holidayOptOut();
   showToast('Accent colour updated for light mode');
 });
 document.querySelector('#accent-swatches-dark').addEventListener('click',e=>{
@@ -2501,6 +2580,7 @@ document.querySelector('#accent-swatches-dark').addEventListener('click',e=>{
   accentDark=b.dataset.accentDarkChoice;
   fadeTheme();
   applyAccent();
+  holidayOptOut();
   showToast('Accent colour updated for dark mode');
 });
 document.querySelector('#density-segment').addEventListener('click',e=>{
@@ -2571,6 +2651,7 @@ document.querySelector('#version-segment').addEventListener('click',e=>{
   versionChoice=b.dataset.versionChoice;
   fadeTheme();
   applyVersion();
+  holidayOptOut();
   scrambleCurrentHeading();
   showToast('Design: '+VERSION_LABELS[versionChoice]);
 });

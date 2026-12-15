@@ -16,6 +16,7 @@ logTraffic('index');
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
   <link rel="stylesheet" href="assets/css/planify.css">
+  <script src="assets/js/holidays.js"></script>
   <script>
   /* apply saved appearance before first paint — avoids a light-theme flash */
   (function(){try{
@@ -29,6 +30,12 @@ logTraffic('index');
     /* design version (paper / glass / sage / fluenta / noir / blueprint / citrus) before first paint */
     var v=localStorage.getItem('planify.version');
     d.dataset.version=(v==='glassy'||v==='aiadmin'||v==='fluenta'||v==='noir'||v==='blueprint'||v==='citrus')?v:'original';
+    /* date-reserved holiday theme layered over the version (assets/js/holidays.js);
+       `planify.holiday.skip` = id:YYYY-MM-DD pauses today's window only */
+    var n=new Date(),pd=function(x){return(x<10?'0':'')+x};
+    var iso=n.getFullYear()+'-'+pd(n.getMonth()+1)+'-'+pd(n.getDate());
+    var hol=window.PlanifyHolidays&&PlanifyHolidays.active(iso);
+    if(hol&&localStorage.getItem('planify.holiday.skip')!==hol.id+':'+iso)d.dataset.holiday=hol.id;
   }catch(e){}})();
   </script>
   <script src="assets/js/universities.js" defer></script>
