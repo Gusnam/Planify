@@ -47,8 +47,14 @@ const ROLE_CHOICEABLE = [ROLE_CLIENT, ROLE_PROVIDER];
 // Everything a profile row may ever hold
 const ROLE_ALL = [ROLE_CLIENT, ROLE_PROVIDER, ROLE_BOTH, ROLE_CREATOR];
 
+// Supported automatic transition audit actions
+const ROLE_AUDIT_ACTIONS = ['promote', 'demote'];
+
 function roleNormalize($role) {
     $role = trim((string) $role);
+    if ($role === 'student') {
+        return ROLE_CLIENT;
+    }
     return in_array($role, ROLE_ALL, true) ? $role : null;
 }
 
@@ -238,8 +244,7 @@ function evaluateRole($userId) {
     // Earn the combined role.
     if (($role === ROLE_CLIENT || $role === ROLE_PROVIDER) && qualifiesForBoth($stats)) {
         if ($role !== ROLE_BOTH) {
-            recordRoleChange($userId, 'promote', $role, ROLE_BOTH);
-            return writeRole($userId, ROLE_BOTH);
+            return transitionRole($userId, 'promote', $role, ROLE_BOTH);
         }
         return $role;
     }
@@ -247,13 +252,142 @@ function evaluateRole($userId) {
     // Fall back to a plain client.
     if (($role === ROLE_PROVIDER || $role === ROLE_BOTH) && qualifiesForDemotion($stats)) {
         if ($role !== ROLE_CLIENT) {
-            recordRoleChange($userId, 'demote', $role, ROLE_CLIENT);
-            return writeRole($userId, ROLE_CLIENT);
+            return transitionRole($userId, 'demote', $role, ROLE_CLIENT);
         }
         return $role;
     }
 
     return $role;
+}
+
+/**
+ * Inspect users.role CHARACTER_MAXIMUM_LENGTH on the active PDO connection.
+ */
+function usersRoleMaxLength(PDO $cnx): ?int {
+    $stmt = $cnx->query(
+        "SELECT CHARACTER_MAXIMUM_LENGTH
+         FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'users'
+           AND COLUMN_NAME = 'role'
+         LIMIT 1"
+    );
+    $value = $stmt->fetchColumn();
+    if ($value === false || $value === null) {
+        return null;
+    }
+    $len = (int) $value;
+    return $len > 0 ? $len : null;
+}
+
+/**
+ * Atomically transition a user's role and record the audit entry on one PDO
+ * connection and one InnoDB transaction, guarded against stale reads,
+ * concurrent duplicates, creator overwrites, and column-width truncation.
+ */
+function transitionRole($userId, $action, $expectedRole, $toRole, ?PDO $cnx = null) {
+    $userId = (int) $userId;
+    if ($userId < 1) {
+        throw new InvalidArgumentException('Invalid user ID for role transition.');
+    }
+    if (!is_string($action) || !in_array($action, ROLE_AUDIT_ACTIONS, true)) {
+        throw new InvalidArgumentException('Unsupported role transition audit action.');
+    }
+    $allowedTransitionRoles = [ROLE_CLIENT, ROLE_PROVIDER, ROLE_BOTH];
+    if (!is_string($expectedRole) || !in_array($expectedRole, $allowedTransitionRoles, true)) {
+        throw new InvalidArgumentException('Invalid expected role for transition.');
+    }
+    if (!is_string($toRole) || !in_array($toRole, $allowedTransitionRoles, true)) {
+        throw new InvalidArgumentException('Invalid target role for transition.');
+    }
+
+    $ownsCnx = ($cnx === null);
+    if (!$ownsCnx && $cnx->inTransaction()) {
+        throw new RuntimeException('Cannot start a role transition inside an existing transaction.');
+    }
+
+    $startedTx = false;
+    try {
+        if ($ownsCnx) {
+            $cnx = getCnx();
+        }
+
+        $maxLen = usersRoleMaxLength($cnx);
+        if ($maxLen === null || mb_strlen($toRole, 'UTF-8') > $maxLen) {
+            // Column cannot safely store $toRole without truncation: refuse write and audit cleanly.
+            $curStmt = $cnx->prepare("SELECT username, email, role FROM users WHERE id = ? LIMIT 1");
+            $curStmt->execute([$userId]);
+            $cur = $curStmt->fetch();
+            if (!$cur) {
+                return null;
+            }
+            if (isCreatorAccount($cur['username'], $cur['email'])) {
+                return ROLE_CREATOR;
+            }
+            return roleNormalize($cur['role']);
+        }
+
+        $cnx->beginTransaction();
+        $startedTx = true;
+
+        $lockStmt = $cnx->prepare(
+            "SELECT id, username, email, role FROM users WHERE id = ? LIMIT 1 FOR UPDATE"
+        );
+        $lockStmt->execute([$userId]);
+        $locked = $lockStmt->fetch();
+        if (!$locked) {
+            $cnx->rollBack();
+            $startedTx = false;
+            return null;
+        }
+
+        if (isCreatorAccount($locked['username'], $locked['email'])) {
+            $cnx->rollBack();
+            $startedTx = false;
+            return ROLE_CREATOR;
+        }
+
+        $currentNormalized = roleNormalize($locked['role']);
+        if ($currentNormalized === ROLE_CREATOR) {
+            $cnx->rollBack();
+            $startedTx = false;
+            return ROLE_CREATOR;
+        }
+        if ($currentNormalized === $toRole) {
+            $cnx->rollBack();
+            $startedTx = false;
+            return $toRole;
+        }
+        if ($currentNormalized !== $expectedRole) {
+            $cnx->rollBack();
+            $startedTx = false;
+            return $currentNormalized;
+        }
+
+        $upd = $cnx->prepare("UPDATE users SET role = ? WHERE id = ?");
+        $upd->execute([$toRole, $userId]);
+
+        $audit = $cnx->prepare(
+            "INSERT INTO creator_actions (creator_id, action, target_user_id, note)
+             VALUES (?, ?, ?, ?)"
+        );
+        $audit->execute([null, $action, $userId, "$expectedRole -> $toRole"]);
+
+        $cnx->commit();
+        $startedTx = false;
+        return $toRole;
+    } catch (PDOException $e) {
+        if ($startedTx && $cnx instanceof PDO && $cnx->inTransaction()) {
+            $cnx->rollBack();
+        }
+        error_log($e->getMessage());
+        return null;
+    } catch (Throwable $e) {
+        if ($startedTx && $cnx instanceof PDO && $cnx->inTransaction()) {
+            $cnx->rollBack();
+        }
+        throw $e;
+    }
 }
 
 function writeRole($userId, $role) {

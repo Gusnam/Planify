@@ -29,8 +29,60 @@ if (!isset($_SESSION['user_id'])) {
     fail(401, 'You need to sign in first.');
 }
 
+function canSafelyEvaluateRoles(PDO $cnx): bool {
+    static $safe = null;
+    if ($safe !== null) {
+        return $safe;
+    }
+    try {
+        $stmt = $cnx->query(
+            "SELECT CHARACTER_MAXIMUM_LENGTH
+             FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'users'
+               AND COLUMN_NAME = 'role'
+             LIMIT 1"
+        );
+        $maxLen = (int) $stmt->fetchColumn();
+        $safe = $maxLen >= strlen(ROLE_BOTH);
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        $safe = false;
+    }
+    return $safe;
+}
+
+function resolveRoleSafely(PDO $cnx, int $userId): ?string {
+    if (canSafelyEvaluateRoles($cnx)) {
+        return evaluateRole($userId) ?? roleNormalize($_SESSION['role'] ?? null);
+    }
+    // Defer automatic role writes while users.role cannot store ROLE_BOTH without truncation.
+    try {
+        $stmt = $cnx->prepare("SELECT username, email, role FROM users WHERE id = ? LIMIT 1");
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch();
+        if ($row) {
+            if (isCreatorAccount($row['username'], $row['email'])) {
+                return ROLE_CREATOR;
+            }
+            $normalized = roleNormalize($row['role']);
+            if ($normalized !== null) {
+                return $normalized;
+            }
+        }
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+    }
+    return roleNormalize($_SESSION['role'] ?? null);
+}
+
 $userId = (int) $_SESSION['user_id'];
-$role = evaluateRole($userId) ?? roleNormalize($_SESSION['role'] ?? null);
+try {
+    $role = resolveRoleSafely(getCnx(), $userId);
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+    $role = roleNormalize($_SESSION['role'] ?? null);
+}
 $perms = rolePermissions($role);
 $method = $_SERVER['REQUEST_METHOD'];
 
@@ -123,6 +175,97 @@ if ($method === 'POST') {
         fail(400, 'Invalid request body.');
     }
 
+    // Status update: { id, status: "published" | "draft" }
+    if (array_key_exists('id', $payload)) {
+        $rawId = $payload['id'];
+        $id = null;
+        if (is_int($rawId) && $rawId >= 1) {
+            $id = $rawId;
+        } elseif (is_string($rawId) && preg_match('/^[1-9]\d*$/', $rawId) === 1) {
+            $id = (int) $rawId;
+        }
+        if ($id === null) {
+            fail(400, 'Invalid offer id.');
+        }
+
+        $newStatus = $payload['status'] ?? null;
+        if (!is_string($newStatus) || !in_array($newStatus, ['published', 'draft'], true)) {
+            fail(400, 'Status must be published or draft.');
+        }
+
+        $cnx = null;
+        try {
+            $cnx = getCnx();
+
+            $actorStmt = $cnx->prepare("SELECT id, banned FROM users WHERE id = ? LIMIT 1");
+            $actorStmt->execute([$userId]);
+            $actor = $actorStmt->fetch();
+            if (!$actor) {
+                fail(401, 'Your account could not be verified.');
+            }
+            if (!empty($actor['banned'])) {
+                fail(403, 'Your account is suspended.');
+            }
+
+            $offerStmt = $cnx->prepare(
+                "SELECT s.id, s.provider_id, s.status, u.banned AS owner_banned
+                 FROM services s
+                 JOIN users u ON u.id = s.provider_id
+                 WHERE s.id = ?
+                 LIMIT 1"
+            );
+            $offerStmt->execute([$id]);
+            $offer = $offerStmt->fetch();
+            if (!$offer) {
+                fail(404, 'That offer does not exist.');
+            }
+
+            $ownerId = (int) $offer['provider_id'];
+            if ($ownerId !== $userId && !$perms['creator']) {
+                fail(403, 'You can only update your own offers.');
+            }
+            if ($newStatus === 'published' && !empty($offer['owner_banned'])) {
+                fail(403, 'Cannot publish an offer belonging to a suspended account.');
+            }
+
+            if ($offer['status'] !== $newStatus) {
+                $cnx->beginTransaction();
+
+                $upd = $cnx->prepare("UPDATE services SET status = ? WHERE id = ?");
+                $upd->execute([$newStatus, $id]);
+
+                if ($perms['creator']) {
+                    $auditAction = $newStatus === 'published' ? 'publish-offer' : 'unpublish-offer';
+                    $auditStmt = $cnx->prepare(
+                        "INSERT INTO creator_actions (creator_id, action, target_user_id, note)
+                         VALUES (?, ?, ?, ?)"
+                    );
+                    $auditStmt->execute([$userId, $auditAction, $ownerId, "service #$id"]);
+                }
+
+                $cnx->commit();
+
+                // Only trigger automatic role evaluation when users.role can store ROLE_BOTH without truncation.
+                if (canSafelyEvaluateRoles($cnx)) {
+                    evaluateRole($ownerId);
+                }
+            }
+
+            echo json_encode([
+                'success' => true,
+                'id' => $id,
+                'status' => $newStatus,
+            ]);
+            exit;
+        } catch (PDOException $e) {
+            if ($cnx instanceof PDO && $cnx->inTransaction()) {
+                $cnx->rollBack();
+            }
+            error_log($e->getMessage());
+            fail(500, 'Could not update the offer.');
+        }
+    }
+
     $title = trim((string) ($payload['title'] ?? ''));
     $description = trim((string) ($payload['description'] ?? ''));
     $price = $payload['price'] ?? 0;
@@ -150,8 +293,10 @@ if ($method === 'POST') {
         );
         $stmt->execute([$userId, $title, $description, (float) $price, $bookingMode, $status]);
 
-        // Publishing an offer may push the provider over the promotion bar.
-        evaluateRole($userId);
+        // Publishing an offer may push the provider over the promotion bar; guard against role truncation.
+        if (canSafelyEvaluateRoles($cnx)) {
+            evaluateRole($userId);
+        }
 
         echo json_encode([
             'success' => true,
