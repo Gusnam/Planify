@@ -146,5 +146,66 @@ function deleteTask($taskId, $userId) {
     }
 }
 
+/**
+ * A first-time visitor's starter board — the same six rows (and the same
+ * deadlines relative to the day the account is seeded) as the guest demo
+ * in planify.js, so the columns never open pre-expired. Values are the
+ * lowercase forms the tasks table stores.
+ */
+function starterTasks(): array {
+    $on = static function (int $days): string {
+        return date('Y-m-d', strtotime(($days >= 0 ? '+' : '') . $days . ' days'));
+    };
+
+    return [
+        ['title' => 'Finish PHP assignment', 'description' => 'Complete authentication and test CRUD operations.', 'due_date' => $on(2), 'priority' => 'high', 'status' => 'in_progress', 'category' => 'Study', 'repeat' => 0],
+        ['title' => 'Prepare Unix lab report', 'description' => 'Add screenshots and write the final conclusion.', 'due_date' => $on(1), 'priority' => 'high', 'status' => 'pending', 'category' => 'Study', 'repeat' => 0],
+        ['title' => 'Review JavaScript chapter', 'description' => 'DOM events, arrays and object methods.', 'due_date' => $on(3), 'priority' => 'medium', 'status' => 'completed', 'category' => 'Study', 'repeat' => 0],
+        ['title' => 'Plan team presentation', 'description' => 'Split slides and assign speaking parts.', 'due_date' => $on(4), 'priority' => 'medium', 'status' => 'in_progress', 'category' => 'Project', 'repeat' => 0],
+        ['title' => 'Update portfolio', 'description' => 'Add the latest academic projects.', 'due_date' => $on(8), 'priority' => 'low', 'status' => 'pending', 'category' => 'Personal', 'repeat' => 0],
+        ['title' => 'Submit database exercise', 'description' => 'ER diagram and SQL queries submitted.', 'due_date' => $on(0), 'priority' => 'medium', 'status' => 'completed', 'category' => 'Study', 'repeat' => 1],
+    ];
+}
+
+/**
+ * Seed the starter board exactly once, guarded by users.seeded_tasks rather
+ * than by "are there any rows?" so deleting the whole board stays deleted.
+ * Shared by both task APIs (public/tasks.php and controllers/TaskController.php)
+ * so a first-time account always opens with the same board, whichever edge
+ * the page loads through.
+ */
+function seedStarterTasks($userId) {
+    try {
+        $cnx = getCnx();
+
+        $flag = $cnx->prepare("SELECT seeded_tasks FROM users WHERE id = ? LIMIT 1");
+        $flag->execute([(int) $userId]);
+        $user = $flag->fetch();
+
+        if (!$user || (bool) $user['seeded_tasks']) {
+            return;
+        }
+
+        $ins = $cnx->prepare(
+            "INSERT INTO tasks (user_id, title, description, status, priority, category, `repeat`, due_date, Date_created_Task)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())"
+        );
+
+        $cnx->beginTransaction();
+        foreach (starterTasks() as $t) {
+            $ins->execute([(int) $userId, $t['title'], $t['description'], $t['status'], $t['priority'], $t['category'], $t['repeat'], $t['due_date']]);
+        }
+        $mark = $cnx->prepare("UPDATE users SET seeded_tasks = 1 WHERE id = ?");
+        $mark->execute([(int) $userId]);
+        $cnx->commit();
+
+    } catch (PDOException $e) {
+        if (isset($cnx) && $cnx->inTransaction()) {
+            $cnx->rollBack();
+        }
+        error_log("Starter task seeding failed: " . $e->getMessage());
+    }
+}
+
 
 ?>

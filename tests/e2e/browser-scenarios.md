@@ -572,3 +572,34 @@ the change: full npm test chain green (88 unit + 28 smoke + 19
 rate-limit + 70 + 14, login_attempts = 0), php -l / node --check ALL
 OK, CSS braces 1600/1600 balanced, git diff --check clean, integ01 0
 tasks / seeded_tasks = 0.
+
+## S. The task menu, three banners and a verification code (152)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 152 | Full action menu, three customisable banners, e-mail verification, refreshed numbers | task menu: every card and table row carries a `task-dots` button (`data-task-menu`) opening the shared `#task-menu` popover (role=menu) with Edit / Mark complete / Duplicate / Move to column… / Delete, state-aware (a Completed card offers "Move back to To do" with `#i-refresh`, the current status chip disabled), clamped to the viewport, Escape/arrows/Tab/focusout handled, focus returned to the trigger, item-stagger animation off under reduce and print; the column-head `+` (`data-column-menu`) opens `#task-modal` preset to that status; deletes undo from the toast and go through `taskApi` for members, local insert for the guest demo; banners: profile banner swatches = aurora/sunset/ocean/violet/mono/forest/rose/none (8) + dashboard row = forest/ocean/sunset/violet (4), twelve inert `banner-swatch` buttons total, uploaded cover (`#banner-image-input`, JPG/PNG ≤ 4 MB, base64 `banner` column, `getimagesizefromstring` server-side) previews then single-field POSTs like the avatar, persists over reload through `applyProfileToForm(p.banner)` and clears back to the gradient; sidebar "Stay on track" card reads `CORE.weekReview` through `renderSidebarCard` (same source as the Insights ring), bar starts at `0%`, custom message from Appearance supports `{pct}` (a literal `%` after the token does not stack), and the card auto-hides after 40 s with a transition fade, remembered in `sessionStorage` so a same-tab reload stays hidden; dashboard banner (`#dash-banner`) renders from localStorage (toggle + message + 4 gradient swatches) above the greeting; email verification: register lands on `verify.php?registered=1`, login of an unverified account 302s to `verify.php`, wrong code 401 "That code is not correct", correct code → `index.php#dashboard`, 6-digit code bcrypt-hashed with 10-min expiry / 5 attempts / 30 s resend cooldown, `@mail()` best-effort with the plaintext parked in-session when mail fails; a first visit seeds the board from `starterTasks()` in `models/Task.php` (guarded by `users.seeded_tasks`, transactional) for both TaskController and tasks.php, and the demo seeds anchor to the page-load day; auth error pages link with `../public/…` because the browser sits on `/controllers/AuthController.php` (a bare `login.php` href 404'd) — "Back to sign in", "Back to registration" and "Continue as guest" all land; numbers: guest demo = 6 cards / 4 meetings / 40 % (2/5) / focus 0.4 h, a fresh member seeds the same shape at 40 %; reduced motion: page fade `none`, menu animation `none`, sidebar transition `1e-05s`, metric count-up lands final immediately |
+
+## Results - 2026-12-15 (menu, banners, verification, numbers)
+
+**1/1 pass** (152), verified in Chrome through the DevTools protocol.
+Every menu action was clicked end-to-end (edit, complete, duplicate,
+move, delete + undo, column preset, keyboard dismiss with focus
+returned), the cover image round-tripped upload -> server (312 KB
+data URL) -> reload -> clear, both localStorage banners survived a
+reload with the `{pct}` token rendering `40%` not `40%%`, and the
+40-second hide fired at exactly 40 s with `sessionStorage` keeping it
+down on reload. The verification flow was walked live (wrong code 401,
+correct code lands on index, unverified login gated to verify.php).
+The QA sweep hit all 11 routes (active), dashboard controls (create
+task -> board -> delete via menu, timer 45 min start/pause/reset,
+view-calendar, agenda arrow), Tasks toolbar (search, priority filter,
+list/board toggle), Insights refresh, Calendar month nav, every
+Appearance control (7 versions, accents, density, text size, theme,
+sounds, notifications), profile save/discard, and the friend's four
+pages (booking filters, offers tabs, messages empty state, 8 availability
+toggles) with the console at its two pre-existing logs only. Bugs
+found and fixed along the way: `{pct}%%` double percent, a duplicated
+Monochrome swatch, and the 404-ing error-page links. Static battery
+after the change: full npm test chain green (88 unit + 28 smoke + 19
+rate-limit + 70 + 14), php -l / node --check ALL OK, CSS braces
+balanced, git diff --check clean.

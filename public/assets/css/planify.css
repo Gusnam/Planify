@@ -236,7 +236,12 @@ nav{display:grid;gap:2px}
 .sidebar-card{
   margin:auto 4px 14px;padding:15px;
   border:1px solid var(--rule);border-radius:var(--r);background:var(--card);
+  transition:opacity .5s ease,transform .5s ease;
 }
+/* fades away after 40s of use (planify.js), then the element is removed */
+.sidebar-card.track-away{opacity:0;transform:translateY(8px);pointer-events:none}
+@media (prefers-reduced-motion:reduce){.sidebar-card{transition:none}}
+@media print{.sidebar-card{transition:none}}
 .mini-orbit{
   display:grid;width:28px;height:28px;place-items:center;margin-bottom:11px;
   border-radius:4px;color:var(--on-acc);background:var(--green);font-size:.8rem;
@@ -244,7 +249,9 @@ nav{display:grid;gap:2px}
 .sidebar-card strong{font-family:var(--serif);font-size:.95rem}
 .sidebar-card p{margin:6px 0 11px;color:var(--muted);font-size:.7rem;line-height:1.5}
 .tiny-progress{height:5px;overflow:hidden;border-radius:1px;background:var(--rule)}
-.tiny-progress i{display:block;height:100%;background:var(--green)}
+.tiny-progress i{display:block;height:100%;background:var(--green);transition:width .7s cubic-bezier(.22,1,.36,1)}
+@media (prefers-reduced-motion:reduce){.tiny-progress i{transition:none}}
+@media print{.tiny-progress i{transition:none}}
 
 .user-mini{
   display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;
@@ -938,6 +945,14 @@ textarea{resize:vertical}
 .appearance-row strong{font-size:.85rem}
 .appearance-row p{margin:4px 0 0;color:var(--muted);font-size:.72rem;line-height:1.5}
 .appearance-row .segmented,.appearance-row .swatch-row{flex-shrink:0}
+.appearance-input{
+  width:340px;max-width:52vw;padding:9px 12px;flex:none;
+  border:1px solid var(--rule);border-radius:8px;background:var(--card);
+  color:var(--ink);font:500 .8rem var(--sans);
+}
+.appearance-input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc),transparent 82%)}
+.dash-banner-controls{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none}
+.dash-banner-controls .banner-row{margin:0;justify-content:flex-end}
 .swatch-row{display:flex;gap:10px}
 .swatch{
   width:30px;height:30px;border-radius:50%;cursor:pointer;
@@ -2088,6 +2103,66 @@ html[data-auth="user"] .intro-links a[href="login.php"]{display:none}
 .user-menu button:hover{background:var(--ghost)}
 .user-menu button .ico{width:15px;height:15px;color:var(--muted);flex-shrink:0}
 
+/* ---------------- Tasks: shared three-dots action menu ---------------- */
+.task-menu{
+  position:fixed;z-index:80;min-width:212px;max-width:264px;padding:6px;
+  border:1px solid var(--rule);border-radius:var(--r);background:var(--card);
+  box-shadow:var(--shadow);transform-origin:top right;
+  animation:tmIn .14s ease-out;
+}
+.task-menu [role^="menuitem"]{
+  display:flex;align-items:center;gap:9px;width:100%;padding:9px 10px;
+  border:0;border-radius:6px;background:none;color:var(--ink);
+  font:600 .78rem var(--sans);text-align:left;cursor:pointer;
+  transition:background .15s ease;
+  animation:tmItem .18s ease-out both;
+}
+.task-menu [role^="menuitem"]:nth-of-type(1){animation-delay:.02s}
+.task-menu [role^="menuitem"]:nth-of-type(2){animation-delay:.05s}
+.task-menu [role^="menuitem"]:nth-of-type(3){animation-delay:.08s}
+.task-menu [role^="menuitem"]:nth-of-type(4){animation-delay:.16s}
+.task-menu [role^="menuitem"]:hover,
+.task-menu [role^="menuitem"]:focus-visible{background:var(--ghost);outline:none}
+.task-menu [role^="menuitem"]:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}
+.task-menu [role^="menuitem"][disabled]{opacity:.42;pointer-events:none}
+.task-menu .ico{width:15px;height:15px;color:var(--muted);flex-shrink:0}
+.task-menu .tm-danger{color:var(--red,#C24B4B)}
+.task-menu .tm-danger .ico{color:currentColor}
+.task-menu hr{border:0;border-top:1px solid var(--rule);margin:5px 4px}
+.task-menu .tm-group{
+  display:block;padding:7px 10px 3px;
+  font:700 .6rem var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);
+}
+.task-menu .tm-move{display:flex;gap:5px;padding:1px 8px 8px}
+.task-menu .tm-move button{
+  flex:1;padding:6px 3px;border:1px solid var(--rule);border-radius:999px;
+  background:none;color:var(--muted);font:600 .66rem var(--sans);cursor:pointer;
+  transition:background .15s ease,color .15s ease,border-color .15s ease;
+  animation:tmItem .18s ease-out both;
+}
+.task-menu .tm-move button:nth-of-type(1){animation-delay:.11s}
+.task-menu .tm-move button:nth-of-type(2){animation-delay:.13s}
+.task-menu .tm-move button:nth-of-type(3){animation-delay:.15s}
+.task-menu .tm-move button:hover:not([disabled]){background:var(--ghost);color:var(--ink);border-color:var(--rule-2)}
+.task-menu .tm-move button[disabled]{opacity:.45;pointer-events:none}
+.task-menu .tm-move button[aria-checked="true"]{background:var(--ghost);color:var(--ink);border-color:var(--acc)}
+@keyframes tmIn{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+@keyframes tmItem{from{opacity:0;transform:translateY(-4px)}}
+
+/* the dots button on a card / row: quiet until the card is pointed at */
+.task-dots{display:flex;align-items:center;opacity:.6;transition:opacity .15s ease}
+.kanban-card:hover .task-dots,.task-dots:focus-visible{opacity:1}
+/* the column's plus opens the new-task form with that status preset */
+.card-menu-add{display:flex;align-items:center;opacity:.7;transition:opacity .15s ease,transform .2s ease}
+.card-menu-add:hover{opacity:1;transform:rotate(90deg);text-decoration:none}
+
+@media (prefers-reduced-motion:reduce){
+  .task-menu,.task-menu [role^="menuitem"],.task-menu .tm-move button{animation:none}
+  .task-menu [role^="menuitem"],.task-menu .tm-move button,.task-dots,.card-menu-add{transition:none}
+  .card-menu-add:hover{transform:none}
+}
+@media print{.task-menu{display:none!important}}
+
 /* ---------------- Settings nav: GitHub-style icon rail ---------------- */
 .settings-nav button{display:flex;align-items:center;gap:9px}
 .settings-nav button .ico{width:15px;height:15px;flex-shrink:0}
@@ -2408,8 +2483,18 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
 .pp-banner[data-style="ocean"] .pp-banner-layer{background:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1,#0F3D5E)}
 .pp-banner[data-style="violet"] .pp-banner-layer{background:linear-gradient(120deg,#4A2F8F,#6C5CE7,#B5A0F9,#4A2F8F)}
 .pp-banner[data-style="mono"] .pp-banner-layer{background:linear-gradient(120deg,#1B1B1B,#4A4A4A,#8A8A8A,#1B1B1B)}
+.pp-banner[data-style="forest"] .pp-banner-layer{background:linear-gradient(120deg,#123B2A,#1F6F50,#7FB69B,#123B2A)}
+.pp-banner[data-style="rose"] .pp-banner-layer{background:linear-gradient(120deg,#7A2540,#B8455F,#F0A9B8,#7A2540)}
 .pp-banner[data-style="none"] .pp-banner-layer{animation:none;background:var(--rule-2);opacity:1}
 .pp-banner[data-style="none"]{background:var(--rule-2)}
+/* an uploaded cover photo plays instead of the gradient until it is removed —
+   declared after every style rule so it wins over all of them */
+.pp-banner[data-image="on"] .pp-banner-layer{
+  inset:0;background-image:var(--banner-img);background-size:cover;background-position:center;
+  background-repeat:no-repeat;animation:none;opacity:1;
+}
+.banner-cover{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.banner-cover .field-hint{flex:1 1 100%;margin:0}
 
 .banner-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 6px}
 .banner-swatch{
@@ -2421,6 +2506,29 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
 .banner-swatch.active{border-color:var(--ink)}
 .pp-banner-actions{width:100%}
 .pp-banner-actions .pp-subhead{margin-top:4px}
+
+/* ---------------- Dashboard top banner ---------------- */
+.dash-banner{
+  display:flex;align-items:center;gap:12px;margin:0 0 18px;
+  padding:13px 17px;border:1px solid var(--rule);border-radius:var(--r);
+  background:var(--card);overflow:hidden;
+}
+.dash-banner[hidden]{display:none}
+.dash-banner p{margin:0;font:600 .8rem var(--sans);color:var(--ink)}
+.dash-banner .db-mark{
+  width:9px;height:9px;flex-shrink:0;border-radius:50%;
+  background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc),transparent 84%);
+}
+.dash-banner[data-style="forest"]{background:linear-gradient(120deg,#123B2A,#1F6F50);border-color:transparent}
+.dash-banner[data-style="ocean"]{background:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1);border-color:transparent}
+.dash-banner[data-style="sunset"]{background:linear-gradient(120deg,#B8455F,#E07A3F,#96680F);border-color:transparent}
+.dash-banner[data-style="violet"]{background:linear-gradient(120deg,#4A2F8F,#6C5CE7);border-color:transparent}
+.dash-banner[data-style="forest"] p,.dash-banner[data-style="ocean"] p,
+.dash-banner[data-style="sunset"] p,.dash-banner[data-style="violet"] p{color:#F7F4ED}
+.dash-banner[data-style="forest"] .db-mark{background:#A9D9C1;box-shadow:0 0 0 4px rgba(169,217,193,.28)}
+.dash-banner[data-style="ocean"] .db-mark{background:#9BD4EE;box-shadow:0 0 0 4px rgba(155,212,238,.28)}
+.dash-banner[data-style="sunset"] .db-mark{background:#FFD9A8;box-shadow:0 0 0 4px rgba(255,217,168,.28)}
+.dash-banner[data-style="violet"] .db-mark{background:#D9CBFF;box-shadow:0 0 0 4px rgba(217,203,255,.28)}
 
 @media (prefers-reduced-motion:reduce){
   .pp-banner-layer{animation:none}

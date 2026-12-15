@@ -1,10 +1,22 @@
+/* Demo board dates are anchored to the day the page loads, so the guest
+   workspace always shows a plausible current week — the sidebar percentage,
+   the weekly review and the calendar all read the same clock. */
+const seedDate = (function () {
+  const base = new Date();
+  const p = n => (n < 10 ? '0' : '') + n;
+  return offset => {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset);
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+})();
+
 const tasks = [
-  {id:1,title:'Finish PHP assignment',description:'Complete authentication and test CRUD operations.',deadline:'2026-11-15',priority:'High',status:'In progress',category:'Study'},
-  {id:2,title:'Prepare Unix lab report',description:'Add screenshots and write the final conclusion.',deadline:'2026-11-12',priority:'High',status:'To do',category:'Study'},
-  {id:3,title:'Review JavaScript chapter',description:'DOM events, arrays and object methods.',deadline:'2026-11-13',priority:'Medium',status:'To do',category:'Study'},
-  {id:4,title:'Plan team presentation',description:'Split slides and assign speaking parts.',deadline:'2026-11-18',priority:'Medium',status:'In progress',category:'Project'},
-  {id:5,title:'Update portfolio',description:'Add the latest academic projects.',deadline:'2026-11-21',priority:'Low',status:'To do',category:'Personal'},
-  {id:6,title:'Submit database exercise',description:'ER diagram and SQL queries submitted.',deadline:'2026-11-09',priority:'Medium',status:'Completed',category:'Study'}
+  {id:1,title:'Finish PHP assignment',description:'Complete authentication and test CRUD operations.',deadline:seedDate(2),priority:'High',status:'In progress',category:'Study'},
+  {id:2,title:'Prepare Unix lab report',description:'Add screenshots and write the final conclusion.',deadline:seedDate(1),priority:'High',status:'To do',category:'Study'},
+  {id:3,title:'Review JavaScript chapter',description:'DOM events, arrays and object methods.',deadline:seedDate(3),priority:'Medium',status:'Completed',category:'Study'},
+  {id:4,title:'Plan team presentation',description:'Split slides and assign speaking parts.',deadline:seedDate(4),priority:'Medium',status:'In progress',category:'Project'},
+  {id:5,title:'Update portfolio',description:'Add the latest academic projects.',deadline:seedDate(8),priority:'Low',status:'To do',category:'Personal'},
+  {id:6,title:'Submit database exercise',description:'ER diagram and SQL queries submitted.',deadline:seedDate(0),priority:'Medium',status:'Completed',category:'Study'}
 ];
 
 
@@ -126,11 +138,11 @@ const availability = [
 // Booked appointments — seeded demo meetings plus anything confirmed on the booking page.
 // These render on the calendar alongside task deadlines.
 const meetings = [
-  {id:'m1',date:'2026-11-07',time:'11:00',title:'Project sync',with:'Meryem Alaoui',tone:'violet'},
-  {id:'m2',date:'2026-11-12',time:'10:00',title:'Design review',with:'Sara Amrani',tone:'violet'},
-  {id:'m3',date:'2026-11-12',time:'14:00',title:'PHP study session',with:'Yassine El Mansouri',tone:'orange'},
-  {id:'m4',date:'2026-11-18',time:'16:00',title:'Team meeting',with:'Omar Bennis',tone:'violet'},
-  {id:'m5',date:'2026-11-26',time:'15:00',title:'Study session',with:'Sara Amrani',tone:'orange'}
+  {id:'m1',date:seedDate(1),time:'11:00',title:'Project sync',with:'Meryem Alaoui',tone:'violet'},
+  {id:'m2',date:seedDate(2),time:'10:00',title:'Design review',with:'Sara Amrani',tone:'violet'},
+  {id:'m3',date:seedDate(2),time:'14:00',title:'PHP study session',with:'Yassine El Mansouri',tone:'orange'},
+  {id:'m4',date:seedDate(4),time:'16:00',title:'Team meeting',with:'Omar Bennis',tone:'violet'},
+  {id:'m5',date:seedDate(9),time:'15:00',title:'Study session',with:'Sara Amrani',tone:'orange'}
 ];
 
 function isoDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
@@ -636,7 +648,60 @@ function renderInsights(){
       ? review.slipped.slice(0,6).map(s=>`<li><strong>${s.title}</strong><small>${s.daysOverdue}d overdue</small></li>`).join('')
       : '<li class="slip-empty">Nothing overdue — nice week.</li>';
   }
+  renderSidebarCard(review);
 }
+
+/* The sidebar card reads the same weekly review as the Insights ring, so the
+   headline percentage and the bar can never drift from the real numbers. */
+function sidebarCustomMessage(){
+  /* a custom line from Profile & Settings → Appearance wins; {pct} fills in
+     the weekly percentage. The literal key keeps this safe to call from the
+     early renderInsights() pass, before any later consts are initialised. */
+  const saved=(localStorage.getItem('planify.sidebar.message')||'').trim();
+  return saved;
+}
+function renderSidebarCard(review){
+  const text=document.querySelector('#sidebar-track-text');
+  const bar=document.querySelector('#sidebar-track-bar');
+  if(!text||!bar)return;
+  const custom=sidebarCustomMessage();
+  if(custom){
+    /* {pct} fills in "40%" — a literal % right after it does not stack */
+    text.textContent=custom.replace(/\{pct\}%?/g,`${review.pct}%`);
+  }else if(!review.planned){
+    text.textContent='Nothing due this week — plan a task to start tracking.';
+  }else{
+    text.textContent=`You completed ${review.pct}% of your weekly plan (${review.completed}/${review.planned}).`;
+  }
+  bar.style.width=`${Math.max(0,Math.min(100,review.pct))}%`;
+}
+/* the Appearance input rewrites the card live and remembers the choice */
+const sidebarMessageInput=document.querySelector('#sidebar-message-input');
+if(sidebarMessageInput){
+  sidebarMessageInput.value=sidebarCustomMessage();
+  sidebarMessageInput.addEventListener('input',()=>{
+    const v=sidebarMessageInput.value.trim();
+    if(v)localStorage.setItem('planify.sidebar.message',v);
+    else localStorage.removeItem('planify.sidebar.message');
+    renderInsights();
+  });
+}
+/* The Stay on track card gives the sidebar back after 40 seconds of use —
+   remembered per tab, so a reload in the same tab doesn't pop it back.
+   The fade is a transition (neutralised by the reduced-motion rule below);
+   the hide itself is behaviour, so it runs either way. */
+(function(){
+  const card=document.querySelector('.sidebar-card');
+  if(!card)return;
+  const hidden=()=>{try{return sessionStorage.getItem('planify.track.hidden')==='1';}catch(e){return false;}};
+  if(hidden()){card.hidden=true;return;}
+  setTimeout(()=>{
+    if(hidden()){card.hidden=true;return;}
+    card.classList.add('track-away');
+    try{sessionStorage.setItem('planify.track.hidden','1');}catch(e){/* private mode: it simply returns next load */}
+    setTimeout(()=>{card.hidden=true;},550);
+  },40000);
+})();
 renderInsights();
 document.querySelector('#insights-refresh')?.addEventListener('click',()=>{
   renderInsights();
@@ -907,8 +972,8 @@ function renderTasks(){
     board.innerHTML=`<div class="board-empty"><span class="be-mark" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span><div class="be-copy"><h2>Nothing planned yet.</h2><p>Your board fills up the moment you add something. Start with one task — you can drag it between columns after that.</p></div><button type="button" class="primary-button" data-new-task><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New task</button></div>`;
     const beBtn=board.querySelector('[data-new-task]');
     if(beBtn)beBtn.addEventListener('click',()=>openModal('#task-modal'));
-  }else board.innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu" aria-label="Options"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${task.title}, ${task.priority} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${task.category}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${task.title}</h3><p>${task.description}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><button type="button" class="card-menu" data-edit-task="${task.id}" aria-label="Edit ${task.title}">Edit</button><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p class="column-empty">No tasks here</p>'}</section>`).join('');
-  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${task.title}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" name="row-status-${task.id}" aria-label="Status for ${task.title}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button type="button" class="card-menu" data-edit-task="${task.id}">Edit</button> <button class="card-menu" data-delete-task="${task.id}">Delete</button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
+  }else board.innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu card-menu-add" data-column-menu="${status}" aria-label="Add a task to ${status}"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${task.title}, ${task.priority} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${task.category}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${task.title}</h3><p>${task.description}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><button type="button" class="card-menu task-dots" data-task-menu="${task.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for ${task.title}"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p class="column-empty">No tasks here</p>'}</section>`).join('');
+  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${task.title}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" name="row-status-${task.id}" aria-label="Status for ${task.title}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button type="button" class="card-menu task-dots" data-task-menu="${task.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for ${task.title}"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
   // FLIP: play the position changes captured before the re-render
   if(!reduceMotion)document.querySelectorAll('#kanban .kanban-card[data-task-id]').forEach(c=>{
     if(!c.animate)return;
@@ -1118,6 +1183,52 @@ async function removeTaskById(id){
 }
 
 document.addEventListener('click',e=>{
+  /* the shared three-dots menu: open on the trigger, act on the item,
+     collapse again on any click outside it */
+  const tmTrigger=e.target.closest('[data-task-menu]');
+  if(tmTrigger){
+    e.preventDefault();
+    if(taskMenuBtn===tmTrigger)closeTaskMenu(false);
+    else openTaskMenu(tmTrigger);
+    return;
+  }
+
+  const tmItem=e.target.closest('#task-menu [data-tm]');
+  if(tmItem){
+    const task=tasks.find(t=>t.id===taskMenuId);
+    const kind=tmItem.dataset.tm;
+    closeTaskMenu(false);
+    if(!task||tmItem.disabled)return;
+    if(kind==='edit'){openEditTaskModal(task.id);return;}
+    if(kind==='complete'){
+      const next=task.status==='Completed'?'To do':'Completed';
+      const t=transitionTask(task,next,next==='Completed'?'Task completed — nice work!':'Task moved back to your list');
+      if(t.changed)showToast(t.message,t.undo);
+      return;
+    }
+    if(kind==='duplicate'){duplicateTask(task);return;}
+    if(kind==='move'){
+      const status=tmItem.dataset.status;
+      if(status&&status!==task.status){
+        const t=transitionTask(task,status,status==='Completed'?'Task completed — nice work!':`“${task.title}” moved to ${status}`);
+        if(t.changed)showToast(t.message,t.undo);
+      }
+      return;
+    }
+    if(kind==='delete'){removeTaskById(task.id);return;}
+  }
+
+  /* the column's plus button opens the new-task form with that status set */
+  const colAdd=e.target.closest('[data-column-menu]');
+  if(colAdd){
+    const sel=document.querySelector('#new-task-status');
+    if(sel)sel.value=colAdd.dataset.columnMenu;
+    openModal('#task-modal');
+    return;
+  }
+
+  if(taskMenuBtn&&!taskMenuEl.hidden&&!taskMenuEl.contains(e.target))closeTaskMenu(false);
+
   const complete=e.target.closest('[data-complete]');
   if(complete){const task=tasks.find(t=>t.id===Number(complete.dataset.complete));if(task){const next=task.status==='Completed'?'To do':'Completed';const t=transitionTask(task,next,next==='Completed'?'Task completed — nice work!':'Task moved back to your list');if(t.changed)showToast(t.message,t.undo);}}
 
@@ -1199,6 +1310,110 @@ if(deleteZone){
     draggedId=null;
     if(id)removeTaskById(id);
   });
+}
+
+/* ---- the shared three-dots menu (board cards + table rows) ---- */
+const taskMenuEl=document.querySelector('#task-menu');
+let taskMenuBtn=null,taskMenuId=null;
+
+function openTaskMenu(btn){
+  const id=Number(btn.dataset.taskMenu);
+  const task=tasks.find(t=>t.id===id);
+  if(!task||!taskMenuEl)return;
+  closeTaskMenu(false);
+  taskMenuBtn=btn;
+  taskMenuId=id;
+  /* the labels follow the task's own state */
+  const completeLabel=taskMenuEl.querySelector('[data-tm-label]');
+  if(completeLabel)completeLabel.textContent=task.status==='Completed'?'Move back to To do':'Mark complete';
+  const completeUse=taskMenuEl.querySelector('[data-tm="complete"] use');
+  if(completeUse)completeUse.setAttribute('href',task.status==='Completed'?'#i-refresh':'#i-check');
+  taskMenuEl.querySelectorAll('[data-tm="move"]').forEach(b=>{
+    const on=b.dataset.status===task.status;
+    b.disabled=on;
+    b.setAttribute('aria-checked',on?'true':'false');
+  });
+  taskMenuEl.hidden=false;
+  /* measure collapsed at the origin, then place: below the button unless
+     the viewport has no room, clamped to stay fully on screen */
+  taskMenuEl.style.left='0px';
+  taskMenuEl.style.top='0px';
+  const w=taskMenuEl.offsetWidth,h=taskMenuEl.offsetHeight;
+  const r=btn.getBoundingClientRect();
+  const left=Math.max(8,Math.min(r.right-w,window.innerWidth-w-8));
+  let top=r.bottom+6;
+  let origin='top right';
+  if(top+h>window.innerHeight-8){top=Math.max(8,r.top-6-h);origin='bottom right';}
+  taskMenuEl.style.left=left+'px';
+  taskMenuEl.style.top=top+'px';
+  taskMenuEl.style.transformOrigin=origin;
+  btn.setAttribute('aria-expanded','true');
+  const first=taskMenuEl.querySelector('[role^="menuitem"]:not([disabled])');
+  if(first)first.focus();
+}
+
+function closeTaskMenu(restore){
+  if(!taskMenuEl)return;
+  const wasOpen=!taskMenuEl.hidden;
+  taskMenuEl.hidden=true;
+  if(taskMenuBtn){
+    taskMenuBtn.setAttribute('aria-expanded','false');
+    if(restore&&wasOpen)taskMenuBtn.focus();
+  }
+  taskMenuBtn=null;
+  taskMenuId=null;
+}
+
+/* Escape closes and hands focus back; the arrows walk the items */
+document.addEventListener('keydown',e=>{
+  if(!taskMenuEl||taskMenuEl.hidden)return;
+  if(e.key==='Escape'){e.preventDefault();closeTaskMenu(true);return;}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    const items=[...taskMenuEl.querySelectorAll('[role^="menuitem"]:not([disabled])')];
+    if(!items.length)return;
+    const i=items.indexOf(document.activeElement);
+    items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+    return;
+  }
+  if(e.key==='Tab'){closeTaskMenu(false);}
+});
+
+/* focus leaving the popover (Tab, click elsewhere) collapses it */
+if(taskMenuEl)taskMenuEl.addEventListener('focusout',e=>{
+  if(taskMenuEl.hidden)return;
+  const next=e.relatedTarget;
+  if(next&&taskMenuEl.contains(next))return;
+  if(next===taskMenuBtn)return;
+  closeTaskMenu(false);
+});
+
+/* ---- duplicate: the same save path the new-task form uses (server
+   round-trip for members, local insert on the demo board) ---- */
+function duplicateTask(task){
+  if(!tasksAreRemote){
+    let id=Date.now();
+    while(tasks.some(t=>t.id===id))id++;
+    tasks.unshift({...task,id,title:`${task.title} (copy)`});
+    renderTasks();
+    showToast('Task duplicated');
+    return;
+  }
+  if(task.serverPending||task._tempId){
+    showToast('Task is still saving — please try again in a moment');
+    return;
+  }
+  taskApi('create',{
+    title:`${task.title} (copy)`,
+    description:task.description,
+    due_date:task.deadline,
+    priority:toDatabasePriority(task.priority),
+    status:toDatabaseStatus(task.status),
+    category:task.category,
+    repeat:String(task.repeat)
+  }).then(()=>loadTasksFromDatabase())
+    .then(()=>showToast('Task duplicated'))
+    .catch(err=>showToast(err.message));
 }
 
 // list view: status dropdown keeps parity with board drag & drop
@@ -2646,6 +2861,7 @@ function applyProfileToForm(p){
   set('role',p.role||'');
   buildTimezones(p.timezone||'Africa/Casablanca');
   applyBannerStyle(p.banner_style||'aurora');
+  applyBannerImage(p.banner||null);
   syncRoleUI();
   set('bio',p.bio||'');
   set('pronouns',p.pronouns||'');
@@ -5274,6 +5490,111 @@ if(bannerChoices){
     applyBannerStyle(b.dataset.banner);
   });
 }
+
+/* the uploaded cover sits on top of the gradient until it is removed */
+function applyBannerImage(dataUrl){
+  const banner=document.querySelector('#profile-banner');
+  const clear=document.querySelector('#banner-image-clear');
+  const hint=document.querySelector('#banner-cover-hint');
+  if(banner){
+    if(dataUrl){
+      banner.style.setProperty('--banner-img',`url(${dataUrl})`);
+      banner.dataset.image='on';
+    }else{
+      banner.style.removeProperty('--banner-img');
+      delete banner.dataset.image;
+    }
+  }
+  if(clear)clear.hidden=!dataUrl;
+  if(hint)hint.textContent=dataUrl
+    ? 'Your cover image is active — remove it to let the gradient play again.'
+    : 'A JPG or PNG up to 4 MB sits on top of the gradient.';
+}
+/* one-field POST, exactly like the profile photo: preview first, then save */
+function postBannerImage(value,message){
+  const fd=new FormData();
+  fd.set('banner',value);
+  return fetch('../controllers/UserController.php',{method:'POST',body:fd})
+    .then(r=>r.json().then(d=>({ok:r.ok,d})))
+    .then(({ok,d})=>{
+      if(!ok){showToast(d.message||'Cover image could not be saved');return;}
+      if(d.user)AUTH.profile=d.user;
+      showToast(message);
+    })
+    .catch(()=>showToast('Cover image set — could not reach the server'));
+}
+const bannerImageInput=document.querySelector('#banner-image-input');
+document.querySelector('#banner-image-pick')?.addEventListener('click',()=>bannerImageInput?.click());
+if(bannerImageInput){
+  bannerImageInput.addEventListener('change',()=>{
+    const file=bannerImageInput.files[0];
+    if(!file)return;
+    if(!/image\/(png|jpe?g)/.test(file.type)){showToast('Please choose a JPG or PNG image');bannerImageInput.value='';return;}
+    if(file.size>4*1024*1024){showToast('Cover image must be 4 MB or less');bannerImageInput.value='';return;}
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const dataUrl=reader.result;
+      applyBannerImage(dataUrl);
+      bannerImageInput.value='';
+      if(!AUTH.authenticated){showToast('Sign in to save a cover image');return;}
+      postBannerImage(dataUrl,'Cover image updated');
+    };
+    reader.onerror=()=>showToast('That image could not be read');
+    reader.readAsDataURL(file);
+  });
+}
+document.querySelector('#banner-image-clear')?.addEventListener('click',()=>{
+  applyBannerImage(null);
+  if(!AUTH.authenticated)return;
+  postBannerImage('','Cover image removed');
+});
+
+/* ============================================================
+   DASHBOARD TOP BANNER — a one-line banner above the greeting,
+   customised in Profile & Settings → Appearance and remembered
+   in localStorage, so guests and members both keep their choice
+   ============================================================ */
+function dashBannerSettings(){
+  try{return JSON.parse(localStorage.getItem('planify.dashboard.banner'))||{};}catch(e){return {};}
+}
+function renderDashBanner(){
+  const el=document.querySelector('#dash-banner');
+  if(!el)return;
+  const s=dashBannerSettings();
+  el.hidden=s.on!==true;
+  el.dataset.style=['forest','ocean','sunset','violet'].includes(s.style)?s.style:'forest';
+  const text=document.querySelector('#dash-banner-text');
+  if(text){
+    const msg=(s.message||'').trim();
+    text.textContent=msg||'Plan the day, protect the focus block, close the loop.';
+  }
+}
+function saveDashBanner(patch){
+  localStorage.setItem('planify.dashboard.banner',JSON.stringify(Object.assign(dashBannerSettings(),patch)));
+  renderDashBanner();
+}
+const dbToggle=document.querySelector('#dash-banner-toggle');
+const dbMessageInput=document.querySelector('#dash-banner-message-input');
+const dbChoices=document.querySelector('#dash-banner-choices');
+if(dbToggle&&dbMessageInput){
+  const s=dashBannerSettings();
+  dbToggle.checked=s.on===true;
+  dbMessageInput.value=s.message||'';
+  if(dbChoices){
+    dbChoices.querySelectorAll('[data-db-style]').forEach(b=>{
+      b.classList.toggle('active',b.dataset.dbStyle===(s.style||'forest'));
+    });
+  }
+  dbToggle.addEventListener('change',()=>saveDashBanner({on:dbToggle.checked}));
+  dbMessageInput.addEventListener('input',()=>saveDashBanner({message:dbMessageInput.value}));
+  dbChoices?.addEventListener('click',e=>{
+    const b=e.target.closest('[data-db-style]');
+    if(!b)return;
+    dbChoices.querySelectorAll('.banner-swatch').forEach(x=>x.classList.toggle('active',x===b));
+    saveDashBanner({style:b.dataset.dbStyle});
+  });
+}
+renderDashBanner();
 /* ============================================================
    LIBRARY PORTS — vanilla versions of components surveyed from
    Magic UI, Spectrum UI and friends. Every autonomous animation

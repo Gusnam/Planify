@@ -97,6 +97,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         exit;
     }
 
+    // a first-time account opens with the starter board, exactly like the
+    // legacy endpoint does — same rows, same once-only guard
+    seedStarterTasks($userId);
+
     $tasks = getUserTasks($userId);
 
     if ($tasks === false) {

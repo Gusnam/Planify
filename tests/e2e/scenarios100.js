@@ -380,10 +380,13 @@ async function main() {
   check('59. the profile university field is present and not hidden',
     /<label>University<select name="university" id="profile-university"/.test(page.text) &&
     !/<label[^>]*hidden[^>]*>\s*<select name="university"/.test(page.text));
-  check('60. six banner swatches, all inert buttons (no accidental submits)',
-    (page.text.match(/class="banner-swatch/g) || []).length === 6 &&
-    (page.text.match(/<button type="button" class="banner-swatch/g) || []).length === 6 &&
-    /data-banner="aurora"/.test(page.text) && /data-banner="none"/.test(page.text));
+  check('60. twelve banner swatches across both rows, all inert buttons (no accidental submits)',
+    (page.text.match(/class="banner-swatch/g) || []).length === 12 &&
+    (page.text.match(/<button type="button" class="banner-swatch/g) || []).length === 12 &&
+    (page.text.match(/data-banner="/g) || []).length === 8 &&
+    (page.text.match(/data-db-style="/g) || []).length === 4 &&
+    /data-banner="aurora"/.test(page.text) && /data-banner="none"/.test(page.text) &&
+    /data-db-style="forest"/.test(page.text) && /id="dash-banner-choices"/.test(page.text));
   check('61. the profile e-mail label starts as "Email address"',
     /<label>Email address<input name="email"/.test(page.text));
   check('62. bio is capped at 500 with a live counter',

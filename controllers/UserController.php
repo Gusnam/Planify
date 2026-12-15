@@ -264,11 +264,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'banner_style':
                 $style = trim((string) $_POST[$key]);
-                $allowedBanners = ['aurora', 'sunset', 'ocean', 'violet', 'mono', 'none'];
+                $allowedBanners = ['aurora', 'sunset', 'ocean', 'violet', 'mono', 'forest', 'rose', 'none'];
                 if (!in_array($style, $allowedBanners, true)) {
                     fail(400, 'Unknown banner style.');
                 }
                 $fields['banner_style'] = $style;
+                break;
+
+            case 'banner':
+                // the cover photo that sits on top of the animated gradient —
+                // same contract as avatar: an empty value clears it, anything
+                // else must be a real png/jpeg data URL, size-checked
+                $banner = (string) $_POST[$key];
+                if ($banner === '') {
+                    $fields['banner'] = null;
+                    break;
+                }
+                if (strlen($banner) > 4 * 1024 * 1024) {
+                    fail(400, 'Cover image must be 4 MB or less.');
+                }
+                if (!preg_match('#^data:image/(png|jpe?g);base64,#', $banner)) {
+                    fail(400, 'Cover image must be a JPG or PNG image.');
+                }
+                $binary = base64_decode(substr($banner, strpos($banner, ',') + 1), true);
+                if ($binary === false || @getimagesizefromstring($binary) === false) {
+                    fail(400, 'Cover image could not be read.');
+                }
+                $fields['banner'] = $banner;
                 break;
 
             case 'bio':

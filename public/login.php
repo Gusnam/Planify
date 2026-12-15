@@ -47,6 +47,7 @@ logTraffic('login');
     <h1>Sign in to Planify</h1>
     <p class="lead">Pick up your day exactly where you left off.</p>
     <p class="auth-note">Sign in with your Planify account — your details are checked against the database.</p>
+    <p class="auth-note" id="login-notice" hidden></p>
 
     <div class="sso-row">
       <button type="button" class="sso-button" id="sso-outlook"><svg class="ico solid" aria-hidden="true"><use href="#i-microsoft"/></svg> Outlook</button>
@@ -77,6 +78,18 @@ logTraffic('login');
   (function () {
     var form = document.getElementById('login-form');
     var identity = form.querySelector('input[name="identity"]');
+
+    /* ?verified=1 lands here after the code was accepted; the legacy
+       ?registered=1 still explains the step for old links */
+    var notice = document.getElementById('login-notice');
+    var params = new URLSearchParams(location.search);
+    if (params.get('verified')) {
+      notice.textContent = 'E-mail verified — sign in to open your workspace.';
+      notice.hidden = false;
+    } else if (params.get('registered')) {
+      notice.textContent = 'Check your e-mail — enter the 6-digit code to finish signing up.';
+      notice.hidden = false;
+    }
 
     /* one field accepts an e-mail address, a phone number or a username */
     function identityError(value) {

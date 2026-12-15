@@ -17,6 +17,7 @@ session_start();
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../models/Task.php';
 
 function fail($code, $message) {
     http_response_code($code);
@@ -78,22 +79,8 @@ function taskRow(array $r): array {
     ];
 }
 
-// A first-time visitor's starter board. Deadlines are relative to the day the
-// account is seeded so the columns never open pre-expired.
-function starterTasks(): array {
-    $on = static function (int $days): string {
-        return date('Y-m-d', strtotime(($days >= 0 ? '+' : '') . $days . ' days'));
-    };
-
-    return [
-        ['Finish PHP assignment', 'Complete authentication and test CRUD operations.', $on(3), 'High', 'In progress', 'Study', 0],
-        ['Prepare Unix lab report', 'Add screenshots and write the final conclusion.', $on(1), 'High', 'To do', 'Study', 0],
-        ['Review JavaScript chapter', 'DOM events, arrays and object methods.', $on(2), 'Medium', 'To do', 'Study', 0],
-        ['Plan team presentation', 'Split slides and assign speaking parts.', $on(6), 'Medium', 'In progress', 'Project', 0],
-        ['Update portfolio', 'Add the latest academic projects.', $on(9), 'Low', 'To do', 'Personal', 0],
-        ['Submit database exercise', 'ER diagram and SQL queries submitted.', $on(-2), 'Medium', 'Completed', 'Study', 1],
-    ];
-}
+// A first-time visitor's starter board lives in models/Task.php
+// (starterTasks / seedStarterTasks) so both task APIs hand out the same rows.
 
 /* ------------------------------------------------------------------ GET */
 if ($method === 'GET') {
@@ -113,7 +100,7 @@ if ($method === 'GET') {
             );
             $cnx->beginTransaction();
             foreach (starterTasks() as $t) {
-                $ins->execute([$userId, $t[0], $t[1], statusToDb($t[4]), priorityToDb($t[3]), $t[5], $t[6], $t[2]]);
+                $ins->execute([$userId, $t['title'], $t['description'], $t['status'], $t['priority'], $t['category'], $t['repeat'], $t['due_date']]);
             }
             $mark = $cnx->prepare("UPDATE users SET seeded_tasks = 1 WHERE id = ?");
             $mark->execute([$userId]);

@@ -71,6 +71,7 @@ logTraffic('register');
       </label>
       <label id="email-field">Email address
         <input type="email" name="email" required autocomplete="email" placeholder="yourMail@example.com">
+        <small class="field-hint">We'll e-mail you a 6-digit code to verify this address — it expires in 10 minutes.</small>
       </label>
       <label id="uni-field" hidden>University
         <select name="university"></select>
