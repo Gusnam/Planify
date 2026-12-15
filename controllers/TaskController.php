@@ -182,7 +182,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         echo json_encode([
             'success' => true,
-            'message' => 'Task created successfully.'
+            'message' => 'Task created successfully.',
+            'id' => $created
         ]);
         exit;
     }
