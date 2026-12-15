@@ -164,7 +164,7 @@ Account used: `tester1`. Test seams: `window.__focusTimer`, `window.__zen`,
 | 125 | Initial render | `#timer-time` holds `.sr-only[data-flip-text]` = `25:00` plus four aria-hidden `.flip-digit`s (top/bot halves each); the visible flaps read `25:00` |
 | 126 | Click **1 hour** on the ladder | digits flip (2 `.flipping` mid-swing, none 500 ms later), `Focus 60` / `Break 15` labels, `aria-checked` + `.active` follow, clock and `--hg-sm` recompute (`60:00`, 1500→3600 s) |
 | 127 | Four-block cycle via `__focusTimer.finish()` | each focus→break pair advances the dots; after the 4th block: mode `break`, 900 s, state **Long break ready**, label `Break 15`, all four dots done, toast “Four blocks done — 25 min banked. Take a 15 min long break” |
-| 128 | Run then finish the long break | running state reads **Long break**, `.timer-hourglass.is-flowing`, `--hg-sm` eases below 1, `#hg-top-reveal` matrix shows `scaleY<1` (the drain clip that empties `.hg-sand-top`), stream `animation-name: hgFlow`; finishing it resets the cycle (sessions 0, dots clear, `Break 5`) |
+| 128 | Run then finish the long break | running state reads **Long break** and the glass rests full at the top while it counts (amended by 151: a break no longer drains): `--hg-sm`/`--hg-fill` hold `1.0000`/`0.0000`, `#hg-top-reveal` stays the identity matrix, no `.is-flowing`, stream `animation-name: none`, the **Chronometer** pill shows and the clock counts up `00:00` toward 15:00; finishing it resets the cycle (sessions 0, dots clear, `Break 5`) |
 
 ## H. Hourglass, focus zone, guards (129–132)
 
@@ -172,8 +172,8 @@ Account used: `tester1`. Test seams: `window.__focusTimer`, `window.__zen`,
 |---|----------|----------|
 | 129 | Hourglass fits **all** themes | no gate: `.timer-hourglass` computes `display:block` on every version (`original`, `glassy`, `aiadmin`, `fluenta`, `noir`, `blueprint`, `citrus`); the dither cells (`.hg-dith-on`, the sand's `fill:url(#hg-dither)` rides `--acc`) follow `--acc` per version + accent (original/green `rgb(31,111,80)`, noir/green `rgb(255,100,89)`, blueprint/green `rgb(47,111,224)`, citrus/green `rgb(255,201,60)`, original/violet `rgb(140,107,245)`, citrus/amber `rgb(201,138,30)`), and the egg's gold `#C9962B` scopes over any accent via `html.egg-found .timer-hourglass{--acc:#C9962B}` |
 | 130 | Focus zone 90-min Flow | modal lists five choices `15/25/45/1 hour/90`; picking 90 sets `aria-checked=true` + `.active` and clears the custom field; `#fs-start` opens zen with `mins=90`, `__zen.clock()` = `90:00` with four flip digits; `__zen.leave()` closes the overlay without crediting minutes |
-| 131 | `prefers-reduced-motion: reduce` | duration change swaps instantly (never a `.flipping` class), value correct immediately; `--hg-sm` jumps straight to each second's target (no eased intermediates in the trail); while the timer runs the stream reports `animation-name: none` (progress kept, pulse dropped) |
-| 132 | Shipped CSS guards | fetched stylesheet: `@media print` hides `.flip-digits,.timer-hourglass` and unclips `.timer-clock .sr-only, .zen-clock .sr-only`; the reduce block guards `.flip-digit.flipping` leaves and `.timer-hourglass.is-flowing .hg-stream-line` |
+| 131 | `prefers-reduced-motion: reduce` | duration change swaps instantly (never a `.flipping` class), value correct immediately; `--hg-sm` jumps straight to each second's target (no eased intermediates in the trail), `--hg-fill` follows in the same frame; while the timer runs the stream reports `animation-name: none` (progress kept, pulse dropped) and the four `.hg-grain`s do too (their base `opacity:0` hides them) |
+| 132 | Shipped CSS guards | fetched stylesheet: `@media print` hides `.flip-digits,.timer-hourglass` and unclips `.timer-clock .sr-only, .zen-clock .sr-only`; the reduce block guards `.flip-digit.flipping` leaves, `.timer-hourglass.is-flowing .hg-stream-line` and `.timer-hourglass.is-flowing .hg-grain` |
 
 ## I. Secret egg and console (133–134)
 
@@ -318,7 +318,7 @@ against `http://127.0.0.1:8000/public/` with pixel scans
 
 | # | Scenario | Expected |
 |---|----------|----------|
-| 145 | Hot paths stop paying rent | `pumpHourglass` caches `.timer-hourglass`, the last-written `--hg-sm`/`--hg-sr` strings (no `querySelector`/`getPropertyValue`/`matchMedia` per frame) and still eases (0.9987 -> 0.9980 while running); one shared `REDUCED_MQ` feeds `flipReduced()`; `will-change:transform` moves from the flipping leaves to the `.fd-leaf` base (flip animation `fdLeafTop` 0.16s still runs) and `.preview-window` keeps its layer only under `body.intro-active`; on phones/touch the sticky topbar drops its backdrop blur for a solid paper underlay (`backdrop-filter:none`, `::before` var(--paper)) |
+| 145 | Hot paths stop paying rent | `pumpHourglass` caches `.timer-hourglass`, the last-written `--hg-sm`/`--hg-sr`/`--hg-fill` strings (no `querySelector`/`getPropertyValue`/`matchMedia` per frame) and still eases (0.9987 -> 0.9980 while running); one shared `REDUCED_MQ` feeds `flipReduced()`; `will-change:transform` moves from the flipping leaves to the `.fd-leaf` base (flip animation `fdLeafTop` 0.16s still runs) and `.preview-window` keeps its layer only under `body.intro-active`; on phones/touch the sticky topbar drops its backdrop blur for a solid paper underlay (`backdrop-filter:none`, `::before` var(--paper)) |
 | 146 | 390 / 820 / 1440 | phone: clock x=38 w=109 and hourglass x=310 both inside 390 (no horizontal scroll - `scrollLeft` stays 0; the +7 scrollWidth is fixed-element bookkeeping), zen clock fits (118..279), topbar blur off; 820: sidebar off-canvas (-260), clock 56..174, hourglass 243, side 353 - no overlap; 1440: clock 331..492, hourglass 704, side 958; hero CTAs inside the first viewport (y=588 < 900) |
 | 147 | Craftwork reference pass | references studied: Amie (productivity calendar, floating note cards - the preview window's hard offset shadow already answers it) and the free live Atoks template (centered social-proof -> tight headline -> one CTA pair -> product visual; Inter Tight 900 palette deliberately not taken over the paper system); landing audit: single visible intro h1 (the other 11 are SPA sections behind the overlay), hover states present on nav links and chips, hero structure complies; one skill-driven refinement taken: `text-wrap:balance` on h1-h3 and `text-wrap:pretty` on p (hero still renders its two balanced lines; rotating phrase widths unchanged) |
 
@@ -499,3 +499,76 @@ clean. Static battery after the change: full npm test chain green (88
 unit + 28 smoke + 19 rate-limit + 70 + 14, login_attempts = 0), php -l
 / node --check ALL OK, CSS braces 1587/1587 balanced, git diff --check
 clean, integ01 0 tasks / seeded_tasks = 0.
+
+# Part 11 - the filling hourglass and the break chronometer (scenario 151, browser UI)
+
+The bottom chamber finally takes the sand the top loses. --hg-fill
+(1 - --hg-sm, written by the same pump, cached beside --hg-sm and
+--hg-sr) drives a second clip, #hg-bot-fill: the pile's own stepped
+silhouette reused as a clip path and scaled from the floor centre
+(transform-box fill-box, origin bottom centre), so focus sand grows as
+a mound - uniform scale keeps the slope and the centre line under the
+neck, and the clip (never a transform on the sand itself, the same
+bargain the drain clip made in part 8) leaves the 2x2 dither
+pixel-crisp at every size. A break flips the pump's target to p=1, so
+the glass rests full at the top while it counts, and is-flowing is now
+focus-only. Four staggered 2x2 .hg-grain pixels ride the neck under
+.is-flowing with the stream - the grains read as falling sand while
+the solid line underneath keeps the connection the old art had - and
+their base opacity is 0, so the reduce guard's new
+animation:none line hides them outright.
+
+The break becomes a chronometer: renderTimer shows
+timerDuration() - timerLeft while mode is break, so the digits count
+up from 00:00 toward the break's length and finishSession ends the
+block at the deadline exactly as before (focus still counts down; the
+last painted second is length-1 on both, and the toast plus state
+text remain the end signal). #timer-chrono ("Chronometer", --acc on
+--rule-2, --r, uppercase, hidden outside a break) sits in
+.timer-state, and #timer-time's aria-label swaps between "Time
+remaining" and "Break time elapsed".
+
+The seven surveyed libraries were revisited for this pass: Magic UI
+(number-ticker, particles, dither), Animate UI (counting-number),
+Componentry (lens-clock), BoardUI (use-count-up, progress), Spectrum
+UI (arihantcodes/spectrum-ui), Motion UI (foundation/motion-ui) and
+Designeer (still unreachable - its site answers 500 and no repo
+carries the name). What they agree on - count-up direction for elapsed
+time, zero-padded fixed-width digits, reduced motion as a first-class
+path, theming through custom properties - the timer already does;
+their spring easings (stiffness 90 / damping 50) were deliberately
+not adopted, because sand must not overshoot its level, so the
+gap*0.16 approach stays, and the wall-clock deadline beats their
+setInterval-from-now ticks. Magic UI's Bayer dither is the same idea
+as #hg-dither's 2x2 checker at a smaller matrix, which is why the
+pattern itself was left alone.
+
+## R. The filling glass and the chronometer (151)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 151 | The bottom fills, the break counts up | markup: `clipPath id="hg-bot-fill"` reuses the pile silhouette as `#hg-bot-reveal`, four `.hg-grain` rects, `#timer-chrono` inside `.timer-state`; focus idle: `--hg-fill 0.0000`, bot `matrix(1,0,0,0,0,0)`, grains `opacity 0` / `animation-name none`, pill hidden, aria "Time remaining"; frozen deadline at `left 1100`: `--hg-sm 0.7333` = top `scaleY(0.7333)` and `--hg-fill 0.2667` the exact complement, bot `matrix(0.6,0,0,0.6,0,0)` at `left 600` (uniform scale, `transform-box: fill-box`, origin `13px 18px` = floor centre), the mound grows on the floor with the dither undistorted, `.hg-grain` runs `hgGrain` with `.18s/.36s/.54s` stagger; `is-flowing` = running && focus && `left>0`, so stream and grains stop the moment the mode flips; break: pill visible, clock counts up (`00:00` -> `00:08` while `left` 300 -> 292), aria "Break time elapsed", sand rests full-top (`1.0000`/`0.0000`, identity top matrix, `animation-name none`); auto-end: a fast-forwarded deadline fires `finishSession` at 0 (sessions 1, mode break, toast), and `__focusTimer.finish()` on a running break toasts “Break over — ready for another focus block”, returns focus `25:00` with the pill hidden; reduce: mq true, grain and stream both `animation-name none`, the snap trail reads `0.7333 -> 1.0000` in one frame with `--hg-fill` following; versions: noir light pill `#C2352B` at `--r 0px`, glassy dark pill `rgb(31,111,80)` at `--r 18px` with a translucent rule border, egg gold still scoped to `html.egg-found`; 1920 and 390: the state row never overflows (157 px focus / 284 px break at 390), hourglass 42 px, console carries only the pre-existing `profile.js` / guest-mode logs |
+
+## Results - 2026-12-15 (filling hourglass + chronometer)
+
+**1/1 pass** (151), verified in Chrome through the DevTools protocol.
+The bottom clip holds the pile's own silhouette, so the measured
+matrices tell the whole story: top `scaleY(0.7333)` against bottom
+`matrix(0.6,0,0,0.6,0,0)` with `--hg-fill` the exact complement of
+`--hg-sm` at every sampled second, the mound sitting on the floor
+centre with its checker cells undistorted, and the four grains
+staggered through the neck while focus runs. The chronometer counted
+`00:00 -> 00:08` as `left` fell 300 -> 292 with the glass pinned full
+at the top and nothing flowing, a fast-forwarded deadline ended the
+block itself through `finishSession`, and `finish()` on a running
+break returned focus 25:00 with the pill collapsed. Under reduced
+motion both stream and grains report `animation-name: none` and
+`--hg-sm` jumped `0.7333 -> 1.0000` in a single frame with the fill
+following it. The pill wore noir's `#C2352B` at 0px corners and
+glassy-dark's green at 18px, the egg's gold still scoped to the timer
+alone, the row fit 1920 and 390 (157 / 284 px) without overflow, and
+the console stayed at its two pre-existing logs. Static battery after
+the change: full npm test chain green (88 unit + 28 smoke + 19
+rate-limit + 70 + 14, login_attempts = 0), php -l / node --check ALL
+OK, CSS braces 1600/1600 balanced, git diff --check clean, integ01 0
+tasks / seeded_tasks = 0.

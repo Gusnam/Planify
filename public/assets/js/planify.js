@@ -3058,6 +3058,7 @@ function timerDuration(){
 let timerLeft=timerDuration();
 const timerTimeEl=document.querySelector('#timer-time');
 const timerStateEl=document.querySelector('#timer-state');
+const chronoTag=document.querySelector('#timer-chrono');
 const timerToggleEl=document.querySelector('#timer-toggle');
 const timerToggleLabel=document.querySelector('#timer-toggle-label');
 
@@ -3072,11 +3073,19 @@ function syncTimerModeButtons(){
   });
 }
 function renderTimer(){
-  const m=Math.floor(timerLeft/60),s=timerLeft%60;
+  /* focus counts down; the break is a chronometer — it counts up from
+     00:00 to the break's length and ends itself there, so the digits
+     read elapsed time while the deadline underneath is unchanged */
+  const shown=timerMode==='break'?Math.max(0,timerDuration()-timerLeft):timerLeft;
+  const m=Math.floor(shown/60),s=shown%60;
   renderFlip(timerTimeEl,`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`);
+  if(timerTimeEl)timerTimeEl.setAttribute('aria-label',timerMode==='break'?'Break time elapsed':'Time remaining');
+  if(chronoTag)chronoTag.hidden=timerMode!=='break';
   const hg=document.querySelector('.timer-hourglass');
   if(hg){
-    hg.classList.toggle('is-flowing',timerRunning&&timerLeft>0);
+    /* sand only ever falls through a focus block: the break rests the
+       glass full at the top, so nothing is flowing while it counts up */
+    hg.classList.toggle('is-flowing',timerRunning&&timerLeft>0&&timerMode==='focus');
     pumpHourglass();
   }
   timerStateEl.textContent=timerRunning
@@ -3101,14 +3110,20 @@ function stopTimer(){
    render aims the target at the truth and this loop eases --hg-sm toward it
    at 60fps, so the heaps pour fluidly between seconds (and snap instantly
    when motion is reduced or the gap is already closed). */
-let hgSmooth=null,hgRaf=0,hgEl=null,hgSmSet='',hgSrSet='';
+let hgSmooth=null,hgRaf=0,hgEl=null,hgSmSet='',hgSrSet='',hgFillSet='';
 function pumpHourglass(){
   if(hgRaf)return;
   hgRaf=requestAnimationFrame(function step(){
     hgRaf=0;
-    if(!hgEl||!hgEl.isConnected)hgEl=document.querySelector('.timer-hourglass');
+    if(!hgEl||!hgEl.isConnected){
+      /* a fresh element has no inline vars — forget what the old one took */
+      hgEl=document.querySelector('.timer-hourglass');
+      hgSmSet=hgSrSet=hgFillSet='';
+    }
     if(!hgEl)return;
-    const p=timerMode==='focus'?Math.max(0,Math.min(1,timerLeft/timerDuration())):0;
+    /* focus drains the top chamber; a break rests the glass full at the
+       top (the chronometer's sand is not its business), so p is 1 there */
+    const p=timerMode==='focus'?Math.max(0,Math.min(1,timerLeft/timerDuration())):1;
     if(hgSmooth===null||flipReduced()){
       hgSmooth=p;
     }else{
@@ -3117,9 +3132,12 @@ function pumpHourglass(){
     }
     /* write only what changed — no getPropertyValue round-trips per frame */
     const sm=hgSmooth.toFixed(4);
-    const sr=hgSmooth>0.002&&hgSmooth<0.998?'1':'0';
+    const sr=timerMode==='focus'&&hgSmooth>0.002&&hgSmooth<0.998?'1':'0';
+    /* the bottom chamber starts empty and takes exactly what the top lost */
+    const fill=(1-hgSmooth).toFixed(4);
     if(hgSmSet!==sm){hgEl.style.setProperty('--hg-sm',sm);hgSmSet=sm;}
     if(hgSrSet!==sr){hgEl.style.setProperty('--hg-sr',sr);hgSrSet=sr;}
+    if(hgFillSet!==fill){hgEl.style.setProperty('--hg-fill',fill);hgFillSet=fill;}
     if(hgSmooth!==p)pumpHourglass();
   });
 }

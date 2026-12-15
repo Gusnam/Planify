@@ -1135,6 +1135,13 @@ textarea{resize:vertical}
 }
 .timer-side{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 .timer-state{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.82rem}
+/* marks the break's count-up readout: a quiet outlined pill, no display
+   rule so the [hidden] attribute still collapses it outside a break */
+.timer-chrono{
+  padding:2px 7px;border:1px solid var(--rule-2);border-radius:var(--r);
+  color:var(--acc);font-size:.62rem;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;
+}
 .timer-dots{display:flex;gap:5px}
 .timer-dots i{
   width:9px;height:9px;border-radius:50%;
@@ -3556,10 +3563,14 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
    An 8-bit hourglass: full-width end caps, stepped glass walls drawn as
    one stroke (miter joins, so every corner stays a pixel corner) and a
    checker-dithered grain. --hg-sm (0..1, rAF-eased) drops the top surface
-   through the fixed drain clip while the pile below keeps its shape, and
-   --hg-sr lights the falling stream only while sand is actually moving.
-   Every colour rides --ink / --acc / --card, so all seven versions and
-   every accent (and the egg's gold) fit without a single override. */
+   through the fixed drain clip while --hg-fill (1-hg-sm) grows the pile
+   in the bottom chamber up from the floor as a scaled mound, so focus
+   sand only ever moves top-to-bottom; --hg-sr lights the falling stream
+   only while sand is actually moving, and four staggered 2x2 grains ride
+   the neck so the stream reads as sand, not a bar. A break rests the glass full at the
+   top (the chronometer's sand is not its business). Every colour rides
+   --ink / --acc / --card, so all seven versions and every accent (and
+   the egg's gold) fit without a single override. */
 .timer-hourglass{display:block}
 .timer-hourglass svg{display:block;width:42px;height:68px}
 .hg-outline{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
@@ -3567,9 +3578,24 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 .hg-sand-top,.hg-sand-bot{fill:url(#hg-dither)}
 .hg-dith-on{fill:var(--acc)}
 #hg-top-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(var(--hg-sm,1))}
+#hg-bot-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scale(var(--hg-fill,0))}
 .hg-stream-line{fill:var(--acc);opacity:var(--hg-sr,0)}
 .timer-hourglass.is-flowing .hg-stream-line{animation:hgFlow .7s ease-in-out infinite}
 @keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.35}}
+/* the falling grains: four 2x2 pixels ride the neck in sequence, so the
+   stream reads as sand in motion; only a running focus block animates
+   them (the pill and the pile carry the rest of the story) */
+.hg-grain{fill:var(--acc);opacity:0}
+.timer-hourglass.is-flowing .hg-grain{animation:hgGrain .72s linear infinite}
+.timer-hourglass.is-flowing .hg-grain:nth-child(2){animation-delay:.18s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(3){animation-delay:.36s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(4){animation-delay:.54s}
+@keyframes hgGrain{
+  0%{transform:translateY(0);opacity:0}
+  14%{opacity:1}
+  92%{opacity:1}
+  100%{transform:translateY(7px);opacity:0}
+}
 html.egg-found .timer-hourglass{--acc:#C9962B} /* the egg's gold, scoped to the timer */
 html.egg-found .timer-hourglass svg{filter:drop-shadow(0 0 5px rgba(201,150,43,.55))}
 
@@ -3577,6 +3603,7 @@ html.egg-found .timer-hourglass svg{filter:drop-shadow(0 0 5px rgba(201,150,43,.
 @media(prefers-reduced-motion:reduce){
   .flip-digit.flipping .fd-leaf-top,.flip-digit.flipping .fd-leaf-bot{animation:none;opacity:0}
   .timer-hourglass.is-flowing .hg-stream-line{animation:none}
+  .timer-hourglass.is-flowing .hg-grain{animation:none} /* base opacity 0 keeps them hidden */
 }
 /* ---------- Smoothness on phones ----------
    The sticky topbar is the one surface the page scrolls *behind*, so its

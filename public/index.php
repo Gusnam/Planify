@@ -447,6 +447,14 @@ logTraffic('index');
                     <clipPath id="hg-drain" clipPathUnits="userSpaceOnUse">
                       <rect id="hg-top-reveal" x="0" y="10" width="40" height="26"/>
                     </clipPath>
+                    <!-- the fill line: --hg-fill scales the pile's own
+                         stepped silhouette up from the floor centre, so the
+                         bottom chamber starts empty and grows as a mound
+                         (clip, never a transform on the sand itself — the
+                         dither must stay pixel-crisp at every size) -->
+                    <clipPath id="hg-bot-fill" clipPathUnits="userSpaceOnUse">
+                      <path id="hg-bot-reveal" d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
+                    </clipPath>
                     <!-- 2x2 checker: the dither every grain of sand is cut
                          from, kept static while the drain clip moves -->
                     <pattern id="hg-dither" width="4" height="4" patternUnits="userSpaceOnUse">
@@ -459,7 +467,15 @@ logTraffic('index');
                       <path class="hg-sand-top" clip-path="url(#hg-drain)"
                             d="M7 10 H33 V20 H29 V26 H26 V31 H24 V34 H21 L20 36 L19 34 H16 V31 H14 V26 H11 V20 H7 Z"/>
                       <rect class="hg-stream-line" x="19" y="34" width="2" height="7"/>
-                      <path class="hg-sand-bot"
+                      <!-- four grains ride the neck while focus runs: the
+                           stream reads as falling sand, not a solid bar -->
+                      <g class="hg-grains">
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                      </g>
+                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)"
                             d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
                     </g>
                     <path class="hg-outline" d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
@@ -469,7 +485,7 @@ logTraffic('index');
                 </svg>
               </div>
               <div class="timer-side">
-                <div class="timer-state"><span id="timer-state">Ready to focus</span><span class="timer-dots" id="timer-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+                <div class="timer-state"><span class="timer-chrono" id="timer-chrono" hidden>Chronometer</span><span id="timer-state">Ready to focus</span><span class="timer-dots" id="timer-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
                 <div class="timer-controls"><button class="primary-button" id="timer-toggle"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg> <span id="timer-toggle-label">Start</span></button><button class="secondary-button" id="timer-reset"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> Reset</button></div>
               </div>
             </div>
