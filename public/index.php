@@ -659,7 +659,7 @@ logTraffic('index');
         <div class="chat-layout">
           <aside class="panel chat-list" id="chat-list"><div class="chat-list-empty">No conversations yet.</div></aside>
           <section class="panel chat-thread" id="chat-thread">
-            <div class="chat-empty" id="chat-empty"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><h3>Pick a conversation</h3><p>Choose someone on the left, or start one from an offer.</p></div>
+            <div class="chat-empty" id="chat-empty"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><h3>Pick a conversation</h3><p>Choose someone from the list, or start one from an offer.</p></div>
             <header class="chat-head" id="chat-head" hidden><div class="avatar" id="chat-avatar">?</div><div><strong id="chat-name">—</strong><small id="chat-handle">—</small></div></header>
             <div class="chat-body" id="chat-body" hidden></div>
             <form class="chat-compose" id="chat-compose" hidden><input id="chat-input" maxlength="2000" placeholder="Write a message…" autocomplete="off"><button type="submit" class="primary-button" aria-label="Send"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button></form>

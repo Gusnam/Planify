@@ -1778,7 +1778,10 @@ body.intro-active .preview-window{will-change:transform}
   .calendar-panel{overflow:auto}
   .weekdays,.month-grid{min-width:700px}
   .settings-layout{grid-template-columns:1fr}
-  .settings-nav{flex-direction:row;overflow:auto}
+  .settings-nav{flex-direction:row;overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .settings-nav::-webkit-scrollbar{height:5px}
+  .settings-nav::-webkit-scrollbar-track{background:transparent}
+  .settings-nav::-webkit-scrollbar-thumb{background:var(--rule);border-radius:99px}
   .availability-layout aside{grid-template-columns:1fr}
   .intro-links a[href="#intro-features"],.intro-links a[href="#intro-preview"]{display:none}
   .preview-frame{height:440px}
