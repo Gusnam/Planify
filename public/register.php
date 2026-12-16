@@ -13,6 +13,16 @@ logTraffic('register');
   <meta name="theme-color" content="#F4F0E7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
+  <!-- Fonts are declared here as well as @import-ed inside planify.css: the
+       @import can only start after the stylesheet has downloaded, which
+       serialises four round trips before first paint. These links start
+       immediately, and the identical URLs mean the @import resolves from
+       cache instead of fetching again. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="assets/css/planify.css">
   <script src="assets/js/holidays.js"></script>
   <script>
