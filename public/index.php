@@ -2,6 +2,39 @@
 // One page load = one visit on the creator dashboard (deduped per minute)
 require_once __DIR__ . '/../models/Traffic.php';
 logTraffic('index');
+
+// The page load is the e-mail reminder scheduler (deduped in email_log).
+if (!empty($_SESSION['user_id'])) {
+    require_once __DIR__ . '/../models/Reminder.php';
+    maybeSendEmailReminders((int) $_SESSION['user_id']);
+}
+
+// Landing counters: real numbers off the database. An empty table keeps
+// the copy the page has always shipped, and any failure is swallowed —
+// the landing must render even with storage down.
+$landingStats = ['people' => 7, 'providers' => 3, 'weekly' => 72, 'bookings' => 8];
+try {
+    require_once __DIR__ . '/../config/database.php';
+    $cnx = getCnx();
+    $people = (int) $cnx->query("SELECT COUNT(*) FROM users")->fetchColumn();
+    $providers = (int) $cnx->query(
+        "SELECT COUNT(*) FROM users WHERE role IN ('Service provider', 'Student & Service provider')"
+    )->fetchColumn();
+    $weekly = $cnx->query(
+        "SELECT ROUND(100 * SUM(status = 'completed') / COUNT(*)) FROM tasks"
+    )->fetchColumn();
+    $bookings = (int) $cnx->query(
+        "SELECT COUNT(*) FROM appointments WHERE appointment_datetime >= DATE_FORMAT(NOW(), '%Y-%m-01')"
+    )->fetchColumn();
+    if ($people > 0)    $landingStats['people'] = $people;
+    if ($providers > 0) $landingStats['providers'] = $providers;
+    if ($weekly !== null && $weekly !== false && (int) $weekly > 0) {
+        $landingStats['weekly'] = (int) $weekly;
+    }
+    $landingStats['bookings'] = $bookings;
+} catch (Throwable $e) {
+    error_log($e->getMessage());
+}
 ?>
 <!DOCTYPE html>
 <html lang="en" data-auth="guest">
@@ -147,8 +180,8 @@ logTraffic('index');
         <a class="secondary-button lg" href="#intro-features">See how it works</a>
       </div>
       <div class="hero-figures reveal" style="--d:.3s">
-        <figure class="hero-figure"><strong data-count="7">0</strong><figcaption>people already planning</figcaption></figure>
-        <figure class="hero-figure"><strong data-count="3">0</strong><figcaption>providers ready to book</figcaption></figure>
+        <figure class="hero-figure"><strong data-count="<?php echo (int) $landingStats['people']; ?>">0</strong><figcaption>people already planning</figcaption></figure>
+        <figure class="hero-figure"><strong data-count="<?php echo (int) $landingStats['providers']; ?>">0</strong><figcaption>providers ready to book</figcaption></figure>
         <figure class="hero-figure"><strong data-count="6">0</strong><figcaption>connected screens</figcaption></figure>
       </div>
       <div class="dateline reveal" style="--d:.32s" aria-hidden="true">
@@ -254,8 +287,8 @@ logTraffic('index');
 
     <section class="intro-section intro-stats" id="intro-stats">
       <div class="stat reveal"><strong data-count="6">0</strong><span>connected screens</span></div>
-      <div class="stat reveal" style="--d:.1s"><strong data-count="72" data-suffix="%">0</strong><span>weekly plan completed</span></div>
-      <div class="stat reveal" style="--d:.2s"><strong data-count="8" data-suffix="+">0</strong><span>bookings every month</span></div>
+      <div class="stat reveal" style="--d:.1s"><strong data-count="<?php echo (int) $landingStats['weekly']; ?>" data-suffix="%">0</strong><span>weekly plan completed</span></div>
+      <div class="stat reveal" style="--d:.2s"><strong data-count="<?php echo (int) $landingStats['bookings']; ?>" data-suffix="+">0</strong><span>bookings every month</span></div>
     </section>
 
     <!-- "the weekly drop" newsletter block (DesignBookmark layout) -->
@@ -579,7 +612,7 @@ logTraffic('index');
 
       <!-- CALENDAR -->
       <section class="page" id="page-calendar" data-title="My Calendar">
-        <div class="page-heading split"><div><p class="eyebrow" id="cal-eyebrow">November 2026</p><h1>My Calendar</h1><p>Tasks and appointments, together in one view.</p></div><div class="heading-actions"><div class="segmented" id="cal-view"><button class="active" data-cal-view="month" aria-pressed="true">Month</button><button data-cal-view="week" aria-pressed="false">Week</button></div><button class="secondary-button" id="cal-today">Today</button><button class="secondary-button" id="cal-export"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Export</button><button class="secondary-button" id="cal-import"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Import</button><input type="file" id="ics-file" accept=".ics,text/calendar" hidden><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Add</button></div></div>
+        <div class="page-heading split"><div><p class="eyebrow" id="cal-eyebrow">November 2026</p><h1>My Calendar</h1><p>Tasks and appointments, together in one view.</p></div><div class="heading-actions"><div class="segmented" id="cal-view"><button class="active" data-cal-view="month" aria-pressed="true">Month</button><button data-cal-view="week" aria-pressed="false">Week</button></div><button class="secondary-button" id="cal-today">Today</button><button class="secondary-button" id="cal-export"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Export</button><button class="secondary-button" id="cal-import"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Import</button><button class="secondary-button" id="cal-subscribe"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg> Subscribe</button><input type="file" id="ics-file" accept=".ics,text/calendar" hidden><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Add</button></div></div>
         <div class="calendar-layout">
           <article class="panel calendar-panel"><div class="calendar-head"><button aria-label="Previous month" data-cal-nav="prev"><svg class="ico" aria-hidden="true"><use href="#i-arrow-l"/></svg></button><h2 id="cal-title">November 2026</h2><button aria-label="Next month" data-cal-nav="next"><svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div><div class="weekdays"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div><div class="month-grid" id="month-grid"></div></article>
           <aside class="panel day-agenda"><p class="eyebrow" id="agenda-weekday">Friday</p><h2 id="agenda-date">November 13</h2><div class="agenda-big-day" id="agenda-daynum">13</div><div class="agenda-events" id="agenda-events"></div></aside>

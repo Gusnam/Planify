@@ -1168,7 +1168,23 @@ async function removeTaskById(id){
     taskApi('delete', { id: String(targetId) })
       .then(async () => {
         await loadTasksFromDatabase();
-        showToast('Task deleted');
+        /* Undo = re-create through the same wire path duplicateTask uses:
+           the row is already gone server-side, so the toast re-posts the
+           same fields and reloads the board. */
+        showToast('Task deleted', () => {
+          taskApi('create', {
+            title: removed.title,
+            description: removed.description,
+            due_date: removed.deadline,
+            priority: toDatabasePriority(removed.priority),
+            status: toDatabaseStatus(removed.status),
+            category: removed.category,
+            repeat: String(removed.repeat)
+          })
+            .then(() => loadTasksFromDatabase())
+            .then(() => showToast('Task restored'))
+            .catch(err => showToast(err.message));
+        });
       })
       .catch(error => showToast(error.message));
   } else {
@@ -1949,6 +1965,33 @@ function exportICS(){
 }
 document.querySelector('#cal-export').addEventListener('click',exportICS);
 
+/* ---- ICS subscription: a secret per-user feed URL the phone calendar
+   re-syncs on its own. First click mints the token (or reuses it) and
+   copies the link; a long-press-free second path re-mints via prefs.php. */
+async function subscribeICS(){
+  if(!isSignedIn()){showToast('Sign in to subscribe your calendar');return;}
+  try{
+    let res=await fetch('prefs.php',{credentials:'same-origin'});
+    if(res.status===401){showToast('Sign in to subscribe your calendar');return;}
+    let data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success)throw new Error(data.message||'read failed');
+    let url=data.ics&&data.ics.url;
+    if(!url){
+      res=await fetch('prefs.php',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'ics',op:'create'}),credentials:'same-origin'});
+      data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success)throw new Error(data.message||'create failed');
+      url=data.ics&&data.ics.url;
+    }
+    if(!url)throw new Error('no url');
+    try{await navigator.clipboard.writeText(url);}catch{}
+    showToast('Subscription link copied — paste it into Google or Apple Calendar');
+  }catch(err){
+    showToast('Could not build the subscription link');
+  }
+}
+document.querySelector('#cal-subscribe')?.addEventListener('click',subscribeICS);
+
 /* ---- ICS import: pull a class schedule from Google/Outlook (.ics) ----
    timed events become meetings, all-day events become tasks, and anything
    already present (same title + day) is skipped. The Import button feeds
@@ -2085,6 +2128,37 @@ function showReceipt(title,rows,stamp){
   setTimeout(()=>{el.classList.remove('in');setTimeout(()=>el.remove(),400)},3600);
 }
 
+/* Slots are stated in the provider's clock (the site runs on
+   Africa/Casablanca). When the reader's own timezone differs, each slot
+   also shows what that hour is where they are — the same shift the live
+   GMT-offset labels use in Settings. */
+const PROVIDER_TZ='Africa/Casablanca';
+function tzOffsetMinutes(tz,date){
+  try{
+    const part=new Intl.DateTimeFormat('en-GB',{timeZone:tz,timeZoneName:'shortOffset'})
+      .formatToParts(date).find(p=>p.type==='timeZoneName');
+    const m=/GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(part?part.value:'');
+    if(!m)return 0;
+    return (m[1]==='-'?-1:1)*(parseInt(m[2],10)*60+(m[3]?parseInt(m[3],10):0));
+  }catch{return 0;}
+}
+function viewerTimezone(){
+  try{return Intl.DateTimeFormat().resolvedOptions().timeZone||PROVIDER_TZ;}catch{return PROVIDER_TZ;}
+}
+/* '14:30' in the provider's zone -> the reader's local 'HH:MM', or null
+   when the two clocks agree (nothing extra to say). */
+function slotInViewerTz(slot,dateIso){
+  const tz=viewerTimezone();
+  if(!tz||tz===PROVIDER_TZ)return null;
+  const at=new Date(`${dateIso}T${slot}:00`);
+  if(isNaN(at))return null;
+  const diff=tzOffsetMinutes(tz,at)-tzOffsetMinutes(PROVIDER_TZ,at);
+  if(!diff)return null;
+  const shifted=new Date(at.getTime()+diff*60000);
+  const p=n=>String(n).padStart(2,'0');
+  return `${p(shifted.getHours())}:${p(shifted.getMinutes())}`;
+}
+
 function renderBookingSummary(){
   const box=document.querySelector('#booking-summary');
   if(!selectedProvider){box.innerHTML=emptyBookingHTML;return;}
@@ -2093,7 +2167,7 @@ function renderBookingSummary(){
   for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()+i);days.push(isoDate(d));}
   if(!days.includes(bookDate))bookDate=days[0];
   const dateLabel=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
-  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}"><span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${selectedProvider.slots.map(s=>`<button class="slot ${selectedSlot===s?'selected':''}" data-slot="${s}">${s}</button>`).join('')}</div><p class="slot-date">Meeting details</p><label class="settings-form"><textarea id="booking-note" rows="3" placeholder="What would you like to discuss?"></textarea></label><button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>Confirm appointment</button>`;
+  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}"><span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${selectedProvider.slots.map(s=>{const local=slotInViewerTz(s,bookDate);return `<button class="slot ${selectedSlot===s?'selected':''}" data-slot="${s}">${s}${local?`<small>${local} your time</small>`:''}</button>`;}).join('')}</div><p class="slot-date">Meeting details</p><label class="settings-form"><textarea id="booking-note" rows="3" placeholder="What would you like to discuss?"></textarea></label><button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>Confirm appointment</button>`;
 }
 
 document.querySelector('#provider-grid').addEventListener('click',e=>{const card=e.target.closest('[data-provider]');if(!card)return;selectedProvider=providers.find(p=>p.id===Number(card.dataset.provider));selectedSlot=null;renderProviders(filteredProviders());renderBookingSummary();});
@@ -2106,11 +2180,12 @@ document.querySelector('#booking-summary').addEventListener('click',e=>{
     const note=document.querySelector('#booking-note').value.trim();
     meetings.push({id:'m'+Date.now(),date:bookDate,time:selectedSlot,title:note?note.slice(0,40):`Meeting with ${selectedProvider.name}`,with:selectedProvider.name,tone:'violet'});
     const label=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+    const localSlot=slotInViewerTz(selectedSlot,bookDate);
     showToast(`Appointment booked with ${selectedProvider.name} — ${label} at ${selectedSlot}`);
     showReceipt('Appointment booked',[
       ['With',selectedProvider.name],
       ['Day',label],
-      ['Time',selectedSlot]
+      ['Time',localSlot?`${selectedSlot} · ${localSlot} your time`:selectedSlot]
     ],'Confirmed');
     selectedSlot=null;
     buildCalendar();
@@ -2721,6 +2796,7 @@ document.querySelector('.settings-nav').addEventListener('click',e=>{
   document.querySelectorAll('[data-settings-panel]').forEach(panel=>{
     panel.hidden=panel.dataset.settingsPanel!==tab.dataset.settingsTab;
   });
+  if(tab.dataset.settingsTab==='notifications')loadEmailPrefs();
 });
 
 // ---- Settings: profile form ----
@@ -3313,10 +3389,40 @@ function rolePermissionsClient(role){
   };
 }
 
-// ---- Settings: notifications ----
+// ---- Settings: notifications (persisted to prefs.php; NULL prefs on the
+// server means "the defaults this markup ships with") ----
+const PREF_NAME_KEYS={ 'notif-booking':'booking','notif-reminders':'reminders',
+  'notif-deadlines':'deadlines','notif-weekly':'weekly','notif-news':'news' };
+async function saveEmailPrefs(patch){
+  if(!isSignedIn())return null;
+  try{
+    const res=await fetch('prefs.php',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'save',...patch}),credentials:'same-origin'});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success)throw new Error(data.message||'save failed');
+    return data.prefs;
+  }catch(err){showToast('Could not save notification settings');return null;}
+}
+async function loadEmailPrefs(){
+  if(!isSignedIn())return null;
+  try{
+    const res=await fetch('prefs.php',{credentials:'same-origin'});
+    if(res.status===401)return null;
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success)return null;
+    const panel=document.querySelector('[data-settings-panel="notifications"]');
+    for(const [name,key] of Object.entries(PREF_NAME_KEYS)){
+      const input=panel.querySelector(`[name="${name}"]`);
+      if(input&&typeof data.prefs[key]==='boolean')input.checked=data.prefs[key];
+    }
+    return data;
+  }catch{return null;}
+}
 document.querySelector('[data-settings-panel="notifications"]').addEventListener('change',e=>{
   const row=e.target.closest('.notif-row');
   if(!row)return;
+  const key=PREF_NAME_KEYS[row.querySelector('input[type="checkbox"]').name];
+  if(key)saveEmailPrefs({[key]:e.target.checked});
   showToast(`${row.querySelector('strong').textContent} ${e.target.checked?'on':'off'}`);
 });
 

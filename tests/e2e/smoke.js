@@ -44,7 +44,8 @@ async function request(method, path, opts = {}) {
   });
 
   const text = await res.text();
-  return { status: res.status, text, json: safeJson(text) };
+  return { status: res.status, text, json: safeJson(text),
+           type: res.headers.get('content-type') || '' };
 }
 
 function safeJson(text) {
@@ -89,6 +90,7 @@ async function main() {
   check('guest cannot read tasks', (await request('GET', '/public/tasks.php')).status === 401);
   check('guest cannot read availability', (await request('GET', '/public/availability.php')).status === 401);
   check('guest cannot read appointments', (await request('GET', '/public/appointments.php')).status === 401);
+  check('guest cannot read notification prefs', (await request('GET', '/public/prefs.php')).status === 401);
 
   /* 3. sign in (register on the very first run) */
   section('authentication');
@@ -172,7 +174,48 @@ async function main() {
   check('the refusal uses the shared envelope',
     bad.json && bad.json.success === false && typeof bad.json.message === 'string', bad.text.slice(0, 160));
 
-  /* 6. sign out */
+  /* 6. notification prefs + the ICS subscription feed */
+  section('prefs and calendar feed');
+  const prefs = await request('GET', '/public/prefs.php');
+  check('prefs load for a member',
+    prefs.status === 200 && prefs.json && prefs.json.success === true &&
+    prefs.json.prefs && typeof prefs.json.prefs.weekly === 'boolean',
+    'status=' + prefs.status);
+
+  const saved = await request('POST', '/public/prefs.php', {
+    json: { action: 'save', weekly: !prefs.json.prefs.weekly }
+  });
+  const reread = await request('GET', '/public/prefs.php');
+  check('a flipped toggle survives a reload',
+    saved.status === 200 && reread.json &&
+    reread.json.prefs.weekly === !prefs.json.prefs.weekly,
+    'saved=' + saved.status + ' weekly=' + (reread.json && reread.json.prefs.weekly));
+
+  const minted = await request('POST', '/public/prefs.php', { json: { action: 'ics', op: 'create' } });
+  const feedUrl = minted.json && minted.json.ics && minted.json.ics.url;
+  check('an ICS token is minted with a feed URL',
+    minted.status === 200 && typeof feedUrl === 'string' && /\/public\/feed\.php\?t=[0-9a-f]{40}$/.test(feedUrl),
+    String(feedUrl));
+
+  // the feed is a capability URL: fetch it with no session at all
+  const feedPath = feedUrl ? feedUrl.replace(/^https?:\/\/[^/]+/, '') : '';
+  const feed = feedPath ? await request('GET', feedPath) : { status: 0, type: '' };
+  check('the feed answers text/calendar without a session',
+    feed.status === 200 && /^text\/calendar/.test(feed.type) && /BEGIN:VCALENDAR/.test(feed.text),
+    'status=' + feed.status + ' type=' + feed.type);
+
+  const badFeed = await request('GET', '/public/feed.php?t=' + 'a'.repeat(40));
+  check('an unknown token is a plain 404', badFeed.status === 404, 'status=' + badFeed.status);
+  check('a missing token is a plain 404', (await request('GET', '/public/feed.php')).status === 404);
+
+  const revoked = await request('POST', '/public/prefs.php', { json: { action: 'ics', op: 'revoke' } });
+  const afterRevoke = feedPath ? await request('GET', feedPath) : { status: 0 };
+  check('revoking the token kills the feed',
+    revoked.status === 200 && revoked.json && revoked.json.ics && revoked.json.ics.url === null &&
+    afterRevoke.status === 404,
+    'revoke=' + revoked.status + ' feed=' + afterRevoke.status);
+
+  /* 7. sign out */
   section('logout');
   await request('GET', '/public/logout.php');
   const after = await request('GET', '/public/session-status.php');
