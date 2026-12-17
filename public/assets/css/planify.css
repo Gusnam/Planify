@@ -839,6 +839,11 @@ textarea{resize:vertical}
 }
 .slot.selected{color:var(--card);border-color:var(--ink);background:var(--ink)}
 .slot:disabled{opacity:.4;cursor:not-allowed}
+/* conflict-aware picker: an hour that clashes with a meeting or booking is
+   greyed out and says what is sitting there */
+.slot.busy{opacity:.6;cursor:not-allowed}
+.slot.busy small{color:var(--red-t);opacity:1}
+.slot-note{margin:8px 0 0;color:var(--muted);font-size:.7rem;font-weight:600}
 .booking-confirm{margin-top:16px}
 /* booking keeps a scrollable flex row; the dashboard strip stays a 5-column grid */
 #booking-summary .date-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
@@ -846,12 +851,15 @@ textarea{resize:vertical}
   display:grid;gap:1px;min-width:52px;padding:8px 6px;
   border:1px solid var(--rule);border-radius:4px;
   background:var(--card);color:var(--muted);text-align:center;cursor:pointer;transition:.15s;
+  position:relative;
 }
 .date-day span{font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .date-day strong{font-size:.95rem;color:var(--ink);font-family:var(--serif)}
 .date-day:hover{border-color:var(--ink)}
 .date-day.selected{background:var(--ink);border-color:var(--ink)}
 .date-day.selected span,.date-day.selected strong{color:var(--card)}
+/* a day that already holds a meeting, booking or deadline */
+.day-dot{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--acc)}
 
 /* ---------------- Availability ---------------- */
 .availability-layout{display:grid;grid-template-columns:1fr 300px;gap:16px}
@@ -1883,6 +1891,8 @@ body.intro-active .preview-window{will-change:transform}
   display:block;margin-top:5px;color:var(--muted);
   font-size:.64rem;font-weight:500;letter-spacing:.01em;text-transform:none;
 }
+/* live clash warning under the offer dialog's hint */
+.clash-hint{color:var(--red-t);font-weight:600}
 .ico.solid{fill:currentColor;stroke:none}
 
 /* ---------------- Notifications dropdown ---------------- */
@@ -2455,8 +2465,25 @@ html[data-role="guest"] .nav-count{display:none}
 .appt-status.confirmed{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
 .appt-status.completed{background:var(--rule-2);color:var(--muted)}
 .appt-status.cancelled{background:color-mix(in srgb,var(--red,#B8455F) 14%,transparent);color:var(--red,#B8455F)}
-.appt-actions{display:flex;gap:6px;flex:none}
+.appt-actions{display:flex;gap:6px;flex:none;align-items:center}
 .appt-actions button{font-size:.74rem;padding:6px 11px}
+/* the review flow: a posted rating reads back as a quiet pill */
+.appt-rated{
+  font-size:.68rem;font-weight:800;letter-spacing:.04em;white-space:nowrap;
+  padding:4px 10px;border-radius:999px;
+  background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green);
+}
+/* the review dialog's star row */
+.star-row{display:flex;gap:4px}
+.star-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:3px;border:0;background:none;cursor:pointer;
+  color:var(--muted);border-radius:6px;
+}
+.star-btn .ico{width:18px;height:18px}
+.star-btn:hover,.star-btn.on{color:var(--orange-t)}
+.star-btn:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+#review-comment{margin-top:8px}
 .appt-empty{color:var(--muted);font-size:.84rem;margin:6px 0 0}
 .table-empty{color:var(--muted);font-size:.85rem;text-align:center;padding:26px 12px}
 

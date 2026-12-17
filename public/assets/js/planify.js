@@ -322,6 +322,11 @@ const toast = document.querySelector('#toast');
 let toastTimer;
 let selectedProvider = null;
 let selectedSlot = null;
+/* The signed-in member's own appointments, cached from the last bookings
+   load so the slot picker can grey out hours that are already taken. */
+let MY_APPOINTMENTS = [];
+/* service_id -> score, for the reviews this account has already posted. */
+let RATED = new Map();
 let selectedChip = 'all';
 let bookDate = TODAY;
 const now = new Date();
@@ -2159,6 +2164,69 @@ function slotInViewerTz(slot,dateIso){
   return `${p(shifted.getHours())}:${p(shifted.getMinutes())}`;
 }
 
+/* A slot is one hour. Anything of the member's that overlaps it — a local
+   calendar meeting or a real appointment from the API — greys the slot out
+   in the picker, and the offer dialog warns about the same clash live. Tasks
+   are all-day (their deadline is a date, not an hour) so they never disable
+   a slot; they surface as a note under the grid instead. */
+const SLOT_MINUTES = 60;
+function hhmmToMinutes(t){
+  const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));
+  return m?(Number(m[1])*60+Number(m[2])):null;
+}
+function busyBlocksOn(dateIso){
+  const out=[];
+  const own=AUTH.authenticated?MY_APPOINTMENTS:[];
+  const push=(startMin,label,short)=>{
+    if(startMin===null)return;
+    out.push({start:startMin,end:startMin+SLOT_MINUTES,label,short});
+  };
+  meetings.forEach(m=>{
+    if(m.date!==dateIso)return;
+    push(hhmmToMinutes(m.time),`your meeting “${m.title||'appointment'}”${m.with?` with ${m.with}`:''}`,'busy · meeting');
+  });
+  own.forEach(a=>{
+    if(a.date!==dateIso||a.status==='cancelled')return;
+    push(hhmmToMinutes(a.time),`${a.status==='pending'?'your pending booking':'your appointment'} “${a.title||'meeting'}”`,'busy · booking');
+  });
+  return out;
+}
+function slotClashOn(dateIso,time){
+  const s=hhmmToMinutes(time);
+  if(s===null)return null;
+  return busyBlocksOn(dateIso).find(b=>s<b.end&&b.start<s+SLOT_MINUTES)||null;
+}
+function dueTasksOn(dateIso){
+  return tasks.filter(t=>t.deadline===dateIso&&t.status!=='Completed');
+}
+function dayIsBusy(dateIso){
+  return dayHasEvents(dateIso)||(AUTH.authenticated&&MY_APPOINTMENTS.some(a=>a.date===dateIso&&a.status!=='cancelled'));
+}
+/* The typed datetime in the offer dialog gets the same treatment as the
+   picker: a live line under the hint when the hour is already taken or the
+   day carries a deadline. The server still has the final say. */
+function watchBookingConflicts(wrap){
+  const input=wrap.querySelector('#ask-input');
+  const hint=wrap.querySelector('[data-ask-hint]');
+  if(!input||!hint)return;
+  const warn=document.createElement('p');
+  warn.className='field-hint clash-hint';
+  warn.hidden=true;
+  hint.insertAdjacentElement('afterend',warn);
+  input.addEventListener('input',()=>{
+    const m=/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}:\d{2})/.exec(input.value.trim());
+    if(!m){warn.hidden=true;return;}
+    const clash=slotClashOn(m[1],m[2]);
+    const due=dueTasksOn(m[1]).length;
+    const bits=[];
+    if(clash)bits.push(`That hour is already taken — ${clash.label}.`);
+    if(due)bits.push(`You have ${due} task${due>1?'s':''} due that day.`);
+    if(!bits.length){warn.hidden=true;return;}
+    warn.hidden=false;
+    warn.textContent=bits.join(' ');
+  });
+}
+
 function renderBookingSummary(){
   const box=document.querySelector('#booking-summary');
   if(!selectedProvider){box.innerHTML=emptyBookingHTML;return;}
@@ -2166,8 +2234,20 @@ function renderBookingSummary(){
   const days=[];
   for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()+i);days.push(isoDate(d));}
   if(!days.includes(bookDate))bookDate=days[0];
+  // a slot that went busy while the picker was open cannot stay selected
+  if(selectedSlot&&slotClashOn(bookDate,selectedSlot))selectedSlot=null;
   const dateLabel=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
-  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}"><span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${selectedProvider.slots.map(s=>{const local=slotInViewerTz(s,bookDate);return `<button class="slot ${selectedSlot===s?'selected':''}" data-slot="${s}">${s}${local?`<small>${local} your time</small>`:''}</button>`;}).join('')}</div><p class="slot-date">Meeting details</p><label class="settings-form"><textarea id="booking-note" rows="3" placeholder="What would you like to discuss?"></textarea></label><button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>Confirm appointment</button>`;
+  const due=dueTasksOn(bookDate);
+  const slots=selectedProvider.slots.map(s=>{
+    const clash=slotClashOn(bookDate,s);
+    const local=slotInViewerTz(s,bookDate);
+    const note=clash
+      ? `<small>${escapeHTML(clash.short)}</small>`
+      : (local?`<small>${local} your time</small>`:'');
+    return `<button class="slot ${clash?'busy':''} ${selectedSlot===s?'selected':''}" data-slot="${s}"${clash?` disabled title="${escapeHTML('Taken — '+clash.label)}"`:''}>${s}${note}</button>`;
+  }).join('');
+  const dueNote=due.length?`<p class="slot-note">You have ${due.length} task${due.length>1?'s':''} due this day.</p>`:'';
+  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}">${dayIsBusy(d)?'<i class="day-dot" aria-hidden="true"></i>':''}<span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${slots}</div>${dueNote}<p class="slot-date">Meeting details</p><label class="settings-form"><textarea id="booking-note" rows="3" placeholder="What would you like to discuss?"></textarea></label><button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>Confirm appointment</button>`;
 }
 
 document.querySelector('#provider-grid').addEventListener('click',e=>{const card=e.target.closest('[data-provider]');if(!card)return;selectedProvider=providers.find(p=>p.id===Number(card.dataset.provider));selectedSlot=null;renderProviders(filteredProviders());renderBookingSummary();});
@@ -5036,6 +5116,7 @@ async function openBookingDialog(serviceId){
       if(!isSignedIn()||!Number.isInteger(providerId)||providerId<1)return;
       const hintEl=wrap.querySelector('[data-ask-hint]');
       if(!hintEl)return;
+      watchBookingConflicts(wrap);
       availabilityApi('GET',null,`?provider_id=${encodeURIComponent(providerId)}`)
         .then(({ok,status,data})=>{
           if(!wrap.isConnected||!hintEl.isConnected)return;
@@ -5133,7 +5214,9 @@ function apptRow(a){
     weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
   });
   const other=a.side==='client'?a.other.name:a.other.name;
-  const canRate=a.side==='client'&&a.status==='confirmed';
+  const whenMs=isNaN(when)?0:when.getTime();
+  const past=whenMs>0&&whenMs<Date.now();
+  const reviewable=a.side==='client'&&a.status==='confirmed'&&past;
   let buttons='';
   if(a.side==='provider'&&a.status==='pending'){
     buttons+=`<button type="button" class="primary-button" data-appt-confirm="${a.id}">Confirm</button>`;
@@ -5141,8 +5224,11 @@ function apptRow(a){
   if(a.status==='pending'||a.status==='confirmed'){
     buttons+=`<button type="button" class="secondary-button" data-appt-cancel="${a.id}">Cancel</button>`;
   }
-  if(canRate){
-    buttons+=`<button type="button" class="secondary-button" data-appt-rate="${a.serviceId}">Rate</button>`;
+  if(reviewable){
+    const score=RATED.get(a.serviceId);
+    buttons+=score
+      ? `<span class="appt-rated" title="You rated this ${score} out of 5">Rated ${score}/5</span>`
+      : `<button type="button" class="primary-button" data-appt-review="${a.serviceId}">Leave a review</button>`;
   }
   return `<div class="appt-row">
     <div class="appt-main">
@@ -5162,6 +5248,13 @@ async function loadBookings(){
     if(status===401||status===403||!ok)return;
     const mine=(data.asClient||[]).map(r=>appointmentFromApi(r,'client'));
     const theirs=(data.asProvider||[]).map(r=>appointmentFromApi(r,'provider'));
+    // cache the raw rows so the Book page can grey out hours that clash
+    MY_APPOINTMENTS=[...(data.asClient||[]),...(data.asProvider||[])].map(r=>{
+      const when=String(r.appointment_datetime||'');
+      return {date:when.slice(0,10),time:when.slice(11,16),status:String(r.status||'pending'),title:String(r.title||'')};
+    });
+    // a confirmed meeting in the past can be reviewed — learn which were
+    if((data.asClient||[]).some(r=>r.status==='confirmed'))await loadMyRatings();
     panel.hidden=!(mine.length||theirs.length);
     const fill=(id,list,emptyText)=>{
       const box=document.querySelector(id);
@@ -5170,7 +5263,20 @@ async function loadBookings(){
     };
     fill('#bookings-as-client',mine,'Nothing booked yet — pick an offer above.');
     fill('#bookings-as-provider',theirs,'No one has booked your offers yet.');
+    renderBookingSummary();
   }catch(err){/* offline — the panel stays hidden */}
+}
+
+/* What this account has already reviewed: service_id -> score. */
+async function loadMyRatings(){
+  try{
+    const res=await fetch('ratings.php?mine=1',{credentials:'same-origin'});
+    if(!res.ok)return;
+    const data=await res.json().catch(()=>({}));
+    if(Array.isArray(data.mine)){
+      RATED=new Map(data.mine.map(r=>[Number(r.service_id),Number(r.score)]));
+    }
+  }catch(err){/* reviews are a nicety — the panel works without them */}
 }
 
 const bookingsPanel=document.querySelector('#bookings-panel');
@@ -5178,7 +5284,7 @@ if(bookingsPanel){
   bookingsPanel.addEventListener('click',async e=>{
     const confirmBtn=e.target.closest('[data-appt-confirm]');
     const cancelBtn=e.target.closest('[data-appt-cancel]');
-    const rateBtn=e.target.closest('[data-appt-rate]');
+    const reviewBtn=e.target.closest('[data-appt-review]');
     if(confirmBtn)return apptAction({action:'confirm',id:Number(confirmBtn.dataset.apptConfirm)},'Booking confirmed');
     if(cancelBtn){
       const ok=await holdToConfirm({
@@ -5189,7 +5295,7 @@ if(bookingsPanel){
       if(!ok)return;
       return apptAction({action:'cancel',id:Number(cancelBtn.dataset.apptCancel)},'Appointment cancelled');
     }
-    if(rateBtn)return rateOffer(Number(rateBtn.dataset.apptRate));
+    if(reviewBtn)return reviewMeeting(Number(reviewBtn.dataset.apptReview));
   });
 }
 
@@ -5212,31 +5318,65 @@ async function apptAction(payload,msg){
   }
 }
 
-async function rateOffer(serviceId){
+/* Post-meeting review: stars plus an optional comment, posted to
+   ratings.php. The score lives in the ask-prompt's number input (a real,
+   keyboard-reachable control) and the stars mirror it both ways. */
+async function reviewMeeting(serviceId){
   const offer=OFFERS.find(o=>o.id===Number(serviceId));
+  let comment='';
   const answer=await askPrompt({
-    eyebrow:'Rating',
-    title:`Rate “${offer?offer.title:'this offer'}”`,
-    message:'Enter a score from 1 to 5 (5 = excellent).',
-    label:'Score',
+    eyebrow:'Review',
+    title:`How was “${offer?offer.title:'this meeting'}”?`,
+    message:'Your review shows on the offer for the next person who looks.',
+    label:'Score (1–5)',
     field:'number',
     value:'5',
     min:1,
     max:5,
-    confirmLabel:'Submit rating'
+    confirmLabel:'Post review',
+    onOpen:wrap=>{
+      const input=wrap.querySelector('#ask-input');
+      const hint=wrap.querySelector('[data-ask-hint]');
+      if(!input||!hint)return;
+      const syncStars=n=>{
+        hint.querySelectorAll('.star-btn').forEach(b=>{
+          const star=Number(b.dataset.star);
+          b.classList.toggle('on',star<=n);
+          b.setAttribute('aria-pressed',String(star===n));
+        });
+      };
+      hint.hidden=false;
+      hint.innerHTML=`<span class="star-row" role="group" aria-label="Score out of five">${[1,2,3,4,5].map(n=>`<button type="button" class="star-btn" data-star="${n}" aria-label="${n} out of 5"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg></button>`).join('')}</span>`;
+      syncStars(Number(input.value)||5);
+      const ta=document.createElement('textarea');
+      ta.id='review-comment';
+      ta.rows=3;
+      ta.placeholder='What stood out? (optional)';
+      ta.setAttribute('aria-label','Your comment (optional)');
+      hint.insertAdjacentElement('afterend',ta);
+      ta.addEventListener('input',()=>{comment=ta.value;});
+      hint.addEventListener('click',e=>{
+        const star=e.target.closest('[data-star]');
+        if(!star)return;
+        input.value=star.dataset.star;
+        syncStars(Number(star.dataset.star));
+      });
+      input.addEventListener('input',()=>syncStars(Math.min(5,Math.max(1,Number(input.value)||1))));
+    }
   });
   if(answer===null)return;
   const score=Number(answer);
   if(!Number.isInteger(score)||score<1||score>5){showToast('Enter a whole number from 1 to 5');return;}
-  submitRating(serviceId,score);
+  submitRating(serviceId,score,comment.trim());
 }
 
-async function submitRating(serviceId,score){
+async function submitRating(serviceId,score,comment=''){
   try{
-    const res=await fetch('ratings.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({serviceId:Number(serviceId),score})});
+    const res=await fetch('ratings.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({serviceId:Number(serviceId),score,comment})});
     const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.message||'Could not save your rating');return;}
-    showToast(`Rated ${score} — average ${data.average}`);
+    if(!res.ok){showToast(data.message||'Could not save your review');return;}
+    RATED.set(Number(serviceId),score);
+    showToast(`Review posted — average ${data.average}`);
     loadOffers();
     loadBookings();
     // The rating may have changed this account's role.

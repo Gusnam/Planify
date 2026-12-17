@@ -222,12 +222,24 @@ async function main() {
     afterRevoke.status === 404,
     'revoke=' + revoked.status + ' feed=' + afterRevoke.status);
 
-  /* 7. sign out */
+  /* 7. reviews — the post-meeting flow's read side */
+  section('reviews');
+  const mine = await request('GET', '/public/ratings.php?mine=1');
+  check('a member can read the reviews they posted',
+    mine.status === 200 && mine.json && mine.json.success === true && Array.isArray(mine.json.mine),
+    'status=' + mine.status);
+  const noProvider = await request('GET', '/public/ratings.php');
+  check('reading provider ratings still needs a provider id',
+    noProvider.status === 400, 'status=' + noProvider.status);
+
+  /* 8. sign out */
   section('logout');
   await request('GET', '/public/logout.php');
   const after = await request('GET', '/public/session-status.php');
   check('session is cleared', after.json && after.json.authenticated === false, after.text.slice(0, 160));
   check('the private board locks again', (await request('GET', '/public/tasks.php')).status === 401);
+  const guestMine = await request('GET', '/public/ratings.php?mine=1');
+  check('a guest cannot read private rating data', guestMine.status === 401, 'status=' + guestMine.status);
 }
 
 main()

@@ -603,3 +603,40 @@ Monochrome swatch, and the 404-ing error-page links. Static battery
 after the change: full npm test chain green (88 unit + 28 smoke + 19
 rate-limit + 70 + 14), php -l / node --check ALL OK, CSS braces
 balanced, git diff --check clean.
+
+## T. The installable shell and the booking upgrades (153–154)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 153 | Planify installs and opens offline | `manifest.json` + `sw.js`: registration inline at the bottom of `index.php`, guarded (`'serviceWorker' in navigator`, http(s) only, `.catch(()=>{})`); worker installs, activates and controls the page at scope `/public/`, `skipWaiting` + `clients.claim` on activate, any older `VERSION`'s cache deleted on activation; three lanes — navigations network-first and cached only when `search === ''` (a `?z=`/`?registered=1` URL is never stored, so the pages cache cannot grow without bound), static assets (css/js/icons/fonts/grain/manifest) stale-while-revalidate, and every `.php` path plus every non-GET request passes straight through (a cache in front of `tasks.php` would show a stale board and swallow writes); with the network cut the shell still renders hero and nav intact, `planify.css` answers 200 from cache while `session-status.php` correctly fails (`ERR_INTERNET_DISCONNECTED` — the API lane is never cached), an uncached page (`login.php`) falls back to the cached shell, and the first online request repopulates; console carries only the pre-existing `PROFILE.JS IS RUNNING!` / guest-mode logs; smoke +2 checks (sw.js serves with a fetch handler, manifest serves `display: standalone`) |
+| 154 | The picker knows your calendar and the meeting asks for a review | conflict-aware slots: a slot is one hour, and anything of the member's that overlaps it greys the slot out (`.slot.busy`, `disabled`, opacity .6) and says what sits there — `busy · meeting` for a local calendar meeting, `busy · booking` for a real appointment from `AppointmentController` (`MY_APPOINTMENTS`, cached from the last `loadBookings`, both sides, `cancelled` excluded), with the full reason in `title` (`Taken — your meeting “Project sync” with Meryem Alaoui`); boundary arithmetic is exact (a 10:00–11:00 meeting does not block an 11:00 slot, a 14:00 one does block 14:30); a selected slot that goes busy while the picker is open is deselected before render, a `disabled` slot cannot be picked, and the Confirm button stays disabled; tasks are all-day so they never disable a slot — they render as a note under the grid (`You have 1 task due this day.`) and the date strip flags busy days with a `.day-dot`; the offer dialog gets the same treatment live: typing `2026-12-20 11:00` under the availability hint raises `That hour is already taken — your appointment “Physics coaching”.`, half past still clashes, a free hour and unparseable text clear the line, and the server keeps the final say; review flow: a confirmed **past** client appointment shows `Leave a review` (a future one shows neither review nor rate), `ratings.php?mine=1` learns which services are already rated so the button reads back as a `Rated 4/5` pill, the dialog carries a five-star row (`aria-pressed` follows the number input both ways) plus an optional comment box, POST `ratings.php` with `{serviceId, score, comment}` stores both (unique key `uniq_rating` makes it an upsert), the toast reads `Review posted — average 4`, and the state survives a reload; smoke +3 checks (member `?mine=1` → 200 with a `mine` array, provider-less read still 400, guest `?mine=1` → 401) |
+
+## Results - 2026-12-17 (installable shell, conflict-aware booking, reviews)
+
+**2/2 pass** (153, 154), verified in Chrome through the DevTools protocol.
+153: the worker went active and controlled the page, both caches filled
+(`-pages`: index.php; `-static`: css, the five JS files, grain, icon,
+manifest), and with the network cut the shell rendered intact while
+`planify.css` answered 200 from cache and `session-status.php` failed on
+purpose — then recovered online. One gotcha found on the way: the
+stale-while-revalidate lane served the pre-edit `planify.js` on the first
+reload of this session; `caches.delete()` + a bypassing reload fixed it,
+and the update path is exactly the byte-diff on `sw.js`. 154: as a guest,
+M3's 11:00 slot on the seeded meeting day was disabled with
+`busy · meeting` (09:30 still free, 14:30 clashed on the next day, the
+10:00→11:00 boundary clean), five day-dots and the due-task note showed;
+signed in as `tester2` the real 2026-12-20 11:00 appointment greyed the
+same hour with `busy · booking`, the future row offered only Cancel while
+the past one already read `Rated 5/5`, and the offer dialog warned on
+11:00 and 11:30 but not 09:00; as `smoketester` (fixture appointment
+removed again afterwards) the review dialog opened with 5 stars, the
+4th star set the input to `4` and moved `aria-pressed`, the comment
+round-tripped into the `ratings` row, the toast read
+`Review posted — average 4`, the pill replaced the button, and a reload
+kept it via `?mine=1`; console stayed at its allowed logs only, 390 px
+showed no horizontal overflow, and the fixture cleanup restored
+ratings = 4 / appointments = cancelled 1, confirmed 5, pending 1.
+Static battery after the change: full npm test chain green (88 unit +
+41 smoke + 19 rate-limit + 70 + 14 = 232 checks, 0 failures), invariants
+`integ01` clean and `login_attempts` = 0, php -l / node --check ALL OK,
+CSS braces balanced, git diff --check clean.
