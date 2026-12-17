@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../models/User.php';
+require_once __DIR__ . '/../models/Role.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -86,6 +87,35 @@ function cleanUrl($value, $label) {
     return $value;
 }
 
+function validateSelfServiceRoleUpdate(array $currentUser, $rawRole): array {
+    if (!is_string($rawRole)) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Invalid role value.'];
+    }
+
+    $submittedRole = trim($rawRole);
+    if ($submittedRole === '') {
+        return ['ok' => false, 'code' => 400, 'message' => 'Role cannot be empty.'];
+    }
+
+    // Determine effective role from the fresh database record, independent of session state.
+    $currentEffectiveRole = isCreatorAccount($currentUser['username'] ?? '', $currentUser['email'] ?? '')
+        ? ROLE_CREATOR
+        : roleNormalize($currentUser['role'] ?? null);
+
+    if ($currentEffectiveRole === ROLE_CREATOR || $currentEffectiveRole === ROLE_BOTH) {
+        return ['ok' => false, 'code' => 403, 'message' => 'Your current role cannot be changed from profile settings.'];
+    }
+
+    if (!in_array($submittedRole, ROLE_CHOICEABLE, true)) {
+        if ($submittedRole === ROLE_BOTH || $submittedRole === ROLE_CREATOR) {
+            return ['ok' => false, 'code' => 403, 'message' => 'You cannot assign yourself this role.'];
+        }
+        return ['ok' => false, 'code' => 400, 'message' => 'Unknown role.'];
+    }
+
+    return ['ok' => true, 'role' => $submittedRole];
+}
+
 // POST: Update profile
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -135,7 +165,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'uit'   => 'uit.ac.ma'
     ];
 
-    $allowedRoles = ['Student', 'Service provider', 'Student & Service provider'];
+    $validatedRole = null;
+    if (array_key_exists('role', $_POST)) {
+        $roleCheck = validateSelfServiceRoleUpdate($currentUser, $_POST['role']);
+        if (!$roleCheck['ok']) {
+            fail($roleCheck['code'], $roleCheck['message']);
+        }
+        $validatedRole = $roleCheck['role'];
+    }
 
     if ($isFullSave) {
 
@@ -242,11 +279,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         switch ($key) {
 
             case 'role':
-                $role = trim((string) $_POST[$key]);
-                if ($role !== '' && !in_array($role, $allowedRoles, true)) {
-                    fail(400, 'Unknown role.');
-                }
-                $fields['role'] = $role === '' ? null : $role;
+                $fields['role'] = $validatedRole;
                 break;
 
             case 'timezone':
@@ -334,6 +367,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!empty($fields)) {
         if (updateUserProfileFields($userId, $fields) === false) {
             fail(500, 'Unable to update your profile.');
+        }
+        if (array_key_exists('role', $fields)) {
+            $_SESSION['role'] = $fields['role'];
         }
     } elseif (!$isFullSave) {
         fail(400, 'Nothing to save.');
