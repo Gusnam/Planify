@@ -78,6 +78,13 @@ async function main() {
   check('planify-core.js serves', core.status === 200, 'status=' + core.status);
   const app = await request('GET', '/public/assets/js/planify.js');
   check('planify.js serves', app.status === 200, 'status=' + app.status);
+  const sw = await request('GET', '/public/sw.js');
+  check('the service worker serves',
+    sw.status === 200 && /self\.addEventListener\('fetch'/.test(sw.text), 'status=' + sw.status);
+  const manifest = await request('GET', '/public/manifest.json');
+  check('the install manifest serves',
+    manifest.status === 200 && manifest.json && manifest.json.display === 'standalone',
+    'status=' + manifest.status);
 
   /* 2. a guest is locked out of everything private */
   section('guest lock-out');

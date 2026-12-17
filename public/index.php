@@ -899,5 +899,17 @@ try {
   <div class="modal" id="offer-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="offer-modal-title"><div class="modal-head"><div><p class="eyebrow">Offers</p><h2 id="offer-modal-title">New offer</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="offer-form"><label>Title<input id="offer-title" required maxlength="255" placeholder="e.g. Maths tutoring — 45 min"></label><label>Description<textarea id="offer-description" rows="3" required maxlength="2000" placeholder="What you offer, and what the buyer gets."></textarea></label><div class="form-grid"><label>Price (MAD)<input id="offer-price" type="number" min="0" max="999999" step="0.5" value="0" required></label><label>Booking mode<select id="offer-mode"><option>Auto-confirm</option><option>Approve each request</option></select></label></div><label class="switch-row offer-draft"><input type="checkbox" id="offer-draft"><span></span>Save as draft — only you can see it</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="submit" class="primary-button">Publish offer</button></div></form></section></div>
 
   <div class="mobile-overlay" id="mobile-overlay"></div>
+
+  <script>
+  /* Installable + offline shell. Registration is best-effort: an unsupported
+     context (private mode, file://) must never log an error or block the app. */
+  (function () {
+    if (!('serviceWorker' in navigator)) return;
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  })();
+  </script>
 </body>
 </html>
