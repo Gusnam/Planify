@@ -32,7 +32,8 @@ Planify is a study-planner for students: track assignments on a kanban board, ke
 - **Calendar that earns its grid** — month and week views (all-day deadline row, hourly meeting blocks), a 5-day agenda strip with a real empty state, and **.ics out and in**: export 11 VEVENTs as a genuine Blob, import `.ics` files with de-duplication.
 - **Focus, measured** — pick a task and a duration, drop into zen mode (welcome → countdown → completion), and every finished block lands in the 14-day **Insights** chart with streaks, week-in-review and a “What slipped” list.
 - **Reminders & sound** — Web Notifications for deadlines and meetings (once per event), configurable cue sounds, a sound *target* (timer vs. task events) and optional quiet hours.
-- **Real authentication screens** — sign-up with **first name + last name**, a username and confirm password, sign-in through a single field that accepts **e-mail, phone or username**, plus Outlook/Gmail SSO. University sign-up still validates the address against the student format of **7 Moroccan institutions** (EMSI, UM5, UCA, UAE, USMBA, H2C, UIT), and the phone number moved to **Settings → Security**, where it works as a second-factor verification tool.
+- **Real authentication screens & optional OAuth** — sign-up with **first name + last name**, a username and confirm password, sign-in through a single field that accepts **e-mail, phone or username**, plus server-side **Google and Microsoft OpenID Connect (PKCE + JWKS)** with explicit registration consent, standalone `terms.php` / `privacy.php`, and password-confirmed account linking in **Settings → Security**. University sign-up validates the address against the student format of **7 Moroccan institutions** (EMSI, UM5, UCA, UAE, USMBA, H2C, UIT).
+- **Custom profile banners & built-in themes** — pick from 6 animated gradient themes or upload a server-validated static JPG/PNG/WebP profile banner stored outside the webroot and served via a hardened media proxy (`public/banner.php`).
 - **Keyboard-first** — `⌘K` command palette over pages, tasks and actions, a `?` help sheet, and `G`-chords to jump anywhere.
 - **Guest mode ships no personal data** — boot without an account as a generated guest, `Planifier 5426`, persisted locally across the greeting, sidebar and profile.
 
@@ -90,12 +91,20 @@ Plain PHP, CSS and JavaScript — no framework, no bundler, no dependencies at r
 ## Getting started
 
 ```bash
-git clone https://github.com/Gusnam/Planify-Task-Appointment-Management-System.git
-cd Planify-Task-Appointment-Management-System
-php -S localhost:8000
+git clone https://github.com/Gusnam/Planify.git
+cd Planify
+composer install --no-dev
+cp .env.example .env
 ```
 
-Open **http://localhost:8000/public/index.php** — the intro plays once, then the workspace. The server runs from the repository root so the pages can reach `controllers/` (schema in `database/`). Auth is real: `/public/login.php` (one field — e-mail, phone or username) and `/public/register.php` (first and last name, username, e-mail, password + confirmation), validated server-side.
+1. Create an empty MariaDB/MySQL database (`planify`) and import the schema-only source of truth:
+   ```bash
+   mysql -u root planify < database/planify.sql
+   php database/migrate.php --baseline --yes
+   ```
+   (For upgrading an existing database, run `php database/migrate.php --status` first and see [database/MIGRATIONS.md](database/MIGRATIONS.md).)
+2. Serve via XAMPP/Apache or PHP's built-in server from the repository root (`php -S localhost:8000`) and open **`/public/index.php`**.
+3. For optional Google/Microsoft OAuth and custom profile banners setup, see [docs/OAUTH_AND_BANNERS.md](docs/OAUTH_AND_BANNERS.md). For production hardening, see [docs/PRODUCTION_DEPLOYMENT.md](docs/PRODUCTION_DEPLOYMENT.md).
 
 ## Testing
 
@@ -107,25 +116,28 @@ Beyond automation, the UI passes a manual battery at 1440 / 820 / 390 px — int
 
 ```
 Planify/
-├── public/                     # web root — pages, assets, PWA manifest
+├── public/                     # web root — pages, assets, PWA manifest, .htaccess
 │   ├── index.php               # intro + app shell (SVG sprite, hash-routed pages)
-│   ├── login.php               # sign in — one field: e-mail / phone / username + SSO
-│   ├── register.php            # sign up — first/last name, username, e-mail, confirm password + SSO
-│   ├── tasks.php · availability.php · appointments.php    # JSON endpoints
-│   ├── messages.php · ratings.php · services.php · moderation.php
+│   ├── login.php · register.php # local auth + Google/Microsoft OAuth entry points
+│   ├── oauth-start.php · oauth-callback.php · oauth-complete.php
+│   ├── terms.php · privacy.php · banner.php
+│   ├── tasks.php · availability.php · appointments.php    # legacy JSON endpoints
+│   ├── messages.php · ratings.php · services.php · moderation.php · traffic.php
 │   ├── session-status.php · logout.php
 │   ├── manifest.json           # PWA manifest (icons in assets/icons/)
 │   └── assets/
-│       ├── css/planify.css     # tokens, themes, glass, print
+│       ├── css/planify.css     # tokens, themes, glass, custom banners, print
 │       └── js/
 │           ├── planify-core.js # pure logic (UMD)
 │           ├── universities.js # institution rules + validators (UMD)
-│           ├── planify.js      # UI wiring and views
-│           └── profile.js      # profile & settings forms
-├── controllers/                # Auth + User endpoints (sessions, validation)
-├── models/                     # User · Role · LoginAttempt
-├── config/database.php         # PDO connection
-├── database/                   # schema + migrations
+│           ├── planify.js      # UI wiring, tasks, appointments, availability, banners, OAuth links
+│           └── profile.js      # university lock helpers & profile form hooks
+├── controllers/                # Auth · User · Task · Appointment · Availability · Banner · OAuthLink
+├── models/                     # User · Role · Task · Appointment · Availability · OAuthClient · OAuthIdentity · LoginAttempt · Traffic
+├── config/                     # database.php · security.php · oauth.php · banner.php
+├── database/                   # planify.sql (15-table fresh schema) · migrate.php · MIGRATIONS.md · additive migrations
+├── docs/                       # PRODUCTION_DEPLOYMENT.md · OAUTH_AND_BANNERS.md
+├── storage/                    # private upload storage (gitignored uploads + .htaccess deny)
 ├── tests/                      # unit (node:test) + e2e over HTTP
 ├── media/                      # gallery stills + teaser renders (GIF / MP4)
 └── .github/workflows/ci.yml    # JS syntax check on every push

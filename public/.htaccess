@@ -1,0 +1,18 @@
+# Planify Apache security rules (applies to public/ and static assets)
+Options -Indexes
+
+# Block direct HTTP access to hidden dotfiles (such as .env or .htaccess)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    # Set baseline security headers for static assets without duplicating headers
+    # already emitted by PHP via config/security.php.
+    Header setifempty X-Content-Type-Options "nosniff"
+    Header setifempty Referrer-Policy "strict-origin-when-cross-origin"
+    Header setifempty Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Header setifempty Cross-Origin-Resource-Policy "same-origin"
+    Header setifempty X-Frame-Options "SAMEORIGIN"
+    Header always unset X-Powered-By
+</IfModule>

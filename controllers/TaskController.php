@@ -1,10 +1,10 @@
 <?php
 
+require_once __DIR__ . '/../config/security.php';
 require_once __DIR__ . '/../models/Task.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -117,6 +117,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
 // POST: Create, update or delete
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    planifyRequireCsrfJson();
+    try {
+        $actorStmt = getCnx()->prepare('SELECT id, banned FROM users WHERE id = ? LIMIT 1');
+        $actorStmt->execute([$userId]);
+        $actorRow = $actorStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$actorRow) {
+            http_response_code(401);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Your account could not be verified.'
+            ]);
+            exit;
+        }
+        if (!empty($actorRow['banned'])) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Your account is suspended.'
+            ]);
+            exit;
+        }
+    } catch (PDOException $e) {
+        error_log('Task actor verification failed: ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Could not verify your account status.'
+        ]);
+        exit;
+    }
 
     $action = $_POST['action'] ?? '';
 

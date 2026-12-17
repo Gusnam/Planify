@@ -1,10 +1,10 @@
 <?php
 
+require_once __DIR__ . '/../config/security.php';
 require_once __DIR__ . '/../models/Appointment.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -189,9 +189,42 @@ if ($method === 'GET') {
     ]);
 }
 
+/**
+ * Fail closed if the authenticated user no longer exists or has been banned.
+ */
+function assertActiveAppointmentActor(int $userId): void {
+    try {
+        $cnx = getCnx();
+        $stmt = $cnx->prepare('SELECT id, banned FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            appointmentRespond(401, [
+                'success' => false,
+                'message' => 'Your account could not be verified.',
+            ]);
+        }
+        if (!empty($row['banned'])) {
+            appointmentRespond(403, [
+                'success' => false,
+                'message' => 'Your account is suspended.',
+            ]);
+        }
+    } catch (PDOException $e) {
+        error_log('Appointment actor verification failed: ' . $e->getMessage());
+        appointmentRespond(500, [
+            'success' => false,
+            'message' => 'Could not verify your account status.',
+        ]);
+    }
+}
+
 // POST: Book, confirm, or cancel an appointment
 if ($method === 'POST') {
     $payload = readAppointmentPayload();
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
+    assertActiveAppointmentActor($userId);
+
     if ($payload === null) {
         appointmentRespond(400, [
             'success' => false,
