@@ -3,15 +3,16 @@
 require_once __DIR__ . '/../config/database.php';
 
 /**
- * Create a task.
+ * Create a task. $groupId is optional: non-null only after the caller has
+ * checked the account sits on that shared list.
  */
-function createTask($userId, $title, $description, $status, $priority, $dueDate, $category, $repeat) {
+function createTask($userId, $title, $description, $status, $priority, $dueDate, $category, $repeat, $groupId = null) {
     try {
         $cnx = getCnx();
 
         $sql = "INSERT INTO tasks
-                (user_id, title, description, status, priority, due_date, category, `repeat`)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+                (user_id, title, description, status, priority, due_date, category, `repeat`, group_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         $stmt = $cnx->prepare($sql);
 
@@ -23,7 +24,8 @@ function createTask($userId, $title, $description, $status, $priority, $dueDate,
             $priority,
             $dueDate,
             $category,
-            $repeat
+            $repeat,
+            $groupId
         ]);
 
         return $ok ? (int) $cnx->lastInsertId() : false;
@@ -35,19 +37,43 @@ function createTask($userId, $title, $description, $status, $priority, $dueDate,
 }
 
 /**
- * Get all tasks belonging to one user.
+ * Is this account a member of the shared list? (Null group id never is.)
+ */
+function isGroupMember($userId, $groupId) {
+    if ($groupId === null) {
+        return false;
+    }
+    try {
+        $cnx = getCnx();
+        $stmt = $cnx->prepare(
+            "SELECT COUNT(*) FROM task_group_members WHERE group_id = ? AND user_id = ?"
+        );
+        $stmt->execute([(int) $groupId, (int) $userId]);
+        return (int) $stmt->fetchColumn() > 0;
+    } catch (PDOException $e) {
+        error_log("Group membership lookup failed: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Get all tasks belonging to one user, plus every shared list's tasks
+ * the account sits on (group_id/group_name filled in for those).
  */
 function getUserTasks($userId) {
     try {
         $cnx = getCnx();
 
-        $sql = "SELECT *
-                FROM tasks
-                WHERE user_id = ?
-                ORDER BY due_date ASC";
+        $sql = "SELECT t.*, g.name AS group_name,
+                       (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = t.id) AS comment_count
+                FROM tasks t
+                LEFT JOIN task_groups g ON g.id = t.group_id
+                WHERE t.user_id = ?
+                   OR t.group_id IN (SELECT group_id FROM task_group_members WHERE user_id = ?)
+                ORDER BY t.due_date ASC";
 
         $stmt = $cnx->prepare($sql);
-        $stmt->execute([$userId]);
+        $stmt->execute([$userId, $userId]);
 
         return $stmt->fetchAll();
 

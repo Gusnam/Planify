@@ -126,7 +126,8 @@ CREATE TABLE `tasks` (
   `repeat` tinyint(1) NOT NULL DEFAULT 0,
   `due_date` datetime NOT NULL,
   `date_created_task` datetime NOT NULL DEFAULT current_timestamp(),
-  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `group_id` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -253,15 +254,7 @@ CREATE TABLE `provider_requests` (
     PRIMARY KEY (id),
 
     INDEX idx_provider_requests_user (user_id),
-    INDEX idx_provider_requests_status (status),
-
-    CONSTRAINT fk_provider_requests_user
-        FOREIGN KEY (user_id) REFERENCES users(id)
-        ON DELETE CASCADE,
-
-    CONSTRAINT fk_provider_requests_reviewer
-        FOREIGN KEY (reviewed_by) REFERENCES users(id)
-        ON DELETE SET NULL
+    INDEX idx_provider_requests_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
@@ -280,6 +273,87 @@ CREATE TABLE `traffic_log` (
     KEY idx_traffic_visitor (visitor, created_at),
     KEY idx_traffic_path (path)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `task_groups`
+-- (shared task lists / study groups; owner created it)
+--
+
+CREATE TABLE `task_groups` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(80) NOT NULL,
+  `owner_id` int(11) NOT NULL,
+  `Date_created_Group` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `tg_owner` (`owner_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Table structure for table `task_group_members`
+-- (who can see a group's tasks; the owner is always a member)
+--
+
+CREATE TABLE `task_group_members` (
+  `group_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  PRIMARY KEY (`group_id`,`user_id`),
+  KEY `tgm_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Table structure for table `task_comments`
+-- (per-task conversation; attachment_path is a random name under
+-- public/uploads/, attachment_name is the original for display)
+--
+
+CREATE TABLE `task_comments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `task_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `body` text NOT NULL,
+  `attachment_path` varchar(255) DEFAULT NULL,
+  `attachment_name` varchar(255) DEFAULT NULL,
+  `Date_created_Comment` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `tc_task` (`task_id`),
+  KEY `tc_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Table structure for table `message_mentions`
+-- (every @username that resolved while sending; read_at clears when
+-- the mentioned member opens that thread)
+--
+
+CREATE TABLE `message_mentions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `message_id` int(11) NOT NULL,
+  `mentioned_id` int(11) NOT NULL,
+  `sender_id` int(11) NOT NULL,
+  `read_at` datetime DEFAULT NULL,
+  `Date_created_Mention` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_mention` (`message_id`,`mentioned_id`),
+  KEY `mm_inbox` (`mentioned_id`,`read_at`),
+  KEY `mm_sender` (`sender_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Table structure for table `user_badges`
+-- (earned once, kept even if the streak behind it resets)
+--
+
+CREATE TABLE `user_badges` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `badge_key` varchar(40) NOT NULL,
+  `earned_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_badge` (`user_id`,`badge_key`),
+  KEY `ub_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Indexes for dumped tables
@@ -329,7 +403,8 @@ ALTER TABLE `service_sessions`
 --
 ALTER TABLE `tasks`
   ADD PRIMARY KEY (`id`),
-  ADD KEY `user_id` (`user_id`);
+  ADD KEY `user_id` (`user_id`),
+  ADD KEY `tasks_group` (`group_id`);
 
 --
 -- Indexes for table `users`
@@ -484,7 +559,8 @@ ALTER TABLE `service_sessions`
 -- Constraints for table `tasks`
 --
 ALTER TABLE `tasks`
-  ADD CONSTRAINT `fk_tasks_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE;
+  ADD CONSTRAINT `fk_tasks_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_tasks_group` FOREIGN KEY (`group_id`) REFERENCES `task_groups` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 --
 -- Constraints for table `ratings`
@@ -507,6 +583,51 @@ ALTER TABLE `messages`
 ALTER TABLE `creator_actions`
   ADD CONSTRAINT `fk_actions_creator` FOREIGN KEY (`creator_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE,
   ADD CONSTRAINT `fk_actions_target` FOREIGN KEY (`target_user_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `provider_requests`
+--
+ALTER TABLE `provider_requests`
+  ADD CONSTRAINT `fk_provider_requests_user`
+        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+        ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_provider_requests_reviewer`
+        FOREIGN KEY (`reviewed_by`) REFERENCES `users` (`id`)
+        ON DELETE SET NULL;
+
+--
+-- Constraints for table `task_groups`
+--
+ALTER TABLE `task_groups`
+  ADD CONSTRAINT `fk_tg_owner` FOREIGN KEY (`owner_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `task_group_members`
+--
+ALTER TABLE `task_group_members`
+  ADD CONSTRAINT `fk_tgm_group` FOREIGN KEY (`group_id`) REFERENCES `task_groups` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_tgm_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `task_comments`
+--
+ALTER TABLE `task_comments`
+  ADD CONSTRAINT `fk_tc_task` FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_tc_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `message_mentions`
+--
+ALTER TABLE `message_mentions`
+  ADD CONSTRAINT `fk_mm_message` FOREIGN KEY (`message_id`) REFERENCES `messages` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_mm_mentioned` FOREIGN KEY (`mentioned_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_mm_sender` FOREIGN KEY (`sender_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `user_badges`
+--
+ALTER TABLE `user_badges`
+  ADD CONSTRAINT `fk_ub_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

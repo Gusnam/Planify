@@ -134,6 +134,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $dueDate = $_POST['due_date'] ?? '';
         $category = $_POST['category'] ?? 'Study';
         $repeat = isset($_POST['repeat']) && $_POST['repeat'] === '1' ? 1 : 0;
+        // Optional shared list: only a list the account sits on may be named.
+        $groupId = isset($_POST['group_id']) && $_POST['group_id'] !== ''
+            ? (int) $_POST['group_id'] : null;
 
         $error = validateTaskData(
             $title,
@@ -161,6 +164,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
+        if ($groupId !== null && !isGroupMember($userId, $groupId)) {
+            http_response_code(403);
+            echo json_encode([
+                'success' => false,
+                'message' => 'You are not on that list.'
+            ]);
+            exit;
+        }
+
         $dueDate = $dueDate . ' 00:00:00';
 
 
@@ -172,7 +184,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $priority,
             $dueDate,
             $category,
-            $repeat
+            $repeat,
+            $groupId
         );
 
         if (!$created) {

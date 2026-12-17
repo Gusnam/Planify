@@ -2,8 +2,11 @@
 // public/messages.php
 // Direct chat between two users.
 //   GET                     -> list of conversation partners + unread counts
-//   GET  ?with=<userId>     -> one thread, marked read
-//   POST {to, body}         -> send a message
+//                              (+ `mentions`: unread @username hits for me)
+//   GET  ?with=<userId>     -> one thread, marked read (clears my mentions)
+//   GET  ?mentions=1        -> the messages that @mentioned me, newest first
+//   GET  ?people=1          -> directory of addressable accounts (handles)
+//   POST {to, body}         -> send a message (records resolved @mentions)
 //   POST {read: userId}     -> mark the thread from that user as read
 
 session_set_cookie_params([
@@ -32,6 +35,78 @@ if (!isset($_SESSION['user_id'])) {
 
 $userId = (int) $_SESSION['user_id'];
 $method = $_SERVER['REQUEST_METHOD'];
+
+/* ------------------------------------------------- GET: people directory */
+// Who can be addressed: @mentions in chat and invites to a shared list
+// both need to resolve a handle to an account before anything is written.
+if ($method === 'GET' && ($_GET['people'] ?? '') === '1') {
+    try {
+        $cnx = getCnx();
+        $stmt = $cnx->prepare(
+            "SELECT id, username, first_name, last_name
+             FROM users
+             WHERE id <> ? AND banned = 0
+             ORDER BY username ASC
+             LIMIT 300"
+        );
+        $stmt->execute([$userId]);
+        echo json_encode([
+            'success' => true,
+            'people' => array_map(function ($r) {
+                return [
+                    'id' => (int) $r['id'],
+                    'username' => $r['username'],
+                    'name' => trim($r['first_name'] . ' ' . $r['last_name']),
+                ];
+            }, $stmt->fetchAll()),
+        ]);
+        exit;
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        fail(500, 'Could not load people.');
+    }
+}
+
+/* --------------------------------------------------- GET: mention inbox */
+if ($method === 'GET' && ($_GET['mentions'] ?? '') === '1') {
+    try {
+        $cnx = getCnx();
+        $stmt = $cnx->prepare(
+            "SELECT msg.id, msg.sender_id, msg.body, msg.Date_created_Message,
+                    u.username, u.first_name, u.last_name, u.avatar
+             FROM message_mentions mm
+             JOIN messages msg ON msg.id = mm.message_id
+             JOIN users u ON u.id = msg.sender_id
+             WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
+               AND msg.recipient_id = ?
+             ORDER BY msg.Date_created_Message DESC, msg.id DESC
+             LIMIT 100"
+        );
+        $stmt->execute([$userId, $userId]);
+        $rows = $stmt->fetchAll();
+
+        echo json_encode([
+            'success' => true,
+            'mentions' => array_map(function ($r) {
+                return [
+                    'messageId' => (int) $r['id'],
+                    'from' => [
+                        'userId' => (int) $r['sender_id'],
+                        'username' => $r['username'],
+                        'name' => trim($r['first_name'] . ' ' . $r['last_name']),
+                        'avatar' => $r['avatar'],
+                    ],
+                    'body' => $r['body'],
+                    'at' => $r['Date_created_Message'],
+                ];
+            }, $rows),
+        ]);
+        exit;
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        fail(500, 'Could not load your mentions.');
+    }
+}
 
 /* ------------------------------------------------------- GET: partners */
 if ($method === 'GET' && !isset($_GET['with'])) {
@@ -69,8 +144,19 @@ if ($method === 'GET' && !isset($_GET['with'])) {
         $stmt->execute([$userId, $userId, $userId, $userId, $userId, $userId]);
         $rows = $stmt->fetchAll();
 
+        // Unread @mentions across every thread — one number for the badge.
+        $m = $cnx->prepare(
+            "SELECT COUNT(*) FROM message_mentions mm
+             JOIN messages msg ON msg.id = mm.message_id
+             WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
+               AND msg.recipient_id = ?"
+        );
+        $m->execute([$userId, $userId]);
+        $mentionCount = (int) $m->fetchColumn();
+
         echo json_encode([
             'success' => true,
+            'mentions' => $mentionCount,
             'conversations' => array_map(function ($r) use ($userId) {
                 return [
                     'userId' => (int) $r['id'],
@@ -120,6 +206,16 @@ if ($method === 'GET' && isset($_GET['with'])) {
         );
         $stmt->execute([$otherId, $userId]);
 
+        // ...and any @mention inside those messages stops counting.
+        $stmt = $cnx->prepare(
+            "UPDATE message_mentions mm
+             JOIN messages msg ON msg.id = mm.message_id
+             SET mm.read_at = NOW()
+             WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
+               AND msg.sender_id = ? AND msg.recipient_id = ?"
+        );
+        $stmt->execute([$userId, $otherId, $userId]);
+
         echo json_encode([
             'success' => true,
             'with' => $otherId,
@@ -158,6 +254,14 @@ if ($method === 'POST') {
                  WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL"
             );
             $stmt->execute([$otherId, $userId]);
+            $stmt = $cnx->prepare(
+                "UPDATE message_mentions mm
+                 JOIN messages msg ON msg.id = mm.message_id
+                 SET mm.read_at = NOW()
+                 WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
+                   AND msg.sender_id = ? AND msg.recipient_id = ?"
+            );
+            $stmt->execute([$userId, $otherId, $userId]);
             echo json_encode(['success' => true]);
             exit;
         }
@@ -186,10 +290,29 @@ if ($method === 'POST') {
             "INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)"
         );
         $stmt->execute([$userId, $to, $body]);
+        $messageId = (int) $cnx->lastInsertId();
+
+        // Every @username in the body that resolves to a real account (and
+        // is not the sender) becomes a mention row — unknown handles are
+        // plain text and cost nothing.
+        preg_match_all('/@([A-Za-z0-9_]{5,20})/', $body, $hits);
+        $handles = array_values(array_unique($hits[1]));
+        if ($handles) {
+            $placeholders = implode(',', array_fill(0, count($handles), '?'));
+            $find = $cnx->prepare("SELECT id FROM users WHERE username IN ($placeholders) AND id <> ?");
+            $find->execute(array_merge($handles, [$userId]));
+            foreach ($find->fetchAll() as $u) {
+                $ins = $cnx->prepare(
+                    "INSERT IGNORE INTO message_mentions (message_id, mentioned_id, sender_id)
+                     VALUES (?, ?, ?)"
+                );
+                $ins->execute([$messageId, (int) $u['id'], $userId]);
+            }
+        }
 
         echo json_encode([
             'success' => true,
-            'id' => (int) $cnx->lastInsertId(),
+            'id' => $messageId,
             'at' => date('Y-m-d H:i:s'),
         ]);
         exit;

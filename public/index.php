@@ -115,6 +115,7 @@ try {
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.7 0 2.4-1.2 1.7-2.4-.8-1.4.1-3.1 1.7-3.1H18a3 3 0 0 0 3-3c0-5-4-9.5-9-9.5z"/><circle cx="8" cy="10" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1.1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 20.5l1.6-4.4A8.4 8.4 0 0 1 3.5 11 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2M17.6 14.9c1.9.6 3.3 2.1 3.9 4.1"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-3 8.2-7 9.5-4-1.3-7-5.2-7-9.5V6l7-3z"/><path d="m9 12 2 2 4-4"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 3.5 10.5 14.5"/><path d="M21.5 3.5l-6.5 17-4-7.5-7.5-4 18-6z"/></symbol>
     <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol>
@@ -563,6 +564,8 @@ try {
             <div class="focus-chart" id="focus-chart" role="img" aria-label="Focus minutes per day over the last 14 days"></div>
             <div class="chart-axis" id="focus-chart-axis" aria-hidden="true"></div>
             <p class="chart-note" id="focus-chart-note">Loading your focus history…</p>
+            <!-- streak + collaboration badges, claimed against the server -->
+            <div class="badge-shelf" id="badge-shelf" aria-label="Your badges" hidden></div>
           </article>
 
           <article class="panel week-review">
@@ -589,6 +592,8 @@ try {
       <section class="page" id="page-tasks" data-title="My Tasks">
         <div class="page-heading split"><div><p class="eyebrow">Workspace</p><h1>My Tasks</h1><p>Prioritize your work and keep every deadline visible.</p></div><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New task</button></div>
         <div class="toolbar"><div class="segmented"><button class="active" data-task-view="board">Board</button><button data-task-view="list">List</button></div><label class="small-search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> <input id="task-search" placeholder="Search tasks"></label><select id="priority-filter" aria-label="Filter by priority"><option value="all">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select><select id="task-sort" aria-label="Sort tasks"><option value="smart" selected>Sort: due × priority</option><option value="due">Sort: due date</option><option value="priority">Sort: priority</option><option value="manual">Sort: manual</option></select></div>
+        <!-- shared lists: the study-group bar above the board (signed-in only) -->
+        <div class="shared-bar" id="shared-bar" hidden><span class="shared-label"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> Shared lists</span><div class="shared-chips" id="shared-chips"></div><button type="button" class="text-button shared-new" id="new-list-btn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New list</button></div>
         <div class="kanban" id="kanban"></div>
         <div class="kanban-delete" id="kanban-delete" hidden><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> Drag a task here to delete</div>
 
@@ -598,6 +603,7 @@ try {
           <button type="button" role="menuitem" data-tm="edit"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg> Edit</button>
           <button type="button" role="menuitem" data-tm="complete"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> <span data-tm-label>Mark complete</span></button>
           <button type="button" role="menuitem" data-tm="duplicate"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> Duplicate</button>
+          <button type="button" role="menuitem" data-tm="comments"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg> Comments <span class="tm-count" data-tm-comments hidden></span></button>
           <span class="tm-group" role="presentation">Move to</span>
           <div class="tm-move" role="group" aria-label="Move to column">
             <button type="button" role="menuitemradio" data-tm="move" data-status="To do">To do</button>
@@ -690,11 +696,15 @@ try {
       <section class="page" id="page-messages" data-title="Messages">
         <div class="page-heading"><p class="eyebrow">Conversations</p><h1>Messages</h1><p>Talk to the people you book with — offers, times and details.</p></div>
         <div class="chat-layout">
+          <!-- unread @mentions, one click each: opening the thread clears them -->
+          <button type="button" class="mention-bar" id="mention-bar" hidden><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg><span>Mentions</span><span class="cc-unread" id="mention-count">0</span></button>
+          <div class="mention-list" id="mention-list" hidden></div>
           <aside class="panel chat-list" id="chat-list"><div class="chat-list-empty">No conversations yet.</div></aside>
           <section class="panel chat-thread" id="chat-thread">
             <div class="chat-empty" id="chat-empty"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><h3>Pick a conversation</h3><p>Choose someone from the list, or start one from an offer.</p></div>
             <header class="chat-head" id="chat-head" hidden><div class="avatar" id="chat-avatar">?</div><div><strong id="chat-name">—</strong><small id="chat-handle">—</small></div></header>
             <div class="chat-body" id="chat-body" hidden></div>
+            <div class="mention-menu" id="mention-menu" hidden role="listbox" aria-label="Mention someone"></div>
             <form class="chat-compose" id="chat-compose" hidden><input id="chat-input" maxlength="2000" placeholder="Write a message…" autocomplete="off"><button type="submit" class="primary-button" aria-label="Send"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button></form>
           </section>
         </div>
@@ -822,7 +832,19 @@ try {
     </main>
   </div>
 
-  <div class="modal" id="task-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="task-modal-title"><div class="modal-head"><div><p class="eyebrow">Create</p><h2 id="task-modal-title">New task</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="task-form"><label>Task title<input id="new-task-title" required placeholder="What needs to be done?"></label><label>Description<textarea id="new-task-description" rows="3" placeholder="Add some context…"></textarea></label><div class="form-grid"><label>Deadline<input id="new-task-deadline" type="date" required></label><label>Priority<select id="new-task-priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label><label>Status<select id="new-task-status"><option>To do</option><option>In progress</option><option>Completed</option></select></label><label>Category<select id="new-task-category"><option>Study</option><option>Personal</option><option>Project</option></select></label></div><label class="switch-row task-repeat"><input type="checkbox" id="new-task-repeat"><span></span><svg class="ico" aria-hidden="true"><use href="#i-repeat"/></svg> Repeat weekly — completing it schedules next week’s copy</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Create task</button></div></form></section></div>
+  <div class="modal" id="task-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="task-modal-title"><div class="modal-head"><div><p class="eyebrow">Create</p><h2 id="task-modal-title">New task</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="task-form"><label>Task title<input id="new-task-title" required placeholder="What needs to be done?"></label><label>Description<textarea id="new-task-description" rows="3" placeholder="Add some context…"></textarea></label><div class="form-grid"><label>Deadline<input id="new-task-deadline" type="date" required></label><label>Priority<select id="new-task-priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label><label>Status<select id="new-task-status"><option>To do</option><option>In progress</option><option>Completed</option></select></label><label>Category<select id="new-task-category"><option>Study</option><option>Personal</option><option>Project</option></select></label><label id="new-task-group-field" hidden>Shared list<select id="new-task-group"><option value="">Just me</option></select></label></div><label class="switch-row task-repeat"><input type="checkbox" id="new-task-repeat"><span></span><svg class="ico" aria-hidden="true"><use href="#i-repeat"/></svg> Repeat weekly — completing it schedules next week’s copy</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Create task</button></div></form></section></div>
+
+  <!-- shared list: create a study group, or manage one (members, invite, leave, disband) -->
+  <div class="modal" id="group-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="group-modal-title"><div class="modal-head"><div><p class="eyebrow" id="group-modal-eyebrow">Shared list</p><h2 id="group-modal-title">New list</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <form id="group-create-form"><label>List name<input id="group-name-input" required maxlength="80" placeholder="e.g. Database study group" autocomplete="off"></label><p class="field-hint">Everyone on the list sees its cards on their board and can move them between columns. Only you can edit or delete the cards.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Create list</button></div></form>
+    <div id="group-manage" hidden><p class="field-hint" id="group-manage-hint">Members share every card on this list.</p><ul class="group-members" id="group-members"></ul><form id="group-invite-form" class="group-invite"><input id="group-invite-input" placeholder="Username to invite" autocomplete="off" maxlength="20" aria-label="Username to invite"><button class="secondary-button" type="submit">Invite</button></form><div class="modal-actions"><button type="button" class="secondary-button" id="group-leave-btn">Leave list</button><button type="button" class="secondary-button modal-danger" id="group-disband-btn">Disband list</button></div></div>
+  </section></div>
+
+  <!-- the conversation attached to one task -->
+  <div class="modal" id="comments-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="comments-title"><div class="modal-head"><div><p class="eyebrow">Discussion</p><h2 id="comments-title">Comments</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="comments-list" id="comments-list"></div>
+    <form id="comment-form"><textarea id="comment-body" rows="2" maxlength="2000" placeholder="Add a comment… use @username to point at someone" aria-label="Add a comment"></textarea><div class="comment-compose-row"><button type="button" class="text-button" id="comment-attach-btn"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> Attach</button><span class="comment-file-chip" id="comment-file-chip" hidden></span><input type="file" id="comment-file-input" hidden accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.md"><button type="submit" class="primary-button">Post</button></div></form>
+  </section></div>
 
   <div class="modal" id="slot-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true"><div class="modal-head"><div><p class="eyebrow">Availability</p><h2>Add a time slot</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="slot-form"><label>Date<input id="slot-date" type="date" required></label><div class="form-grid"><label>Start time<input id="slot-start" type="time" required></label><label>End time<input id="slot-end" type="time" required></label></div><label>Meeting type<select name="meeting-type" autocomplete="off"><option>Study session</option><option>Project help</option><option>General meeting</option></select></label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Publish slot</button></div></form></section></div>
 

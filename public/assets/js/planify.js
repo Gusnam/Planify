@@ -54,7 +54,12 @@ function taskFromDatabase(row) {
     priority: row.priority.charAt(0).toUpperCase() + row.priority.slice(1),
     status: toDisplayStatus(row.status),
     category: row.category || 'Study',
-    repeat: !!Number(row.repeat)
+    repeat: !!Number(row.repeat),
+    /* shared list (study group) a card belongs to, if any */
+    groupId: row.group_id === null || row.group_id === undefined ? null : Number(row.group_id),
+    group: row.group_name || null,
+    ownerId: Number(row.user_id || 0),
+    comments: Number(row.comment_count || 0)
   };
 }
 

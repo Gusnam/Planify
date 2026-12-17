@@ -1,9 +1,13 @@
 <?php
 // public/tasks.php
 // The kanban board's storage.
-//   GET    -> the signed-in user's own tasks
+//   GET    -> the signed-in user's own tasks + the shared lists' tasks
 //   POST   -> create a task, or act on one ({action: update|status, ...})
 //   DELETE -> remove one of the user's own tasks
+//
+// Shared lists (study groups) are read through task_group_members: a
+// member sees the list's cards and may move them between columns, but
+// only the owner's session edits the fields or deletes the card.
 
 session_set_cookie_params([
     'lifetime' => 0,
@@ -66,6 +70,8 @@ function priorityToDisplay($priority) {
 }
 
 // The board reads `deadline`; the column is called `due_date`.
+// `group`/`groupId` mark a shared list's card: `ownerId` says who controls
+// it (members may change status and comment, only the owner edits/deletes).
 function taskRow(array $r): array {
     return [
         'id' => (int) $r['id'],
@@ -76,6 +82,10 @@ function taskRow(array $r): array {
         'status' => statusToDisplay($r['status']),
         'category' => $r['category'],
         'repeat' => (bool) $r['repeat'],
+        'groupId' => isset($r['group_id']) && $r['group_id'] !== null ? (int) $r['group_id'] : null,
+        'group' => $r['group_name'] ?? null,
+        'ownerId' => (int) ($r['user_id'] ?? 0),
+        'comments' => (int) ($r['comment_count'] ?? 0),
     ];
 }
 
@@ -107,14 +117,19 @@ if ($method === 'GET') {
             $cnx->commit();
         }
 
+        // Own cards plus every shared list's cards the account sits on.
         $stmt = $cnx->prepare(
-            "SELECT id, title, description, due_date, priority, status, category, `repeat`
-             FROM tasks
-             WHERE user_id = ?
-             ORDER BY due_date ASC, id ASC
+            "SELECT t.id, t.title, t.description, t.due_date, t.priority, t.status,
+                    t.category, `t`.`repeat`, t.user_id, t.group_id, g.name AS group_name,
+                    (SELECT COUNT(*) FROM task_comments c WHERE c.task_id = t.id) AS comment_count
+             FROM tasks t
+             LEFT JOIN task_groups g ON g.id = t.group_id
+             WHERE t.user_id = ?
+                OR t.group_id IN (SELECT group_id FROM task_group_members WHERE user_id = ?)
+             ORDER BY t.due_date ASC, t.id ASC
              LIMIT 500"
         );
-        $stmt->execute([$userId]);
+        $stmt->execute([$userId, $userId]);
 
         echo json_encode([
             'success' => true,
@@ -152,6 +167,8 @@ if ($method === 'POST') {
             $status = (string) ($payload['status'] ?? 'To do');
             $category = (string) ($payload['category'] ?? 'Study');
             $repeat = !empty($payload['repeat']) ? 1 : 0;
+            $groupId = isset($payload['groupId']) && $payload['groupId'] !== '' && $payload['groupId'] !== null
+                ? (int) $payload['groupId'] : null;
 
             if ($title === '' || mb_strlen($title) > 255) {
                 fail(400, 'Give your task a title (1-255 characters).');
@@ -170,11 +187,26 @@ if ($method === 'POST') {
                 $category = 'Study';
             }
 
+            // A card can only land on a list the account actually sits on.
+            $groupName = null;
+            if ($groupId !== null) {
+                $stmt = $cnx->prepare(
+                    "SELECT g.name FROM task_groups g
+                     JOIN task_group_members m ON m.group_id = g.id
+                     WHERE g.id = ? AND m.user_id = ? LIMIT 1"
+                );
+                $stmt->execute([$groupId, $userId]);
+                $groupName = $stmt->fetchColumn();
+                if ($groupName === false) {
+                    fail(403, 'You are not on that list.');
+                }
+            }
+
             $stmt = $cnx->prepare(
-                "INSERT INTO tasks (user_id, title, description, status, priority, category, `repeat`, due_date, Date_created_Task)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())"
+                "INSERT INTO tasks (user_id, title, description, status, priority, category, `repeat`, due_date, group_id, Date_created_Task)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())"
             );
-            $stmt->execute([$userId, $title, $description, $status, $priority, $category, $repeat, $deadline]);
+            $stmt->execute([$userId, $title, $description, $status, $priority, $category, $repeat, $deadline, $groupId]);
 
             $id = (int) $cnx->lastInsertId();
 
@@ -190,6 +222,9 @@ if ($method === 'POST') {
                     'status' => $status,
                     'category' => $category,
                     'repeat' => $repeat,
+                    'user_id' => $userId,
+                    'group_id' => $groupId,
+                    'group_name' => $groupName,
                 ]),
             ]);
             exit;
@@ -203,24 +238,41 @@ if ($method === 'POST') {
             }
 
             // Ownership is checked in the same statement the write uses, so a
-            // task can never be edited by someone else's session.
-            $stmt = $cnx->prepare("SELECT * FROM tasks WHERE id = ? AND user_id = ? LIMIT 1");
-            $stmt->execute([$id, $userId]);
+            // task can never be edited by someone else's session. On a shared
+            // list every member may move a card between columns, but only the
+            // owner's write goes through for the full edit.
+            $stmt = $cnx->prepare(
+                "SELECT t.*, g.name AS group_name FROM tasks t
+                 LEFT JOIN task_groups g ON g.id = t.group_id
+                 WHERE t.id = ? AND (
+                   t.user_id = ?
+                   OR (t.group_id IS NOT NULL AND EXISTS (
+                       SELECT 1 FROM task_group_members m
+                       WHERE m.group_id = t.group_id AND m.user_id = ?
+                   ))
+                 ) LIMIT 1"
+            );
+            $stmt->execute([$id, $userId, $userId]);
             $existing = $stmt->fetch();
             if (!$existing) {
                 fail(404, 'That task does not exist.');
             }
+            $isOwner = (int) $existing['user_id'] === $userId;
 
             if ($action === 'status') {
                 $status = statusToDb($payload['status'] ?? '');
                 if ($status === null) {
                     fail(400, 'Unknown task status.');
                 }
-                $stmt = $cnx->prepare("UPDATE tasks SET status = ? WHERE id = ? AND user_id = ?");
-                $stmt->execute([$status, $id, $userId]);
+                $stmt = $cnx->prepare("UPDATE tasks SET status = ? WHERE id = ? AND (user_id = ? OR group_id IN (SELECT group_id FROM task_group_members WHERE user_id = ?))");
+                $stmt->execute([$status, $id, $userId, $userId]);
 
                 echo json_encode(['success' => true, 'status' => statusToDisplay($status)]);
                 exit;
+            }
+
+            if (!$isOwner) {
+                fail(403, 'Only the owner can edit this task.');
             }
 
             $title = array_key_exists('title', $payload) ? trim((string) $payload['title']) : $existing['title'];
@@ -265,6 +317,9 @@ if ($method === 'POST') {
                     'status' => $status,
                     'category' => $category,
                     'repeat' => $repeat,
+                    'user_id' => (int) $existing['user_id'],
+                    'group_id' => $existing['group_id'],
+                    'group_name' => $existing['group_name'],
                 ]),
             ]);
             exit;
@@ -288,6 +343,8 @@ if ($method === 'DELETE') {
 
     try {
         $cnx = getCnx();
+        // Only the owner's session deletes; a member of the shared list
+        // gets the same 404 as a stranger, so the API leaks nothing.
         $stmt = $cnx->prepare("DELETE FROM tasks WHERE id = ? AND user_id = ? LIMIT 1");
         $stmt->execute([$id, $userId]);
 

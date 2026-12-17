@@ -1,0 +1,7 @@
+# Never execute anything out of the uploads directory — attachments are
+# user-supplied bytes with a server-chosen name, and even though the API
+# whitelists extensions, this is the belt to that suspenders.
+<FilesMatch "\.(?i:php|phtml|phar|php\d|cgi|pl|py|asp|aspx|jsp|sh)$">
+  Require all denied
+</FilesMatch>
+Options -Indexes
