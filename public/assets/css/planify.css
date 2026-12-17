@@ -2353,6 +2353,19 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
 .banner-swatch.active{border-color:var(--ink)}
 .pp-banner-actions{width:100%}
 .pp-banner-actions .pp-subhead{margin-top:4px}
+.pp-banner-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+.pp-banner-img[hidden]{display:none}
+.pp-banner.has-custom .pp-banner-layer{display:none}
+.banner-upload-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.banner-upload-controls button{font-size:.74rem;padding:7px 11px}
+.banner-preview-stage{width:100%;aspect-ratio:4/1;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--ghost);margin:4px 0 10px}
+.banner-preview-stage img{width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+.oauth-links-section{margin-top:22px;padding-top:18px;border-top:1px solid var(--rule)}
+.oauth-links-list{display:grid;gap:10px;margin-top:10px}
+.oauth-link-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--ghost)}
+.oauth-link-row strong{display:block;font-size:.84rem;margin-bottom:2px}
+.oauth-link-row small{color:var(--muted);font-size:.74rem}
+#security-form .form-actions{flex-wrap:wrap}
 
 @media (prefers-reduced-motion:reduce){
   .pp-banner-layer{animation:none}

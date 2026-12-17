@@ -1,11 +1,11 @@
 <?php
 
+require_once __DIR__ . '/../config/security.php';
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Role.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -118,6 +118,7 @@ function validateSelfServiceRoleUpdate(array $currentUser, $rawRole): array {
 
 // POST: Update profile
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    planifyRequireCsrfJson();
 
     // The settings form always posts the first name; lighter posts (photo,
     // role, banner style) only carry the fields they change.
@@ -139,6 +140,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'message' => 'User profile not found.'
         ]);
         exit;
+    }
+
+    try {
+        $banStmt = getCnx()->prepare('SELECT banned FROM users WHERE id = ? LIMIT 1');
+        $banStmt->execute([$userId]);
+        $banRow = $banStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$banRow) {
+            fail(401, 'Your account could not be verified.');
+        }
+        if (!empty($banRow['banned'])) {
+            fail(403, 'Your account is suspended.');
+        }
+    } catch (PDOException $e) {
+        error_log('Profile actor verification failed: ' . $e->getMessage());
+        fail(500, 'Unable to verify your account status.');
     }
 
     // A university account's address and selection are frozen — but only
@@ -189,6 +205,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'message' => 'Please complete all required fields.'
             ]);
             exit;
+        }
+
+        if (mb_strlen($firstName) > 100 || mb_strlen($lastName) > 100) {
+            fail(400, 'First name and last name must be 100 characters or fewer.');
+        }
+
+        if (mb_strlen($email) > 150) {
+            fail(400, 'Email address must be 150 characters or fewer.');
         }
 
         // Email validation

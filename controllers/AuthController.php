@@ -1,6 +1,7 @@
 <?php
 // controllers/AuthController.php
 // connect to the database
+require_once __DIR__ . '/../config/security.php';
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/LoginAttempt.php';
 require_once __DIR__ . '/../models/Role.php';
@@ -150,6 +151,8 @@ function authErrorPage($status, $message, $back = 'login') {
     $title = $head[1];
     $message = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
 
+    planifySendSecurityHeaders(true);
+    $cspNonce = htmlspecialchars(planifyCspNonce(), ENT_QUOTES, 'UTF-8');
     header('Content-Type: text/html; charset=utf-8');
 
     echo '<!DOCTYPE html>
@@ -161,7 +164,7 @@ function authErrorPage($status, $message, $back = 'login') {
   <meta name="theme-color" content="#F4F0E7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="../public/assets/css/planify.css">
-  <script>
+  <script nonce="' . $cspNonce . '">
   (function(){try{
     var d=document.documentElement;
     var t=localStorage.getItem(\'planify.theme\')||\'light\';
@@ -193,24 +196,20 @@ function authErrorPage($status, $message, $back = 'login') {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
     authErrorPage(405, 'Please submit the registration form.');
-
 }
+
+planifyStartSession();
+
     // Determine which form was submitted
     $action = $_POST['action'] ?? 'register';
+    $csrfBack = $action === 'login' ? 'login' : 'register';
+
+    if (!planifyVerifyCsrfToken(planifyExtractCsrfToken())) {
+        authErrorPage(403, 'Your session security token is missing or expired. Please reload the page and try again.', $csrfBack);
+    }
 
     // LOGIN HANDLER
     if ($action === 'login') {
-
-        // Start the PHP session
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path' => '/',
-            'httponly' => true,
-            'samesite' => 'Lax',
-            'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-        ]);
-
-        session_start();
 
         // Receive login credentials
         $identity = trim($_POST['identity'] ?? '');
@@ -236,10 +235,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         // Find account using email, username or phone number
         $user = findUserByIdentity($identity);
 
-        // An unknown name still pays for one hash comparison (against a decoy),
-        // so reply timing cannot be used to probe which accounts exist.
-        $hash = $user ? $user['password_hash'] : LOGIN_DECOY_HASH;
-        $verified = password_verify($password, $hash);
+        // An unknown name or an OAuth-only account (NULL/empty password_hash) still pays for
+        // one hash comparison against a decoy so timing cannot probe accounts and NULL hashes
+        // can never authenticate via password login.
+        $hasLocalPassword = $user && is_string($user['password_hash'] ?? null) && $user['password_hash'] !== '';
+        $hash = $hasLocalPassword ? $user['password_hash'] : LOGIN_DECOY_HASH;
+        $verified = password_verify($password, $hash) && $hasLocalPassword;
 
         // Verify account and password
         if (!$user || !$verified) {
@@ -257,8 +258,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             authErrorPage(403, $reason !== '' ? 'Account suspended: ' . $reason : 'This account has been suspended.');
         }
 
-        // Regenerate session ID for security
+        // Regenerate session ID and rotate CSRF token to prevent session/token fixation
         session_regenerate_id(true);
+        planifyRotateCsrfToken();
 
         // Store authenticated user information
         $_SESSION['user_id'] = $user['id'];
@@ -294,6 +296,14 @@ if ($university === '') {
 
 if (!checkRequiredFields($firstName, $lastName, $username, $email, $password, $confirmPassword)) {
     authErrorPage(400, 'Please complete all required fields.', 'register');
+}
+
+if (mb_strlen($firstName) > 100 || mb_strlen($lastName) > 100) {
+    authErrorPage(400, 'First name and last name must be 100 characters or fewer.', 'register');
+}
+
+if (mb_strlen($email) > 150) {
+    authErrorPage(400, 'Email address must be 150 characters or fewer.', 'register');
 }
 
 if (!verifyUsername($username)) {
@@ -345,7 +355,9 @@ if ($userId === false) {
     authErrorPage(500, 'Something went wrong while creating your account.', 'register');
 }
 
-// Registration successful
+// Registration successful — rotate CSRF token so the form token cannot be replayed
+planifyRotateCsrfToken();
+planifySendSecurityHeaders(true);
 header('Location: ../public/login.php?registered=1');
 exit;
 

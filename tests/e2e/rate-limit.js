@@ -38,8 +38,17 @@ const check = (name, ok, detail = '') => {
   else { fail++; console.log('  FAIL  ' + name + (detail ? '  - ' + detail : '')); }
 };
 
-/* A cookie jar: every response updates the session id we send back. */
-const jar = { cookie: '' };
+/* A cookie jar + CSRF token cache: every response updates the session id and token. */
+const jar = { cookie: '', csrf: '' };
+
+async function refreshCsrf() {
+  const r = await request('GET', '/public/session-status.php');
+  try {
+    const j = JSON.parse(r.text);
+    if (j && j.csrfToken) jar.csrf = j.csrfToken;
+  } catch {}
+  return jar.csrf;
+}
 
 async function request(method, route, opts = {}) {
   const headers = Object.assign({ accept: '*/*' }, opts.headers || {});
@@ -67,10 +76,14 @@ function form(fields) {
   return new URLSearchParams(fields).toString();
 }
 
-const login = (identity, password) =>
-  request('POST', '/controllers/AuthController.php', {
-    form: form({ action: 'login', identity, password })
+const login = async (identity, password) => {
+  if (!jar.csrf) await refreshCsrf();
+  const r = await request('POST', '/controllers/AuthController.php', {
+    form: form({ action: 'login', identity, password, csrf_token: jar.csrf })
   });
+  if (r.status === 302) await refreshCsrf();
+  return r;
+};
 
 const retryAfter = res => Number(res.headers.get('retry-after'));
 
@@ -118,14 +131,17 @@ async function main() {
 
   /* 1. one identity is throttled after five failures */
   section('identity throttle');
+  await refreshCsrf();
   let reg = await request('POST', '/controllers/AuthController.php', {
     form: form({
       action: 'register', first_name: 'Smoke', last_name: 'Tester',
       username: ACCOUNT, email: ACCOUNT + '@example.com',
       password: PASSWORD, confirm_password: PASSWORD,
-      registration_type: 'normal', university: ''
+      registration_type: 'normal', university: '',
+      csrf_token: jar.csrf
     })
   });
+  if (reg.status === 302) await refreshCsrf();
   check('account exists or was just created', reg.status === 302 || reg.status === 409,
     'register status=' + reg.status + ' body=' + reg.text.slice(0, 120));
 
