@@ -1,4 +1,12 @@
 <?php
+require_once __DIR__ . '/../config/security.php';
+require_once __DIR__ . '/../config/oauth.php';
+planifyStartSession();
+planifySendSecurityHeaders(true);
+$csrfToken = planifyCsrfToken();
+$cspNonce = planifyCspNonce();
+$oauthFlash = oauthConsumeFlash();
+
 // One page load = one visit on the creator dashboard (deduped per minute)
 require_once __DIR__ . '/../models/Traffic.php';
 logTraffic('index');
@@ -42,6 +50,7 @@ try {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Planify — tasks, appointments and availability in one place">
+  <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
   <title>Planify — Productivity & Scheduling</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231C1A15'/%3E%3Crect x='8' y='16' width='4' height='8' fill='%23A9D9C1'/%3E%3Crect x='14' y='9' width='4' height='15' fill='%23A9D9C1'/%3E%3Crect x='20' y='13' width='4' height='11' fill='%23A9D9C1'/%3E%3C/svg%3E">
   <meta name="theme-color" content="#F4F0E7" media="(prefers-color-scheme: light)">
@@ -60,7 +69,7 @@ try {
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="assets/css/planify.css">
   <script src="assets/js/holidays.js"></script>
-  <script>
+  <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
   /* apply saved appearance before first paint — avoids a light-theme flash */
   (function(){try{
     var d=document.documentElement;
@@ -758,7 +767,7 @@ try {
           <nav class="settings-nav"><button class="active" data-settings-tab="profile"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg>Profile</button><button data-settings-tab="appearance"><svg class="ico" aria-hidden="true"><use href="#i-palette"/></svg>Appearance</button><button data-settings-tab="sounds"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg>Sounds</button><button data-settings-tab="notifications"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>Notifications</button><button data-settings-tab="booking-prefs"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>Booking preferences</button><button data-settings-tab="security"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>Security</button></nav>
           <div class="settings-panels">
             <form class="panel settings-form" id="settings-form" data-settings-panel="profile">
-              <div class="pp-banner" id="profile-banner" data-style="aurora"><div class="pp-banner-layer"></div></div>
+              <div class="pp-banner" id="profile-banner" data-style="aurora"><div class="pp-banner-layer"></div><img class="pp-banner-img" id="profile-banner-img" alt="Custom profile banner" hidden></div>
               <div class="panel-head pp-head"><div><p class="eyebrow">Public profile</p><h2>Profile</h2><p class="pp-lead">This is how you appear across Planify — booking pages, appointments and mentions.</p></div></div>
               <div class="pp-grid">
                 <div class="pp-fields">
@@ -811,6 +820,12 @@ try {
                       <input type="file" id="banner-image-input" accept="image/png,image/jpeg" hidden>
                       <p class="field-hint" id="banner-cover-hint">A JPG or PNG up to 4 MB sits on top of the gradient.</p>
                     </div>
+                    <div class="banner-upload-controls">
+                      <input type="file" id="banner-input" accept="image/jpeg,image/png,image/webp" hidden>
+                      <button type="button" class="secondary-button" id="upload-banner">Upload custom banner</button>
+                      <button type="button" class="secondary-button" id="remove-banner" hidden>Remove custom banner</button>
+                    </div>
+                    <p class="field-hint">Static JPG, PNG or WebP (600×150 to 3840×2160, max 3 MB). Animated GIF/WebP banners are not yet enabled on this server.</p>
                   </div>
                 </aside>
               </div>
@@ -825,7 +840,7 @@ try {
 
             <form class="panel settings-form" data-settings-panel="booking-prefs" id="booking-prefs-form" hidden><div class="panel-head"><div><p class="eyebrow">How people book you</p><h2>Booking preferences</h2></div></div><div class="form-grid"><label>Slot duration<select name="duration" autocomplete="off"><option>30 minutes</option><option selected>45 minutes</option><option>60 minutes</option></select></label><label>Minimum notice<select name="notice" autocomplete="off"><option>2 hours</option><option>12 hours</option><option selected>24 hours</option><option>48 hours</option></select></label><label>Booking mode<select name="mode" autocomplete="off"><option selected>Auto-confirm bookings</option><option>Approve each request</option></select></label><label>Default meeting place<select name="place" autocomplete="off"><option selected>Google Meet</option><option>On campus</option><option>Phone call</option></select></label><label class="full-field">Booking page note<input name="note" autocomplete="off" value="Keep it short — I reply between classes."></label></div><div class="form-actions"><button type="button" class="secondary-button" data-settings-reset="booking-prefs">Cancel</button><button class="primary-button">Save preferences</button></div></form>
 
-            <form class="panel settings-form" data-settings-panel="security" id="security-form" hidden><div class="panel-head"><div><p class="eyebrow">Protect your account</p><h2>Security</h2></div></div><input type="text" name="username" id="security-username" autocomplete="username" hidden tabindex="-1" aria-hidden="true"><div class="form-grid"><label class="full-field">Current password<input name="current" type="password" required autocomplete="current-password" placeholder="Your current password"></label><label>New password<input name="new" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label><label>Confirm new password<input name="confirm" type="password" required autocomplete="new-password" placeholder="Repeat the new password"></label></div><label class="switch-row security-2fa"><input type="checkbox" name="security-2fa" autocomplete="off" checked><span></span>Two-factor authentication</label><div class="form-grid"><label class="full-field">Phone number — verification<input name="phone" type="tel" autocomplete="tel" placeholder="+212 6 12 34 56 78" aria-describedby="phone-verify-hint"><small class="field-hint" id="phone-verify-hint">Your phone is only used as a second factor when you sign in or reset your password — it is never shown on your profile.</small></label></div><div class="form-actions"><button type="button" class="secondary-button" id="verify-phone">Send verification code</button><button class="primary-button">Update password</button></div></form>
+            <form class="panel settings-form" data-settings-panel="security" id="security-form" hidden><div class="panel-head"><div><p class="eyebrow">Protect your account</p><h2>Security</h2></div></div><input type="text" name="username" id="security-username" autocomplete="username" hidden tabindex="-1" aria-hidden="true"><div class="form-grid"><label class="full-field">Current password<input name="current" type="password" required autocomplete="current-password" placeholder="Your current password"></label><label>New password<input name="new" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label><label>Confirm new password<input name="confirm" type="password" required autocomplete="new-password" placeholder="Repeat the new password"></label></div><label class="switch-row security-2fa"><input type="checkbox" name="security-2fa" autocomplete="off" checked><span></span>Two-factor authentication</label><div class="form-grid"><label class="full-field">Phone number — verification<input name="phone" type="tel" autocomplete="tel" placeholder="+212 6 12 34 56 78" aria-describedby="phone-verify-hint"><small class="field-hint" id="phone-verify-hint">Your phone is only used as a second factor when you sign in or reset your password — it is never shown on your profile.</small></label></div><div class="form-actions"><button type="button" class="secondary-button" id="verify-phone">Send verification code</button><button class="primary-button">Update password</button></div><div class="oauth-links-section" id="oauth-links-panel" hidden><p class="eyebrow">Sign-in methods</p><h3 style="margin:2px 0 4px;font-size:1rem">Connected accounts</h3><p class="field-hint" id="oauth-links-note" style="margin:0 0 8px">Link Google or Microsoft to sign in with one click. Linking or unlinking requires confirming your current password.</p><div class="oauth-links-list" id="oauth-links-list"></div></div></form>
           </div>
         </div>
       </section>
@@ -916,13 +931,15 @@ try {
 
   <div class="modal" id="photo-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile photo</p><h2 id="photo-modal-title">Position your photo</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="photo-stage" id="photo-stage" role="img" aria-label="Photo positioning preview"></div><label class="photo-zoom">Zoom<input type="range" id="photo-zoom" min="100" max="300" step="5" value="100" aria-label="Zoom the photo"></label><p class="photo-hint">Drag the image to reposition it — it is cropped to a square when saved.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="photo-apply">Save photo</button></div></section></div>
 
+  <div class="modal" id="banner-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="banner-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile banner</p><h2 id="banner-modal-title">Preview custom banner</h2></div><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="banner-preview-stage"><img id="banner-preview-img" alt="Selected banner preview"></div><p class="field-hint" id="banner-preview-meta"></p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="banner-apply">Save banner</button></div></section></div>
+
   <div class="modal" id="role-modal" hidden><div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title"><div class="modal-head"><div><p class="eyebrow">Welcome to Planify</p><h2 id="role-modal-title">How will you use Planify?</h2></div></div><p class="role-lead">Pick the role that fits you — you can change it any time in Profile &amp; Settings.</p><div class="role-choices" id="role-choices"><button type="button" class="role-choice" data-role="Student"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg><strong>Student</strong><span>Track tasks, deadlines and your calendar.</span></button><button type="button" class="role-choice" data-role="Service provider"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><strong>Service provider</strong><span>Publish availability and take bookings.</span></button></div><p class="role-earned-note">Publish 3 offers rated 4.0+ and the combined “Student &amp; Service provider” role is added for you automatically.</p></section></div>
 
   <div class="modal" id="offer-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="offer-modal-title"><div class="modal-head"><div><p class="eyebrow">Offers</p><h2 id="offer-modal-title">New offer</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="offer-form"><label>Title<input id="offer-title" required maxlength="255" placeholder="e.g. Maths tutoring — 45 min"></label><label>Description<textarea id="offer-description" rows="3" required maxlength="2000" placeholder="What you offer, and what the buyer gets."></textarea></label><div class="form-grid"><label>Price (MAD)<input id="offer-price" type="number" min="0" max="999999" step="0.5" value="0" required></label><label>Booking mode<select id="offer-mode"><option>Auto-confirm</option><option>Approve each request</option></select></label></div><label class="switch-row offer-draft"><input type="checkbox" id="offer-draft"><span></span>Save as draft — only you can see it</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="submit" class="primary-button">Publish offer</button></div></form></section></div>
 
   <div class="mobile-overlay" id="mobile-overlay"></div>
 
-  <script>
+  <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
   /* Installable + offline shell. Registration is best-effort: an unsupported
      context (private mode, file://) must never log an error or block the app. */
   (function () {
@@ -933,5 +950,8 @@ try {
     });
   })();
   </script>
+  <?php if ($oauthFlash): ?>
+  <div id="oauth-flash-data" hidden data-type="<?= htmlspecialchars((string) $oauthFlash['type'], ENT_QUOTES, 'UTF-8') ?>" data-message="<?= htmlspecialchars((string) $oauthFlash['message'], ENT_QUOTES, 'UTF-8') ?>"></div>
+  <?php endif; ?>
 </body>
 </html>

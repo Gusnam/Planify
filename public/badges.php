@@ -14,14 +14,9 @@
 //     the same way the Insights page does.
 // user_badges is append-only: earning a badge once never revokes it.
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -39,6 +34,13 @@ if (!isset($_SESSION['user_id'])) {
 
 $userId = (int) $_SESSION['user_id'];
 $method = $_SERVER['REQUEST_METHOD'];
+
+/* every claim carries the session's CSRF token (header or body) */
+if ($method !== 'GET') {
+    $raw = file_get_contents('php://input');
+    $payload = json_decode($raw, true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
+}
 
 // The catalogue: key => [label, description, minimum streak (streak_* only)].
 function badgeCatalog(): array {

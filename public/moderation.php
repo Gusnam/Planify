@@ -11,14 +11,9 @@
 //   {action:'role',   userId, role}
 //   {action:'recommend', userId, on:true|false}   (verified = recommended)
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -49,6 +44,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 if ($method === 'GET') {
     try {
         $cnx = getCnx();
+        planifyAssertActiveAccountJson($cnx, $userId);
 
         $stmt = $cnx->query(
             "SELECT u.id, u.username, u.first_name, u.last_name, u.email, u.role,
@@ -127,6 +123,7 @@ if ($method !== 'POST') {
 }
 
 $payload = json_decode(file_get_contents('php://input'), true);
+planifyRequireCsrfJson(is_array($payload) ? $payload : null);
 if (!is_array($payload)) {
     fail(400, 'Invalid request body.');
 }
@@ -137,17 +134,33 @@ $targetId = (int) ($payload['userId'] ?? 0);
 if ($targetId <= 0) {
     fail(400, 'Pick an account first.');
 }
-if ($targetId === $userId && in_array($action, ['ban', 'role'], true)) {
+if ($targetId === $userId && in_array($action, ['ban', 'role', 'lift-role'], true)) {
     fail(400, 'You cannot do that to your own account.');
 }
 
 try {
     $cnx = getCnx();
-    $stmt = $cnx->prepare("SELECT id, username, role, banned FROM users WHERE id = ? LIMIT 1");
+    $actorStmt = $cnx->prepare("SELECT id, banned FROM users WHERE id = ? LIMIT 1");
+    $actorStmt->execute([$userId]);
+    $actor = $actorStmt->fetch();
+    if (!$actor) {
+        fail(401, 'Your account could not be verified.');
+    }
+    if (!empty($actor['banned'])) {
+        fail(403, 'Your account is suspended.');
+    }
+
+    $stmt = $cnx->prepare("SELECT id, username, email, role, banned FROM users WHERE id = ? LIMIT 1");
     $stmt->execute([$targetId]);
     $target = $stmt->fetch();
     if (!$target) {
         fail(404, 'That account does not exist.');
+    }
+
+    $targetIsCreator = roleNormalize($target['role']) === ROLE_CREATOR
+        || isCreatorAccount($target['username'] ?? '', $target['email'] ?? '');
+    if ($targetIsCreator && in_array($action, ['ban', 'role', 'lift-role'], true)) {
+        fail(403, 'Creator accounts cannot be modified here.');
     }
 
     switch ($action) {

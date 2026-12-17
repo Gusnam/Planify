@@ -33,7 +33,7 @@ const check = (name, ok, detail = '') => {
 /* A cookie jar: every response updates the session id we send back. */
 const jar = { cookie: '' };
 
-async function request(method, path, opts = {}) {
+async function send(method, path, opts = {}) {
   const headers = Object.assign({ accept: '*/*' }, opts.headers || {});
   if (jar.cookie) headers.cookie = jar.cookie;
   if (opts.form) headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -54,6 +54,22 @@ async function request(method, path, opts = {}) {
 
   const text = await res.text();
   return { status: res.status, text, json: safeJson(text) };
+}
+
+/* CSRF: state-changing requests must carry the session token, which the
+   sign-in / sign-up handlers rotate - read a fresh one right before each
+   mutating request and send it as X-CSRF-Token (works for forms and JSON). */
+async function request(method, path, opts = {}) {
+  if (method !== 'GET' && opts.csrf !== false) {
+    const st = await send('GET', '/public/session-status.php');
+    const token = st.json && st.json.csrfToken;
+    if (token) {
+      opts = Object.assign({}, opts, {
+        headers: Object.assign({}, opts.headers, { 'X-CSRF-Token': token })
+      });
+    }
+  }
+  return send(method, path, opts);
 }
 
 function safeJson(text) {
@@ -307,7 +323,7 @@ async function main() {
   });
   check('48. ordinary profile fields still save while frozen',
     res.status === 200 && res.json && res.json.success === true, 'status=' + res.status);
-  await request('GET', '/public/logout.php');
+  await request('POST', '/public/logout.php');
   const afterLogout = await request('GET', '/public/session-status.php');
   check('49. signing out clears the frozen account session',
     afterLogout.json && afterLogout.json.authenticated === false, afterLogout.text.slice(0, 120));
@@ -422,7 +438,7 @@ async function main() {
     /\$currentUniversity !== ''/.test(ctrlSrc) &&
     /registrationType.value = mode === 'email' \? 'normal' : 'university'/.test(regPage.text));
 
-  await request('GET', '/public/logout.php');
+  await request('POST', '/public/logout.php');
 }
 
 main()

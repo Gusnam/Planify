@@ -1,4 +1,12 @@
 <?php
+require_once __DIR__ . '/../config/security.php';
+require_once __DIR__ . '/../config/oauth.php';
+planifyStartSession();
+planifySendSecurityHeaders(true);
+$csrfToken = planifyCsrfToken();
+$cspNonce = planifyCspNonce();
+$oauthFlash = oauthConsumeFlash();
+
 // One page load = one visit on the creator dashboard (deduped per minute)
 require_once __DIR__ . '/../models/Traffic.php';
 logTraffic('register');
@@ -10,6 +18,7 @@ logTraffic('register');
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231C1A15'/%3E%3Crect x='8' y='16' width='4' height='8' fill='%23A9D9C1'/%3E%3Crect x='14' y='9' width='4' height='15' fill='%23A9D9C1'/%3E%3Crect x='20' y='13' width='4' height='11' fill='%23A9D9C1'/%3E%3C/svg%3E">
   <title>Create account — Planify</title>
+  <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
   <meta name="theme-color" content="#F4F0E7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
@@ -25,7 +34,7 @@ logTraffic('register');
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="assets/css/planify.css">
   <script src="assets/js/holidays.js"></script>
-  <script>
+  <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
   (function(){try{
     var d=document.documentElement;
     var t=localStorage.getItem('planify.theme')||'light';
@@ -58,9 +67,18 @@ logTraffic('register');
     <p class="lead">Tasks, calendar and booking — one calm workspace.</p>
     <p class="auth-note">Create your Planify account to manage tasks and appointments.</p>
 
+    <?php if ($oauthFlash): ?>
+      <div class="auth-flash auth-flash-<?= htmlspecialchars($oauthFlash['type'], ENT_QUOTES, 'UTF-8') ?>" role="alert" style="border:1px solid <?= $oauthFlash['type'] === 'error' ? 'var(--red)' : 'var(--rule)' ?>;background:<?= $oauthFlash['type'] === 'error' ? 'color-mix(in srgb,var(--red) 10%,transparent)' : 'var(--ghost)' ?>;border-radius:10px;padding:10px 12px;margin:0 0 14px;font-size:.82rem;line-height:1.5">
+        <p style="margin:0"><?= htmlspecialchars($oauthFlash['message'], ENT_QUOTES, 'UTF-8') ?></p>
+        <?php if (!empty($oauthFlash['cta']['href']) && !empty($oauthFlash['cta']['label'])): ?>
+          <p style="margin:8px 0 0"><a href="<?= htmlspecialchars($oauthFlash['cta']['href'], ENT_QUOTES, 'UTF-8') ?>" style="font-weight:600"><?= htmlspecialchars($oauthFlash['cta']['label'], ENT_QUOTES, 'UTF-8') ?> &rarr;</a></p>
+        <?php endif; ?>
+      </div>
+    <?php endif; ?>
+
     <div class="sso-row">
-      <button type="button" class="sso-button" id="sso-outlook"><svg class="ico solid" aria-hidden="true"><use href="#i-microsoft"/></svg> Outlook</button>
-      <button type="button" class="sso-button" id="sso-gmail"><svg class="ico solid" aria-hidden="true"><use href="#i-google"/></svg> Gmail</button>
+      <button type="button" class="sso-button" id="sso-outlook" data-oauth-provider="microsoft" data-oauth-intent="register"><svg class="ico solid" aria-hidden="true"><use href="#i-microsoft"/></svg> <span>Microsoft</span></button>
+      <button type="button" class="sso-button" id="sso-gmail" data-oauth-provider="google" data-oauth-intent="register"><svg class="ico solid" aria-hidden="true"><use href="#i-google"/></svg> <span>Google</span></button>
     </div>
     <p class="auth-divider">or sign up with e-mail</p>
 
@@ -110,14 +128,16 @@ logTraffic('register');
       
     <!-- Communicate with Gusnam(PHP)-->
       <input type="hidden" name="registration_type" value="normal">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
 
     </form>
+    <p class="auth-switch">By registering you agree to our <a href="terms.php">Terms</a> and <a href="privacy.php">Privacy Policy</a>.</p>
     <p class="auth-switch">Already have an account? <a href="login.php">Sign in</a></p>
     <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
   </main>
 
   <script src="assets/js/universities.js"></script>
-  <script>
+  <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
   (function () {
     var form = document.getElementById('register-form');
     var uniField = document.getElementById('uni-field');
@@ -238,9 +258,18 @@ logTraffic('register');
     renderStrength();
     syncMethodVisibility();
 
-    /* Outlook / Gmail sign-up — straight to the workspace */
-    document.getElementById('sso-outlook').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
-    document.getElementById('sso-gmail').addEventListener('click', function () { location.href = 'index.php#dashboard'; });
+    /* Microsoft / Google OIDC registration with loading state */
+    document.querySelectorAll('[data-oauth-provider]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.disabled) return;
+        var provider = btn.dataset.oauthProvider;
+        var intent = btn.dataset.oauthIntent || 'register';
+        btn.disabled = true;
+        var span = btn.querySelector('span');
+        if (span) span.textContent = 'Redirecting…';
+        location.href = 'oauth-start.php?provider=' + encodeURIComponent(provider) + '&intent=' + encodeURIComponent(intent);
+      });
+    });
 
     
     form.addEventListener('submit', function (e) {

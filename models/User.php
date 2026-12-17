@@ -114,10 +114,24 @@ function getUserProfile($userId) {
     try {
         $cnx = getCnx();
 
+        // Detect optional custom banner_path column cleanly so existing unmigrated
+        // databases keep working seamlessly until migration_2026_12_18_custom_banners.sql runs.
+        static $hasBannerPath = null;
+        if ($hasBannerPath === null) {
+            $colCheck = $cnx->query(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'users'
+                   AND COLUMN_NAME = 'banner_path'"
+            );
+            $hasBannerPath = $colCheck && (int) $colCheck->fetchColumn() === 1;
+        }
+
         $columns = array_unique(array_merge(
             ['id', 'first_name', 'last_name', 'username', 'email',
              'phone_number', 'registration_type', 'university', 'date_created_user'],
-            PROFILE_COLUMNS
+            PROFILE_COLUMNS,
+            $hasBannerPath ? ['banner_path'] : []
         ));
 
         $query = "SELECT " . implode(', ', $columns) . "
@@ -129,7 +143,13 @@ function getUserProfile($userId) {
         $stmt->execute([$userId]);
 
         $row = $stmt->fetch();
-        return $row ?: null;
+        if (!$row) {
+            return null;
+        }
+        if (!$hasBannerPath) {
+            $row['banner_path'] = null;
+        }
+        return $row;
 
     } catch (PDOException $e) {
         error_log("Profile retrieval failed: " . $e->getMessage());

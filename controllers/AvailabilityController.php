@@ -1,11 +1,11 @@
 <?php
 
+require_once __DIR__ . '/../config/security.php';
 require_once __DIR__ . '/../models/Availability.php';
 require_once __DIR__ . '/../models/Role.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -149,6 +149,36 @@ function readAvailabilityPayload(string $method): ?array {
     return $_POST;
 }
 
+/**
+ * Fail closed if the authenticated user no longer exists or has been banned.
+ */
+function assertActiveAvailabilityActor(int $userId): void {
+    try {
+        $cnx = getCnx();
+        $stmt = $cnx->prepare('SELECT id, banned FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            availabilityRespond(401, [
+                'success' => false,
+                'message' => 'Your account could not be verified.',
+            ]);
+        }
+        if (!empty($row['banned'])) {
+            availabilityRespond(403, [
+                'success' => false,
+                'message' => 'Your account is suspended.',
+            ]);
+        }
+    } catch (PDOException $e) {
+        error_log('Availability actor verification failed: ' . $e->getMessage());
+        availabilityRespond(500, [
+            'success' => false,
+            'message' => 'Could not verify your account status.',
+        ]);
+    }
+}
+
 // Authentication required for every endpoint
 if (!isset($_SESSION['user_id'])) {
     availabilityRespond(401, [
@@ -158,9 +188,6 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 $userId = (int) $_SESSION['user_id'];
-$role = evaluateRole($userId) ?? roleNormalize($_SESSION['role'] ?? null);
-$perms = rolePermissions($role);
-$canManageAvailability = !empty($perms['ownAvailability']);
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 // GET: Retrieve availability / unavailability
@@ -215,7 +242,9 @@ if ($method === 'GET') {
     }
 
     // Provider management GET (requires authorized provider role)
-    if (!$canManageAvailability) {
+    $role = evaluateRole($userId) ?? roleNormalize($_SESSION['role'] ?? null);
+    $perms = rolePermissions($role);
+    if (empty($perms['ownAvailability'])) {
         availabilityRespond(403, [
             'success' => false,
             'message' => 'Only service providers can manage availability.',
@@ -307,14 +336,19 @@ if ($method === 'GET') {
 
 // POST / DELETE: Management operations (provider role strictly required)
 if ($method === 'POST' || $method === 'DELETE') {
-    if (!$canManageAvailability) {
+    $payload = readAvailabilityPayload($method);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
+    assertActiveAvailabilityActor($userId);
+
+    $role = evaluateRole($userId) ?? roleNormalize($_SESSION['role'] ?? null);
+    $perms = rolePermissions($role);
+    if (empty($perms['ownAvailability'])) {
         availabilityRespond(403, [
             'success' => false,
             'message' => 'Only service providers can manage availability.',
         ]);
     }
 
-    $payload = readAvailabilityPayload($method);
     if ($payload === null) {
         availabilityRespond(400, [
             'success' => false,

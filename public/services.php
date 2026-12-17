@@ -5,14 +5,9 @@
 //   POST   -> providers publish an offer for one of their services
 //   DELETE -> a provider withdraws their own offer (creator may remove any)
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -74,6 +69,18 @@ function resolveRoleSafely(PDO $cnx, int $userId): ?string {
         error_log($e->getMessage());
     }
     return roleNormalize($_SESSION['role'] ?? null);
+}
+
+function assertActiveServiceActor(PDO $cnx, int $userId): void {
+    $actorStmt = $cnx->prepare("SELECT id, banned FROM users WHERE id = ? LIMIT 1");
+    $actorStmt->execute([$userId]);
+    $actor = $actorStmt->fetch();
+    if (!$actor) {
+        fail(401, 'Your account could not be verified.');
+    }
+    if (!empty($actor['banned'])) {
+        fail(403, 'Your account is suspended.');
+    }
 }
 
 $userId = (int) $_SESSION['user_id'];
@@ -165,12 +172,14 @@ if ($method === 'GET') {
 
 /* ---------------------------------------------------------------- POST */
 if ($method === 'POST') {
+    $raw = file_get_contents('php://input');
+    $payload = json_decode($raw, true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
+
     if (!$perms['manageOffers']) {
         fail(403, 'Only providers can publish offers.');
     }
 
-    $raw = file_get_contents('php://input');
-    $payload = json_decode($raw, true);
     if (!is_array($payload)) {
         fail(400, 'Invalid request body.');
     }
@@ -196,16 +205,7 @@ if ($method === 'POST') {
         $cnx = null;
         try {
             $cnx = getCnx();
-
-            $actorStmt = $cnx->prepare("SELECT id, banned FROM users WHERE id = ? LIMIT 1");
-            $actorStmt->execute([$userId]);
-            $actor = $actorStmt->fetch();
-            if (!$actor) {
-                fail(401, 'Your account could not be verified.');
-            }
-            if (!empty($actor['banned'])) {
-                fail(403, 'Your account is suspended.');
-            }
+            assertActiveServiceActor($cnx, $userId);
 
             $offerStmt = $cnx->prepare(
                 "SELECT s.id, s.provider_id, s.status, u.banned AS owner_banned
@@ -287,6 +287,7 @@ if ($method === 'POST') {
 
     try {
         $cnx = getCnx();
+        assertActiveServiceActor($cnx, $userId);
         $stmt = $cnx->prepare(
             "INSERT INTO services (provider_id, title, description, price, booking_mode, status, Date_created_Provider)
              VALUES (?, ?, ?, ?, ?, ?, NOW())"
@@ -314,6 +315,10 @@ if ($method === 'POST') {
 if ($method === 'DELETE') {
     $raw = file_get_contents('php://input');
     $payload = json_decode($raw, true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
+    if (!is_array($payload)) {
+        fail(400, 'Invalid request body.');
+    }
     $id = (int) ($payload['id'] ?? 0);
     if ($id <= 0) {
         fail(400, 'Missing offer id.');
@@ -321,6 +326,7 @@ if ($method === 'DELETE') {
 
     try {
         $cnx = getCnx();
+        assertActiveServiceActor($cnx, $userId);
         $stmt = $cnx->prepare("SELECT provider_id FROM services WHERE id = ? LIMIT 1");
         $stmt->execute([$id]);
         $row = $stmt->fetch();
@@ -334,7 +340,9 @@ if ($method === 'DELETE') {
         $stmt = $cnx->prepare("DELETE FROM services WHERE id = ?");
         $stmt->execute([$id]);
 
-        logCreatorAction($userId, 'remove-offer', null, "service #$id");
+        if ($perms['creator']) {
+            logCreatorAction($userId, 'remove-offer', (int) $row['provider_id'], "service #$id");
+        }
 
         echo json_encode(['success' => true]);
         exit;

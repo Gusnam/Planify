@@ -6,10 +6,14 @@
    identification, e-mail and password, land on a creator-only
    dashboard, and hold full authority over the platform.
 
-   Passwords (print once):
-    - gusnam  — gusnam@planify.app  — *VmujZpDNP%wMffD
-    - m3      — m3@planify.app      — #!NreCW!SUWqdwFN
-    - paramos — paramos@planify.app — azUvZh3J2tP5D&ab
+   Credentials must be supplied via environment variables (never
+   hardcoded in source control):
+     PLANIFY_CREATOR_GUSNAM_PASSWORD
+     PLANIFY_CREATOR_M3_PASSWORD
+     PLANIFY_CREATOR_PARAMOS_PASSWORD
+     PLANIFY_TEST_MEMBER_USERNAME (default: tester1)
+     PLANIFY_TEST_MEMBER_PASSWORD
+     PLANIFY_RETIRED_PASSWORD     (optional negative check #111)
 
      A. the traffic + moderation gates (101-103)
      B. each creator signs in with their own password (104-106)
@@ -31,14 +35,22 @@ const BASE = process.env.PLANIFY_BASE_URL || 'http://127.0.0.1:8000';
 const REPO = nodePath.resolve(__dirname, '..', '..');
 const PHP = process.env.PLANIFY_PHP || 'php';
 
-const PASSWORD = 'Testpass1!';
-/* the three creators and the passwords only they know */
+const PASSWORD = process.env.PLANIFY_TEST_MEMBER_PASSWORD || '';
+const RETIRED_PASSWORD = process.env.PLANIFY_RETIRED_PASSWORD || 'RetiredCheck1!';
+/* the three creators — passwords injected strictly from environment */
 const CREATORS = [
-  { name: 'gusnam',  password: '*VmujZpDNP%wMffD',  email: 'gusnam@planify.app' },
-  { name: 'm3',      password: '#!NreCW!SUWqdwFN',  email: 'm3@planify.app' },
-  { name: 'paramos', password: 'azUvZh3J2tP5D&ab',  email: 'paramos@planify.app' }
+  { name: 'gusnam',  password: process.env.PLANIFY_CREATOR_GUSNAM_PASSWORD || '',  email: 'gusnam@planify.app' },
+  { name: 'm3',      password: process.env.PLANIFY_CREATOR_M3_PASSWORD || '',      email: 'm3@planify.app' },
+  { name: 'paramos', password: process.env.PLANIFY_CREATOR_PARAMOS_PASSWORD || '', email: 'paramos@planify.app' }
 ];
-const MEMBER = { name: 'tester1', password: PASSWORD };
+const MEMBER = { name: process.env.PLANIFY_TEST_MEMBER_USERNAME || 'tester1', password: PASSWORD };
+
+if (!PASSWORD || CREATORS.some(c => !c.password)) {
+  console.error('Missing required credential environment variables:');
+  console.error('  PLANIFY_CREATOR_GUSNAM_PASSWORD, PLANIFY_CREATOR_M3_PASSWORD,');
+  console.error('  PLANIFY_CREATOR_PARAMOS_PASSWORD, PLANIFY_TEST_MEMBER_PASSWORD');
+  process.exit(2);
+}
 
 let pass = 0;
 let fail = 0;
@@ -55,9 +67,12 @@ function form(fields) {
 /* Every caller gets its own cookie jar so three creators (and a
    member) can hold parallel sessions without clobbering each other. */
 async function request(method, route, opts = {}) {
-  const jar = opts.jar || { cookie: '' };
+  const jar = opts.jar || { cookie: '', csrf: '' };
   const headers = Object.assign({ accept: '*/*' }, opts.headers || {});
   if (jar.cookie) headers.cookie = jar.cookie;
+  if (method !== 'GET' && jar.csrf && !headers['x-csrf-token']) {
+    headers['x-csrf-token'] = jar.csrf;
+  }
   if (opts.form && !headers['content-type']) {
     headers['content-type'] = 'application/x-www-form-urlencoded';
   }
@@ -76,17 +91,30 @@ async function request(method, route, opts = {}) {
   });
 
   const text = await res.text();
-  return { status: res.status, text, json: safeJson(text), headers: res.headers, jar };
+  const parsed = safeJson(text);
+  if (parsed && typeof parsed.csrfToken === 'string' && parsed.csrfToken) {
+    jar.csrf = parsed.csrfToken;
+  }
+  return { status: res.status, text, json: parsed, headers: res.headers, jar };
 }
 
 function safeJson(text) {
   try { return JSON.parse(text); } catch { return null; }
 }
 
-const login = (identity, password, jar) =>
-  request('POST', '/controllers/AuthController.php', {
-    form: form({ action: 'login', identity, password }), jar
+async function ensureCsrf(jar) {
+  await request('GET', '/public/session-status.php', { jar });
+  return jar.csrf || '';
+}
+
+const login = async (identity, password, jar) => {
+  const csrf = await ensureCsrf(jar);
+  const r = await request('POST', '/controllers/AuthController.php', {
+    form: form({ action: 'login', identity, password, csrf_token: csrf }), jar
   });
+  if (r.status === 302) await ensureCsrf(jar);
+  return r;
+};
 
 /* Wipes (and counts) the throttle rows through the PHP CLI — same
    pattern as rate-limit.js. Never fatal: a missing CLI only means
@@ -184,21 +212,26 @@ async function main() {
   check('110. gusnam\'s password does not open m3\'s account',
     res.status === 401, 'status=' + res.status);
 
-  res = await login('gusnam', PASSWORD, { cookie: '' });
+  res = await login('gusnam', RETIRED_PASSWORD, { cookie: '' });
   check('111. the retired shared password no longer opens gusnam',
     res.status === 401, 'status=' + res.status);
 
   /* ================= E. reserved identities (112) ================= */
   section('E. reserved identities stay taken (112)');
 
-  const register = (extra) => request('POST', '/controllers/AuthController.php', {
-    form: form(Object.assign({
-      action: 'register', first_name: 'Reserve', last_name: 'Check',
-      username: 'reservecheck', email: 'reserve.check@example.com',
-      password: PASSWORD, confirm_password: PASSWORD,
-      registration_type: 'normal', university: ''
-    }, extra))
-  });
+  const register = async (extra) => {
+    const regJar = { cookie: '', csrf: '' };
+    const csrf = await ensureCsrf(regJar);
+    return request('POST', '/controllers/AuthController.php', {
+      jar: regJar,
+      form: form(Object.assign({
+        action: 'register', first_name: 'Reserve', last_name: 'Check',
+        username: 'reservecheck', email: 'reserve.check@example.com',
+        password: PASSWORD, confirm_password: PASSWORD,
+        registration_type: 'normal', university: '', csrf_token: csrf
+      }, extra))
+    });
+  };
   let reservedOk = true;
   let reservedDetail = '';
   for (const [i, creator] of CREATORS.entries()) {

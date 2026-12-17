@@ -4,19 +4,15 @@
 //   POST {serviceId, when, note?}  -> book an offer
 //   POST {id, action}  -> provider accepts/cancels, client cancels
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../models/Role.php';
+require_once __DIR__ . '/../models/Availability.php';
 
 function fail($code, $message) {
     http_response_code($code);
@@ -102,6 +98,7 @@ if ($method === 'GET') {
 /* ---------------------------------------------------------------- POST */
 if ($method === 'POST') {
     $payload = json_decode(file_get_contents('php://input'), true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
     if (!is_array($payload)) {
         fail(400, 'Invalid request body.');
     }
@@ -110,6 +107,7 @@ if ($method === 'POST') {
 
     try {
         $cnx = getCnx();
+        planifyAssertActiveAccountJson($cnx, $userId);
 
         /* ---- book an offer ---- */
         if ($action === 'book') {
@@ -126,7 +124,7 @@ if ($method === 'POST') {
             if (strtotime($when) === false) {
                 fail(400, 'That date does not look right.');
             }
-            if (strtotime($when) < time() - 86400) {
+            if (strtotime($when) <= time()) {
                 fail(400, 'Pick a time in the future.');
             }
 
@@ -143,6 +141,12 @@ if ($method === 'POST') {
             }
             if ((int) $service['provider_id'] === $userId) {
                 fail(400, 'You cannot book your own offer.');
+            }
+
+            // Enforce the same provider availability/unavailability rules as AppointmentController.php
+            $availCheck = checkProviderAvailabilityForBooking($cnx, (int) $service['provider_id'], $when . ':00');
+            if (!$availCheck['ok']) {
+                fail($availCheck['code'], $availCheck['message']);
             }
 
             // The friendly pre-check: it answers the common case with a clean
@@ -191,7 +195,7 @@ if ($method === 'POST') {
             }
 
             $stmt = $cnx->prepare(
-                "SELECT a.id, a.student_id, a.status, s.provider_id
+                "SELECT a.appointments_id, a.student_id, a.status, s.provider_id
                  FROM appointments a JOIN services s ON s.id = a.service_id
                  WHERE a.appointments_id = ? LIMIT 1"
             );

@@ -4,14 +4,9 @@
 //   POST {serviceId, score, comment?} -> a client rates a completed booking
 // Posting a rating re-runs the promotion/demotion rules for that provider.
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -106,18 +101,33 @@ if ($method === 'GET') {
 if ($method === 'POST') {
     $raw = file_get_contents('php://input');
     $payload = json_decode($raw, true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
     if (!is_array($payload)) {
         fail(400, 'Invalid request body.');
     }
 
-    $serviceId = (int) ($payload['serviceId'] ?? 0);
-    $score = (int) ($payload['score'] ?? 0);
+    $rawServiceId = $payload['serviceId'] ?? null;
+    $serviceId = null;
+    if (is_int($rawServiceId) && $rawServiceId >= 1) {
+        $serviceId = $rawServiceId;
+    } elseif (is_string($rawServiceId) && preg_match('/^[1-9]\d*$/', $rawServiceId) === 1) {
+        $serviceId = (int) $rawServiceId;
+    }
+
+    $rawScore = $payload['score'] ?? null;
+    $score = null;
+    if (is_int($rawScore)) {
+        $score = $rawScore;
+    } elseif (is_string($rawScore) && preg_match('/^[1-5]$/', $rawScore) === 1) {
+        $score = (int) $rawScore;
+    }
+
     $comment = trim((string) ($payload['comment'] ?? ''));
 
-    if ($serviceId <= 0) {
+    if ($serviceId === null) {
         fail(400, 'Missing offer id.');
     }
-    if ($score < 1 || $score > 5) {
+    if ($score === null || $score < 1 || $score > 5) {
         fail(400, 'A rating must be between 1 and 5.');
     }
     if (mb_strlen($comment) > 500) {
@@ -126,6 +136,16 @@ if ($method === 'POST') {
 
     try {
         $cnx = getCnx();
+
+        $actorStmt = $cnx->prepare("SELECT id, banned FROM users WHERE id = ? LIMIT 1");
+        $actorStmt->execute([$userId]);
+        $actor = $actorStmt->fetch();
+        if (!$actor) {
+            fail(401, 'Your account could not be verified.');
+        }
+        if (!empty($actor['banned'])) {
+            fail(403, 'Your account is suspended.');
+        }
 
         $stmt = $cnx->prepare("SELECT id, provider_id FROM services WHERE id = ? LIMIT 1");
         $stmt->execute([$serviceId]);
@@ -140,14 +160,16 @@ if ($method === 'POST') {
             fail(403, 'You cannot rate your own offer.');
         }
 
-        // You may only rate something you actually booked.
+        // Only clients with a confirmed or completed booking for this offer may rate it
+        // (cancelled and pending bookings are not eligible).
         $stmt = $cnx->prepare(
             "SELECT COUNT(*) FROM appointments
-             WHERE service_id = ? AND student_id = ?"
+             WHERE service_id = ? AND student_id = ?
+               AND status IN ('confirmed', 'completed')"
         );
         $stmt->execute([$serviceId, $userId]);
         if ((int) $stmt->fetchColumn() === 0) {
-            fail(403, 'Book this offer before rating it.');
+            fail(403, 'You can only rate a confirmed or completed booking.');
         }
 
         $stmt = $cnx->prepare(

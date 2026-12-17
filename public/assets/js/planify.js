@@ -24,6 +24,30 @@ const tasks = [
 
 const TASK_API = '../controllers/TaskController.php';
 
+let CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+function setCsrfToken(token) {
+  if (typeof token === 'string' && token.trim() !== '') {
+    CSRF_TOKEN = token.trim();
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) meta.setAttribute('content', CSRF_TOKEN);
+  }
+}
+function csrfHeaders(extra = {}) {
+  return CSRF_TOKEN ? { ...extra, 'X-CSRF-Token': CSRF_TOKEN } : { ...extra };
+}
+function submitLogout() {
+  const f = document.createElement('form');
+  f.method = 'POST';
+  f.action = 'logout.php';
+  const input = document.createElement('input');
+  input.type = 'hidden';
+  input.name = 'csrf_token';
+  input.value = CSRF_TOKEN;
+  f.appendChild(input);
+  document.body.appendChild(f);
+  f.submit();
+}
+
 function toDatabaseStatus(status) {
   return {
     'To do': 'pending',
@@ -71,9 +95,9 @@ async function taskApi(action, values = {}) {
   const response = await fetch(TASK_API, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: {
+    headers: csrfHeaders({
       'Content-Type': 'application/x-www-form-urlencoded'
-    },
+    }),
     body
   });
 
@@ -276,6 +300,9 @@ async function checkSessionStatus() {
         }
 
         const data = await response.json();
+        if (data && data.csrfToken) {
+            setCsrfToken(data.csrfToken);
+        }
 
         if (data.authenticated) {
             console.log('Logged-in user:', data.user);
@@ -441,7 +468,7 @@ function renderDashboardTasks(){
   /* auto-ranked "Up next" queue: overdue first, then due date × priority */
   const queue=CORE.rankTasks(tasks,TODAY).slice(0,5);
   list.innerHTML=queue.length
-    ? queue.map(({task,reason})=>`<div class="task-row"><button class="task-check ${task.status==='Completed'?'checked':''}" data-complete="${task.id}" aria-label="Toggle ${task.title}"></button><div class="task-info"><strong>${task.title}</strong><small>${reason} · ${task.category}${task.repeat?' · weekly':''}</small></div><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div>`).join('')
+    ? queue.map(({task,reason})=>`<div class="task-row"><button class="task-check ${task.status==='Completed'?'checked':''}" data-complete="${task.id}" aria-label="Toggle ${escapeHTML(task.title)}"></button><div class="task-info"><strong>${escapeHTML(task.title)}</strong><small>${escapeHTML(reason)} · ${escapeHTML(task.category)}${task.repeat?' · weekly':''}</small></div><span class="priority-pill ${priorityClass(task.priority)}" title="${escapeHTML(task.priority)} priority">${CORE.priorityChip(task.priority)}</span></div>`).join('')
     : `<p style="color:var(--muted);font-size:.74rem;text-align:center;padding:20px 0;margin:0">Nothing due — you’re all caught up.</p>`;
   document.querySelector('#task-count').textContent=tasks.filter(t=>t.status!=='Completed').length;
   // live dashboard — metrics, notifications and agenda all read the real data
@@ -655,7 +682,7 @@ function renderInsights(){
   const slippedList=document.querySelector('#review-slipped-list');
   if(slippedList){
     slippedList.innerHTML=review.slipped.length
-      ? review.slipped.slice(0,6).map(s=>`<li><strong>${s.title}</strong><small>${s.daysOverdue}d overdue</small></li>`).join('')
+      ? review.slipped.slice(0,6).map(s=>`<li><strong>${escapeHTML(s.title)}</strong><small>${s.daysOverdue}d overdue</small></li>`).join('')
       : '<li class="slip-empty">Nothing overdue — nice week.</li>';
   }
   renderSidebarCard(review);
@@ -743,10 +770,10 @@ function renderDashboardTimeline(){
     const [h,mi]=m.time.split(':').map(Number);
     const end=new Date(2000,0,1,h,mi+45);
     const endLabel=`${String(end.getHours()).padStart(2,'0')}:${String(end.getMinutes()).padStart(2,'0')}`;
-    rows.push(`<div class="time-row"><time>${m.time}</time><div class="event ${m.tone==='orange'?'orange-event':'violet-event'}"><small>${m.time} — ${endLabel}</small><strong>${m.title}</strong><span>with ${m.with}</span></div></div>`);
+    rows.push(`<div class="time-row"><time>${escapeHTML(m.time)}</time><div class="event ${m.tone==='orange'?'orange-event':'violet-event'}"><small>${escapeHTML(m.time)} — ${escapeHTML(endLabel)}</small><strong>${escapeHTML(m.title)}</strong><span>with ${escapeHTML(m.with)}</span></div></div>`);
   });
   tasks.filter(t=>t.deadline===day&&t.status!=='Completed').forEach(t=>{
-    rows.push(`<div class="time-row allday"><time></time><div class="event green-event"><small>All day · deadline</small><strong>${t.title}</strong><span>${t.priority} priority · ${t.category}</span></div></div>`);
+    rows.push(`<div class="time-row allday"><time></time><div class="event green-event"><small>All day · deadline</small><strong>${escapeHTML(t.title)}</strong><span>${escapeHTML(t.priority)} priority · ${escapeHTML(t.category)}</span></div></div>`);
   });
   if(rows.length){timeline.innerHTML=rows.join('');return;}
   // empty day — say so for the selected date and offer to fill it
@@ -811,7 +838,7 @@ function renderNotifications(){
   if(!list)return;
   const items=notificationItems();
   if(items.length){
-    list.innerHTML=items.map(i=>`<div class="notif-item"><span class="notif-ico ${i.tone}"><svg class="ico" aria-hidden="true"><use href="${i.icon}"/></svg></span><div><strong>${i.title}</strong><small>${i.sub}</small></div></div>`).join('');
+    list.innerHTML=items.map(i=>`<div class="notif-item"><span class="notif-ico ${escapeHTML(i.tone)}"><svg class="ico" aria-hidden="true"><use href="${escapeHTML(i.icon)}"/></svg></span><div><strong>${escapeHTML(i.title)}</strong><small>${escapeHTML(i.sub)}</small></div></div>`).join('');
   }else{
     list.innerHTML='<div class="notif-empty"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><strong>You’re all caught up</strong><p>Nothing needs your attention right now.</p></div>';
   }
@@ -903,7 +930,7 @@ function createTaskOnServer(task){
   if(!isSignedIn())return Promise.resolve(null);
   const sentStatus=task.status;
   task.serverPending=true;
-  task._create=fetch('tasks.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+  task._create=fetch('tasks.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({
     action:'create',title:task.title,description:task.description,deadline:task.deadline,
     priority:task.priority,status:sentStatus,category:task.category,repeat:!!task.repeat
   })}).then(async res=>{
@@ -938,7 +965,7 @@ function createTaskOnServer(task){
 async function saveTaskStatus(task,status){
   if(!isSignedIn()||task.serverPending)return;
   try{
-    const res=await fetch('tasks.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status',id:task.id,status})});
+    const res=await fetch('tasks.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({action:'status',id:task.id,status})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok||!data.success)throw new Error(data.message||'save failed');
   }catch(err){
@@ -957,7 +984,7 @@ async function deleteTaskOnServer(task){
     if(!id)return;
   }
   try{
-    await fetch('tasks.php',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+    await fetch('tasks.php',{method:'DELETE',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id})});
   }catch(err){/* the next loadTasks() re-syncs the board */}
 }
 
@@ -1533,7 +1560,7 @@ function holdToConfirm({title,message,confirmLabel='Hold to confirm'}){
     const wrap=document.createElement('div');
     wrap.className='modal';
     wrap.id='hold-modal';
-    wrap.innerHTML=`<div class="modal-backdrop"></div><section class="modal-card compact-modal" role="alertdialog" aria-modal="true" aria-labelledby="hold-modal-title"><div class="modal-head"><div><p class="eyebrow">Careful</p><h2 id="hold-modal-title">${title}</h2></div><button data-hold-cancel aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><p class="hold-note">${message}</p><button type="button" class="hold-button" aria-label="${confirmLabel} — press and hold"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">${confirmLabel}</span></button><div class="modal-actions"><button type="button" class="secondary-button" data-hold-cancel>Cancel</button></div></section>`;
+    wrap.innerHTML=`<div class="modal-backdrop"></div><section class="modal-card compact-modal" role="alertdialog" aria-modal="true" aria-labelledby="hold-modal-title"><div class="modal-head"><div><p class="eyebrow">Careful</p><h2 id="hold-modal-title">${escapeHTML(title)}</h2></div><button data-hold-cancel aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><p class="hold-note">${escapeHTML(message)}</p><button type="button" class="hold-button" aria-label="${escapeHTML(confirmLabel)} — press and hold"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">${escapeHTML(confirmLabel)}</span></button><div class="modal-actions"><button type="button" class="secondary-button" data-hold-cancel>Cancel</button></div></section>`;
     document.body.appendChild(wrap);
     document.body.style.overflow='hidden';
     const fill=wrap.querySelector('.hold-fill');
@@ -1598,9 +1625,10 @@ function askPrompt({eyebrow='Planify',title,message='',hint='',onOpen=null,label
     if(field==='select'){
       control=`<select id="${inputId}">${(options||[]).map(o=>`<option value="${escapeHTML(String(o.value))}"${String(o.value)===String(value)?' selected':''}>${escapeHTML(String(o.label))}</option>`).join('')}</select>`;
     }else{
-      const type=field==='number'?'number':'text';
+      const type=field==='number'?'number':(field==='password'?'password':'text');
       const bounds=(min!==null?` min="${min}"`:'')+(max!==null?` max="${max}"`:'');
-      control=`<input id="${inputId}" type="${type}" value="${escapeHTML(String(value))}" placeholder="${escapeHTML(placeholder)}" autocomplete="off"${bounds}${field==='number'?' inputmode="numeric"':''}>`;
+      const autoAttr=field==='password'?'current-password':'off';
+      control=`<input id="${inputId}" type="${type}" value="${escapeHTML(String(value))}" placeholder="${escapeHTML(placeholder)}" autocomplete="${autoAttr}"${bounds}${field==='number'?' inputmode="numeric"':''}>`;
     }
     const hintHtml=(hint||typeof onOpen==='function')?`<p class="field-hint" data-ask-hint style="margin:0 0 14px;line-height:1.5"${hint?'':' hidden'}>${escapeHTML(hint)}</p>`:'';
     wrap.innerHTML=`<div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="ask-modal-title"><div class="modal-head"><div><p class="eyebrow">${escapeHTML(eyebrow)}</p><h2 id="ask-modal-title">${escapeHTML(title)}</h2></div><button type="button" data-ask-cancel aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>${message?`<p class="hold-note">${escapeHTML(message)}</p>`:''}${hintHtml}<form id="ask-form"><label>${escapeHTML(label)}${control}</label><div class="modal-actions"><button type="button" class="secondary-button" data-ask-cancel>Cancel</button><button type="submit" class="primary-button">${escapeHTML(confirmLabel)}</button></div></form></section>`;
@@ -1789,7 +1817,7 @@ function buildCalendar(){
   grid.innerHTML=cells.map(c=>{
     if(c.muted)return `<div class="month-day muted"><span class="day-number">${c.n}</span></div>`;
     const dayEvents=(events[c.iso]||[]).sort((a,b)=>(a.time||'zz').localeCompare(b.time||'zz'));
-    const chips=dayEvents.slice(0,2).map(ev=>`<span class="calendar-event ${ev.kind}">${ev.label}</span>`).join('');
+    const chips=dayEvents.slice(0,2).map(ev=>`<span class="calendar-event ${ev.kind}">${escapeHTML(ev.label)}</span>`).join('');
     const more=dayEvents.length>2?`<span class="calendar-event more">+${dayEvents.length-2} more</span>`:'';
     const longDate=new Date(`${c.iso}T12:00:00`).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
     return `<div class="month-day ${c.iso===TODAY?'today':''} ${c.iso===calSelected?'selected':''}" data-date="${c.iso}" role="button" tabindex="0"><span class="sr-only">${longDate}</span><span class="day-number">${c.n}</span>${chips}${more}</div>`;
@@ -1815,7 +1843,7 @@ function renderAgenda(){
     box.innerHTML=`<div class="agenda-empty"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><strong>Nothing scheduled</strong><p>A clear day — enjoy it or plan something new.</p></div>`;
     return;
   }
-  box.innerHTML=items.map(ev=>`<div class="agenda-item ${ev.kind==='task'?'task-agenda':(ev.tone==='orange'?'orange-event':'violet-event')}">${ev.time?`<time>${ev.time}</time>`:'<time>·</time>'}<div><strong>${ev.label}</strong><small>${ev.sub}</small></div></div>`).join('');
+  box.innerHTML=items.map(ev=>`<div class="agenda-item ${ev.kind==='task'?'task-agenda':(ev.tone==='orange'?'orange-event':'violet-event')}">${ev.time?`<time>${escapeHTML(ev.time)}</time>`:'<time>·</time>'}<div><strong>${escapeHTML(ev.label)}</strong><small>${escapeHTML(ev.sub)}</small></div></div>`).join('');
 }
 
 // delegated so the buttons exist in both the month panel and the week header
@@ -1897,7 +1925,7 @@ function renderWeek(){
   }).join('')}</div>`;
   const allday=`<div class="week-allday"><div class="week-gutter">all day</div>${isos.map(iso=>{
     const items=(byDate[iso]||[]).filter(e=>e.kind==='task');
-    return `<div class="week-allday-cell">${items.map(t=>`<span class="calendar-event task">${t.label}</span>`).join('')}</div>`;
+    return `<div class="week-allday-cell">${items.map(t=>`<span class="calendar-event task">${escapeHTML(t.label)}</span>`).join('')}</div>`;
   }).join('')}</div>`;
   const times=`<div class="week-times">${Array.from({length:H1-H0},(_,i)=>`<span style="top:${i*HRS}px">${String(H0+i).padStart(2,'0')}:00</span>`).join('')}</div>`;
   const cols=isos.map(iso=>{
@@ -1905,7 +1933,7 @@ function renderWeek(){
       const [hh,mm]=m.time.split(':').map(Number);
       if(hh<H0||hh>=H1)return '';
       const top=(hh-H0)*HRS+Math.round(mm/60*HRS);
-      return `<div class="week-event ${m.tone==='orange'?'orange':''}" style="top:${top}px"><strong>${m.label}</strong><small>${m.time} · with ${m.with}</small></div>`;
+      return `<div class="week-event ${m.tone==='orange'?'orange':''}" style="top:${top}px"><strong>${escapeHTML(m.label)}</strong><small>${escapeHTML(m.time)} · with ${escapeHTML(m.with)}</small></div>`;
     }).join('');
     return `<div class="week-col ${iso===TODAY?'today-col':''}">${evs}</div>`;
   }).join('');
@@ -1987,7 +2015,7 @@ async function subscribeICS(){
     if(!res.ok||!data.success)throw new Error(data.message||'read failed');
     let url=data.ics&&data.ics.url;
     if(!url){
-      res=await fetch('prefs.php',{method:'POST',headers:{'Content-Type':'application/json'},
+      res=await fetch('prefs.php',{method:'POST',headers:csrfHeaders({'Content-Type':'application/json'}),
         body:JSON.stringify({action:'ics',op:'create'}),credentials:'same-origin'});
       data=await res.json().catch(()=>({}));
       if(!res.ok||!data.success)throw new Error(data.message||'create failed');
@@ -2344,9 +2372,9 @@ function restoreAvailabilitySlot(slot, prev){
 
 async function availabilityApi(method = 'GET', payload = null, query = ''){
   const opts = { method, credentials: 'same-origin' };
-  if(payload !== null && method !== 'GET'){
-    opts.headers = { 'Content-Type': 'application/json' };
-    opts.body = JSON.stringify(payload);
+  if(method !== 'GET'){
+    opts.headers = csrfHeaders(payload !== null ? { 'Content-Type': 'application/json' } : {});
+    if(payload !== null) opts.body = JSON.stringify(payload);
   }
   const res = await fetch(`${AVAILABILITY_API}${query}`, opts);
   const data = await res.json().catch(() => ({}));
@@ -2988,8 +3016,9 @@ function profileFormData(){
 function setAvatarImage(dataUrl){
   const avatar=document.querySelector('#profile-avatar');
   if(!avatar)return;
-  if(dataUrl){
-    avatar.style.backgroundImage=`url(${dataUrl})`;
+  const safeUrl=typeof dataUrl==='string'&&/^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)?dataUrl:'';
+  if(safeUrl){
+    avatar.style.backgroundImage=`url("${safeUrl}")`;
     avatar.textContent='';
   }else{
     avatar.style.backgroundImage='';
@@ -3022,7 +3051,10 @@ function applyProfileToForm(p){
   set('role',p.role||'');
   buildTimezones(p.timezone||'Africa/Casablanca');
   applyBannerStyle(p.banner_style||'aurora');
-  applyBannerImage(p.banner||null);
+  const bannerUid=p.id||(AUTH.user&&AUTH.user.id);
+  const customBanner=p.banner_path&&bannerUid?`banner.php?u=${encodeURIComponent(String(bannerUid))}&v=${encodeURIComponent(String(p.banner_path))}`:null;
+  applyCustomBanner(customBanner);
+  applyBannerImage(customBanner?null:(p.banner||null));
   syncRoleUI();
   set('bio',p.bio||'');
   set('pronouns',p.pronouns||'');
@@ -3080,7 +3112,7 @@ settingsForm.addEventListener('submit',async e=>{
   const saveBtn=settingsForm.querySelector('.form-actions .primary-button');
   setButtonLabel(saveBtn,'Saving…');
   try{
-    const res=await fetch('../controllers/UserController.php',{method:'POST',body:profileFormData()});
+    const res=await fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:profileFormData()});
     const data=await res.json().catch(()=>({}));
     if(res.status===401){AUTH.authenticated=false;document.documentElement.dataset.auth='guest';syncUserMenu();setButtonLabel(saveBtn,'Sign in again',1800);showToast('Your session expired — sign in again');return;}
     if(!res.ok){setButtonLabel(saveBtn,'Not saved',1800);showToast(data.message||'Could not save your profile');return;}
@@ -3214,7 +3246,7 @@ document.querySelector('#photo-apply').addEventListener('click',async()=>{
   try{
     const avatarForm=new FormData();
     avatarForm.append('avatar',baked);
-    const res=await fetch('../controllers/UserController.php',{method:'POST',body:avatarForm});
+    const res=await fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:avatarForm});
     const data=await res.json().catch(()=>({}));
     if(!res.ok){showToast(data.message||'Photo could not be saved');return;}
     if(data.user)AUTH.profile=data.user;
@@ -3251,8 +3283,18 @@ if(userMenuBtn){
       userMenu.hidden=true;
       userMenuBtn.setAttribute('aria-expanded','false');
       if(btn.dataset.userAction==='settings'){location.hash='settings';}
-      else{location.href=AUTH.authenticated?'logout.php':'login.php';}
+      else if(AUTH.authenticated){submitLogout();}
+      else{location.href='login.php';}
     });
+  });
+}
+const sidebarLogoutBtn=document.querySelector('#logout-button');
+if(sidebarLogoutBtn){
+  sidebarLogoutBtn.addEventListener('click',e=>{
+    if(AUTH.authenticated){
+      e.preventDefault();
+      submitLogout();
+    }
   });
 }
 
@@ -3270,7 +3312,7 @@ document.querySelectorAll('#role-choices .role-choice').forEach(btn=>{
     try{
       const roleForm=new FormData();
       roleForm.append('role',role);
-      const res=await fetch('../controllers/UserController.php',{method:'POST',body:roleForm});
+      const res=await fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:roleForm});
       const data=await res.json().catch(()=>({}));
       if(!res.ok){showToast(data.message||'Could not save your role');return;}
       const profile=data.user||{};
@@ -3347,6 +3389,7 @@ checkSessionStatus().then(state=>{
     syncUserMenu();
     syncRoleUI();
     loadProfile();
+    loadOAuthLinks();
     loadOffers();
     loadBookings();
     loadConversations();
@@ -3359,6 +3402,8 @@ checkSessionStatus().then(state=>{
   }else{
     document.documentElement.dataset.auth='guest';
     document.documentElement.dataset.role='guest';
+    const oauthPanel=document.querySelector('#oauth-links-panel');
+    if(oauthPanel)oauthPanel.hidden=true;
     syncUserMenu();
     syncRoleUI();
     loadOffers();
@@ -3442,7 +3487,7 @@ if(roleSelectEl){
     try{
       const roleForm=new FormData();
       roleForm.append('role',role);
-      const res=await fetch('../controllers/UserController.php',{method:'POST',body:roleForm});
+      const res=await fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:roleForm});
       const data=await res.json().catch(()=>({}));
       if(!res.ok){showToast(data.message||'Could not save your role');syncRoleUI();return;}
       const profile=data.user||{};
@@ -3481,7 +3526,7 @@ const PREF_NAME_KEYS={ 'notif-booking':'booking','notif-reminders':'reminders',
 async function saveEmailPrefs(patch){
   if(!isSignedIn())return null;
   try{
-    const res=await fetch('prefs.php',{method:'POST',headers:{'Content-Type':'application/json'},
+    const res=await fetch('prefs.php',{method:'POST',headers:csrfHeaders({'Content-Type':'application/json'}),
       body:JSON.stringify({action:'save',...patch}),credentials:'same-origin'});
     const data=await res.json().catch(()=>({}));
     if(!res.ok||!data.success)throw new Error(data.message||'save failed');
@@ -4432,7 +4477,7 @@ function openFocusSession(){
   const list=document.querySelector('#fs-task-list');
   const openTasks=tasks.filter(t=>t.status!=='Completed').slice(0,4);
   list.innerHTML=`<button type="button" class="fs-choice${fsTaskId===0?' active':''}" data-task="0" role="radio" aria-checked="${fsTaskId===0}">Just the timer</button>`+
-    openTasks.map(t=>`<button type="button" class="fs-choice${fsTaskId===t.id?' active':''}" data-task="${t.id}" role="radio" aria-checked="${fsTaskId===t.id}">${t.title}</button>`).join('');
+    openTasks.map(t=>`<button type="button" class="fs-choice${fsTaskId===t.id?' active':''}" data-task="${t.id}" role="radio" aria-checked="${fsTaskId===t.id}">${escapeHTML(t.title)}</button>`).join('');
   openModal('#focus-session-modal');
 }
 document.querySelector('#focus-session-button').addEventListener('click',openFocusSession);
@@ -4663,9 +4708,9 @@ function renderPalette(){
   }
   let lastGroup='';
   paletteResults.innerHTML=paletteItems.map((item,i)=>{
-    const group=item.group!==lastGroup?`<div class="palette-group">${item.group}</div>`:'';
+    const group=item.group!==lastGroup?`<div class="palette-group">${escapeHTML(item.group)}</div>`:'';
     lastGroup=item.group;
-    return `${group}<button type="button" class="palette-item" role="option" data-palette-index="${i}" aria-selected="${i===paletteIndex}"><svg class="ico" aria-hidden="true"><use href="${item.icon}"/></svg><span>${item.label}</span>${item.hint?`<small>${item.hint}</small>`:''}</button>`;
+    return `${group}<button type="button" class="palette-item" role="option" data-palette-index="${i}" aria-selected="${i===paletteIndex}"><svg class="ico" aria-hidden="true"><use href="${escapeHTML(item.icon)}"/></svg><span>${escapeHTML(item.label)}</span>${item.hint?`<small>${escapeHTML(item.hint)}</small>`:''}</button>`;
   }).join('');
 }
 function setPaletteIndex(i){
@@ -4849,9 +4894,9 @@ function initIntro(){
   const legalTitle=intro.querySelector('#legal-title');
   const legalBody=intro.querySelector('#legal-body');
   const LEGAL={
-    privacy:'<p>Planify keeps everything on the machine it runs on. Accounts, tasks, appointments and availability live in a local MySQL database — nothing is sent to third parties, and there are no analytics, ad trackers or external APIs.</p><p>Passwords are stored as bcrypt hashes through PHP&rsquo;s password_hash and never in plain text. Your name, university and phone number stay in the same local database.</p>',
-    terms:'<p>Planify is provided as-is for planning your own studies, work and appointments. You are responsible for the tasks, messages and availability you publish, and for keeping your sign-in details to yourself.</p><p>Accounts that misuse the platform — harassment in chat, fake offers or attempts to disrupt the service — can be moderated by creators. These terms may change as the app evolves.</p>',
-    cookies:'<p>Planify sets one session cookie (PHPSESSID) to keep you signed in. No advertising or tracking cookies are ever set.</p><p>Your display preferences — theme, accent, density, text size and design version — are stored in your browser&rsquo;s localStorage on this device.</p>'
+    privacy:'<p>Planify stores your account, tasks, appointments, availability and uploaded banners in its database and private server storage. Passwords are stored only as bcrypt hashes and never in plain text.</p><p>If you choose to sign in or register with Google or Microsoft, Planify uses OpenID Connect strictly to verify your identity (name, email and provider subject ID) and never stores provider access or refresh tokens. Read the full <a href="privacy.php">Privacy Policy</a>.</p>',
+    terms:'<p>Planify is provided for planning your studies, work and appointments. You are responsible for the tasks, messages, uploaded banners and availability you publish, and for keeping your sign-in details secure.</p><p>Accounts that misuse the platform — harassment in chat, fake offers or attempts to disrupt the service — can be moderated by creators. Read the full <a href="terms.php">Terms of Service</a>.</p>',
+    cookies:'<p>Planify sets one essential session cookie (PHPSESSID) to keep you signed in and protect against CSRF. No advertising or tracking cookies are ever set.</p><p>Your display preferences — theme, accent, density, text size and design version — are stored in your browser&rsquo;s localStorage on this device.</p>'
   };
   let legalReturn=null;
   function closeLegal(){
@@ -5025,7 +5070,7 @@ if(offerForm){
       status:document.querySelector('#offer-draft').checked?'draft':'published'
     };
     try{
-      const res=await fetch('services.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const res=await fetch('services.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)});
       const data=await res.json().catch(()=>({}));
       if(!res.ok){showToast(data.message||'Could not save the offer');return;}
       closeModals();
@@ -5052,7 +5097,7 @@ if(offerGrid){
       });
       if(!ok)return;
       try{
-        const res=await fetch('services.php',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(rm.dataset.offerRemove)})});
+        const res=await fetch('services.php',{method:'DELETE',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id:Number(rm.dataset.offerRemove)})});
         const data=await res.json().catch(()=>({}));
         if(!res.ok){showToast(data.message||'Could not remove the offer');return;}
         showToast('Offer removed');loadOffers();
@@ -5065,7 +5110,7 @@ if(offerGrid){
 
 async function setStatusOffer(id,status,msg){
   try{
-    const res=await fetch('services.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:Number(id),status})});
+    const res=await fetch('services.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id:Number(id),status})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok){showToast(data.message||'Could not update the offer');return;}
     showToast(msg);loadOffers();
@@ -5153,9 +5198,9 @@ const APPOINTMENT_API='../controllers/AppointmentController.php';
 
 async function appointmentApi(method='GET',payload=null,query=''){
   const opts={method,credentials:'same-origin'};
-  if(payload!==null){
-    opts.headers={'Content-Type':'application/json'};
-    opts.body=JSON.stringify(payload);
+  if(method!=='GET'){
+    opts.headers=csrfHeaders(payload!==null?{'Content-Type':'application/json'}:{});
+    if(payload!==null)opts.body=JSON.stringify(payload);
   }
   const res=await fetch(APPOINTMENT_API+query,opts);
   const data=await res.json().catch(()=>({}));
@@ -5240,7 +5285,7 @@ function apptRow(a){
       <strong>${escapeHTML(a.title)}</strong>
       <small>${escapeHTML(other)} · ${escapeHTML(whenText)} · ${money(a.price)}</small>
     </div>
-    <span class="appt-status ${st.cls}">${st.label}</span>
+    <span class="appt-status ${st.cls}">${escapeHTML(st.label)}</span>
     ${buttons?`<div class="appt-actions">${buttons}</div>`:''}
   </div>`;
 }
@@ -5377,7 +5422,7 @@ async function reviewMeeting(serviceId){
 
 async function submitRating(serviceId,score,comment=''){
   try{
-    const res=await fetch('ratings.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({serviceId:Number(serviceId),score,comment})});
+    const res=await fetch('ratings.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({serviceId:Number(serviceId),score,comment})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok){showToast(data.message||'Could not save your review');return;}
     RATED.set(Number(serviceId),score);
@@ -5387,6 +5432,7 @@ async function submitRating(serviceId,score,comment=''){
     // The rating may have changed this account's role.
     try{
       const st=await fetch('session-status.php',{credentials:'same-origin'}).then(r=>r.json());
+      if(st && st.csrfToken)setCsrfToken(st.csrfToken);
       if(st.authenticated){
         AUTH.role=st.role;AUTH.roleKey=st.roleKey;AUTH.permissions=st.permissions;
         document.documentElement.dataset.role=st.roleKey;
@@ -5500,7 +5546,7 @@ if(chatCompose){
     if(!body||!activeThread)return;
     input.value='';
     try{
-      const res=await fetch('messages.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:activeThread,body})});
+      const res=await fetch('messages.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({to:activeThread,body})});
       const data=await res.json().catch(()=>({}));
       if(!res.ok){showToast(data.message||'Could not send');return;}
       loadThread(activeThread);
@@ -5634,7 +5680,7 @@ if(modRows){
     if(!payload)return;
 
     try{
-      const res=await fetch('moderation.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const res=await fetch('moderation.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)});
       const data=await res.json().catch(()=>({}));
       if(!res.ok){showToast(data.message||'Action failed');return;}
       showToast(`${kind.charAt(0).toUpperCase()+kind.slice(1)} applied`);
@@ -5719,7 +5765,7 @@ async function loadTraffic(){
 }
 
 /* ============================================================
-   ANIMATED PROFILE BANNER — picked in Settings, saved with the profile
+   ANIMATED PROFILE BANNER + CUSTOM BANNER UPLOAD
    ============================================================ */
 function applyBannerStyle(style){
   const banner=document.querySelector('#profile-banner');
@@ -5733,12 +5779,35 @@ function applyBannerStyle(style){
   }
 }
 
+function applyCustomBanner(url){
+  const banner=document.querySelector('#profile-banner');
+  const img=document.querySelector('#profile-banner-img');
+  const removeBtn=document.querySelector('#remove-banner');
+  if(!banner||!img)return;
+  const safeUrl=(typeof url==='string'&&/^banner\.php\?u=\d+&v=[A-Za-z0-9._%-]+$/.test(url))?url:'';
+  if(safeUrl){
+    img.src=safeUrl;
+    img.hidden=false;
+    banner.classList.add('has-custom');
+    if(removeBtn)removeBtn.hidden=false;
+  }else{
+    img.removeAttribute('src');
+    img.hidden=true;
+    banner.classList.remove('has-custom');
+    if(removeBtn)removeBtn.hidden=true;
+  }
+}
+
 const bannerChoices=document.querySelector('#banner-choices');
 if(bannerChoices){
   bannerChoices.addEventListener('click',e=>{
     const b=e.target.closest('[data-banner]');
     if(!b)return;
     applyBannerStyle(b.dataset.banner);
+    const banner=document.querySelector('#profile-banner');
+    if(banner&&banner.classList.contains('has-custom')){
+      showToast('Theme selected — click "Remove custom banner" to show animated themes');
+    }
   });
 }
 
@@ -5765,7 +5834,7 @@ function applyBannerImage(dataUrl){
 function postBannerImage(value,message){
   const fd=new FormData();
   fd.set('banner',value);
-  return fetch('../controllers/UserController.php',{method:'POST',body:fd})
+  return fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:fd})
     .then(r=>r.json().then(d=>({ok:r.ok,d})))
     .then(({ok,d})=>{
       if(!ok){showToast(d.message||'Cover image could not be saved');return;}
@@ -5846,6 +5915,269 @@ if(dbToggle&&dbMessageInput){
   });
 }
 renderDashBanner();
+(function initCustomBannerUpload(){
+  const uploadBtn=document.querySelector('#upload-banner');
+  const removeBtn=document.querySelector('#remove-banner');
+  const input=document.querySelector('#banner-input');
+  const previewImg=document.querySelector('#banner-preview-img');
+  const previewMeta=document.querySelector('#banner-preview-meta');
+  const applyBtn=document.querySelector('#banner-apply');
+  if(!uploadBtn||!input||!previewImg||!applyBtn)return;
+
+  let pendingFile=null;
+  let pendingObjectUrl=null;
+  let busy=false;
+
+  const clearPending=()=>{
+    pendingFile=null;
+    if(pendingObjectUrl){URL.revokeObjectURL(pendingObjectUrl);pendingObjectUrl=null;}
+    previewImg.removeAttribute('src');
+    if(previewMeta)previewMeta.textContent='';
+    input.value='';
+  };
+
+  uploadBtn.addEventListener('click',()=>{
+    if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
+    input.click();
+  });
+
+  input.addEventListener('change',()=>{
+    const file=input.files&&input.files[0];
+    if(!file)return;
+    if(file.type==='image/gif'||/\.gif$/i.test(file.name)){
+      showToast('Animated GIF banners are not yet enabled on this server. Please upload a static JPG, PNG or WebP.');
+      input.value='';
+      return;
+    }
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
+      showToast('Please select a static JPG, PNG or WebP image');
+      input.value='';
+      return;
+    }
+    if(file.size>3*1024*1024){
+      showToast('Banner image must be 3 MB or smaller');
+      input.value='';
+      return;
+    }
+    if(pendingObjectUrl){URL.revokeObjectURL(pendingObjectUrl);pendingObjectUrl=null;}
+    const objUrl=URL.createObjectURL(file);
+    const probe=new Image();
+    probe.onload=()=>{
+      if(probe.naturalWidth<600||probe.naturalHeight<150){
+        URL.revokeObjectURL(objUrl);
+        showToast('Banner is too small — minimum size is 600×150 pixels');
+        input.value='';
+        return;
+      }
+      if(probe.naturalWidth>3840||probe.naturalHeight>2160){
+        URL.revokeObjectURL(objUrl);
+        showToast('Banner dimensions exceed 3840×2160 pixels');
+        input.value='';
+        return;
+      }
+      pendingFile=file;
+      pendingObjectUrl=objUrl;
+      input.value='';
+      previewImg.src=objUrl;
+      if(previewMeta){
+        const kb=Math.max(1,Math.round(file.size/1024));
+        previewMeta.textContent=`${probe.naturalWidth}×${probe.naturalHeight} px · ${kb} KB — click Save banner to apply.`;
+      }
+      openModal('#banner-modal');
+    };
+    probe.onerror=()=>{
+      URL.revokeObjectURL(objUrl);
+      showToast('That banner image could not be read');
+      input.value='';
+    };
+    probe.src=objUrl;
+  });
+
+  applyBtn.addEventListener('click',async()=>{
+    if(!pendingFile||busy)return;
+    if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');closeModals();clearPending();return;}
+    busy=true;
+    applyBtn.disabled=true;
+    applyBtn.textContent='Uploading…';
+    try{
+      const fd=new FormData();
+      fd.append('banner',pendingFile);
+      const res=await fetch('../controllers/BannerController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:fd});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){
+        showToast(data.message||'Could not save custom banner');
+        return;
+      }
+      if(AUTH.profile)AUTH.profile.banner_path=data.banner_path||null;
+      applyCustomBanner(data.bannerUrl||null);
+      closeModals();
+      clearPending();
+      showToast(data.message||'Custom banner saved');
+    }catch(err){
+      showToast('Could not reach the server to upload your banner');
+    }finally{
+      busy=false;
+      applyBtn.disabled=false;
+      applyBtn.textContent='Save banner';
+    }
+  });
+
+  if(removeBtn){
+    removeBtn.addEventListener('click',async()=>{
+      if(busy)return;
+      if(!AUTH.authenticated){showToast('Sign in to manage your banner');return;}
+      const ok=await holdToConfirm({
+        title:'Remove custom banner?',
+        message:'Your uploaded banner image will be deleted and your profile will return to your selected animated theme.',
+        confirmLabel:'Hold to remove'
+      });
+      if(!ok)return;
+      busy=true;
+      removeBtn.disabled=true;
+      try{
+        const res=await fetch('../controllers/BannerController.php',{method:'DELETE',credentials:'same-origin',headers:csrfHeaders()});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok||!data.success){
+          showToast(data.message||'Could not remove custom banner');
+          return;
+        }
+        if(AUTH.profile)AUTH.profile.banner_path=null;
+        applyCustomBanner(null);
+        showToast(data.message||'Custom banner removed');
+      }catch(err){
+        showToast('Could not reach the server');
+      }finally{
+        busy=false;
+        removeBtn.disabled=false;
+      }
+    });
+  }
+})();
+
+/* ============================================================
+   CONNECTED OAUTH ACCOUNTS (Settings -> Security)
+   ============================================================ */
+let oauthLinkState={schemaReady:false,hasPassword:true,linked:[],providers:{}};
+
+async function loadOAuthLinks(){
+  const panel=document.querySelector('#oauth-links-panel');
+  const list=document.querySelector('#oauth-links-list');
+  const note=document.querySelector('#oauth-links-note');
+  if(!panel||!list||!AUTH.authenticated)return;
+  panel.hidden=false;
+  try{
+    const res=await fetch('../controllers/OAuthLinkController.php',{credentials:'same-origin'});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){
+      list.innerHTML='<p class="field-hint">Could not load connected sign-in methods right now.</p>';
+      return;
+    }
+    oauthLinkState=data;
+    if(note){
+      note.textContent=data.schemaReady
+        ?(data.hasPassword
+          ?'Link Google or Microsoft to sign in with one click. Linking or unlinking requires confirming your current password.'
+          :'Your account uses external sign-in. You can link a second provider, but you cannot unlink your only active sign-in method.')
+        :'External account linking will activate once the OAuth database migration is applied.';
+    }
+    renderOAuthLinks();
+  }catch(err){
+    list.innerHTML='<p class="field-hint">Could not reach the server.</p>';
+  }
+}
+
+function renderOAuthLinks(){
+  const list=document.querySelector('#oauth-links-list');
+  if(!list)return;
+  const linkedByProvider={};
+  (oauthLinkState.linked||[]).forEach(item=>{linkedByProvider[item.provider]=item;});
+  const providers=['google','microsoft'];
+  list.innerHTML=providers.map(key=>{
+    const meta=(oauthLinkState.providers&&oauthLinkState.providers[key])||{label:key==='google'?'Google':'Microsoft',configured:false};
+    const link=linkedByProvider[key]||null;
+    const sub=link
+      ?`Connected${link.provider_email?' · '+escapeHTML(link.provider_email):''}`
+      :(!oauthLinkState.schemaReady
+        ?'Requires OAuth database migration'
+        :(meta.configured?'Not connected':'Not configured on this server yet'));
+    let btnHtml='';
+    if(link){
+      btnHtml=`<button type="button" class="secondary-button" data-oauth-unlink="${key}">Unlink</button>`;
+    }else{
+      const disabled=(!oauthLinkState.schemaReady||!meta.configured)?' disabled':'';
+      btnHtml=`<button type="button" class="secondary-button" data-oauth-link="${key}"${disabled}>Link ${escapeHTML(meta.label)}</button>`;
+    }
+    return `<div class="oauth-link-row"><div><strong>${escapeHTML(meta.label)}</strong><small>${sub}</small></div><div>${btnHtml}</div></div>`;
+  }).join('');
+}
+
+const oauthLinksListEl=document.querySelector('#oauth-links-list');
+if(oauthLinksListEl){
+  oauthLinksListEl.addEventListener('click',async e=>{
+    const linkBtn=e.target.closest('[data-oauth-link]');
+    const unlinkBtn=e.target.closest('[data-oauth-unlink]');
+    if(!linkBtn&&!unlinkBtn)return;
+    const provider=linkBtn?linkBtn.dataset.oauthLink:unlinkBtn.dataset.oauthUnlink;
+    const action=linkBtn?'start_link':'unlink';
+    const label=provider==='google'?'Google':'Microsoft';
+
+    let currentPassword='';
+    if(oauthLinkState.hasPassword){
+      const entered=await askPrompt({
+        eyebrow:'Security check',
+        title:action==='start_link'?`Link ${label} account`:`Unlink ${label} account`,
+        message:`Enter your current Planify password to confirm ${action==='start_link'?'linking':'unlinking'} ${label}.`,
+        label:'Current password',
+        field:'password',
+        placeholder:'Your current password',
+        confirmLabel:'Confirm'
+      });
+      if(entered===null)return;
+      if(!entered){showToast('Please enter your current password');return;}
+      currentPassword=entered;
+    }else if(action==='unlink'){
+      const confirmed=await holdToConfirm({
+        title:`Unlink ${label}?`,
+        message:`Remove ${label} from your connected sign-in methods?`,
+        confirmLabel:'Hold to unlink'
+      });
+      if(!confirmed)return;
+    }
+
+    const btn=linkBtn||unlinkBtn;
+    btn.disabled=true;
+    try{
+      const res=await fetch('../controllers/OAuthLinkController.php',{
+        method:'POST',
+        credentials:'same-origin',
+        headers:csrfHeaders({'Content-Type':'application/json'}),
+        body:JSON.stringify({action,provider,current_password:currentPassword})
+      });
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){
+        showToast(data.message||'Could not update connected accounts');
+        btn.disabled=false;
+        return;
+      }
+      if(action==='start_link'&&data.redirectUrl){
+        location.href=data.redirectUrl;
+        return;
+      }
+      showToast(data.message||`${label} account unlinked`);
+      await loadOAuthLinks();
+    }catch(err){
+      showToast('Could not reach the server');
+      btn.disabled=false;
+    }
+  });
+}
+
+(function showOAuthFlashToast(){
+  const flash=document.querySelector('#oauth-flash-data');
+  if(!flash)return;
+  const msg=(flash.dataset.message||'').trim();
+  if(msg)setTimeout(()=>showToast(msg),220);
+})();
 /* ============================================================
    LIBRARY PORTS — vanilla versions of components surveyed from
    Magic UI, Spectrum UI and friends. Every autonomous animation

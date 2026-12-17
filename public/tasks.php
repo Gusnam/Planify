@@ -9,14 +9,9 @@
 // member sees the list's cards and may move them between columns, but
 // only the owner's session edits the fields or deletes the card.
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -149,6 +144,7 @@ if ($method === 'GET') {
 if ($method === 'POST') {
     $raw = file_get_contents('php://input');
     $payload = json_decode($raw, true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
     if (!is_array($payload)) {
         fail(400, 'Invalid request body.');
     }
@@ -157,6 +153,7 @@ if ($method === 'POST') {
 
     try {
         $cnx = getCnx();
+        planifyAssertActiveAccountJson($cnx, $userId);
 
         /* ---- create ---- */
         if ($action === 'create') {
@@ -336,6 +333,10 @@ if ($method === 'POST') {
 if ($method === 'DELETE') {
     $raw = file_get_contents('php://input');
     $payload = json_decode($raw, true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
+    if (!is_array($payload)) {
+        fail(400, 'Invalid request body.');
+    }
     $id = (int) ($payload['id'] ?? 0);
     if ($id <= 0) {
         fail(400, 'Missing task id.');
@@ -345,6 +346,7 @@ if ($method === 'DELETE') {
         $cnx = getCnx();
         // Only the owner's session deletes; a member of the shared list
         // gets the same 404 as a stranger, so the API leaks nothing.
+        planifyAssertActiveAccountJson($cnx, $userId);
         $stmt = $cnx->prepare("DELETE FROM tasks WHERE id = ? AND user_id = ? LIMIT 1");
         $stmt->execute([$id, $userId]);
 

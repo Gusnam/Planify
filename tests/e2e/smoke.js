@@ -26,7 +26,7 @@ const check = (name, ok, detail = '') => {
 /* A cookie jar: every response updates the session id we send back. */
 const jar = { cookie: '' };
 
-async function request(method, path, opts = {}) {
+async function send(method, path, opts = {}) {
   // opts.jar lets a check drive a second signed-in account alongside the
   // main session (shared lists need an owner AND a member).
   const j = opts.jar || jar;
@@ -51,6 +51,23 @@ async function request(method, path, opts = {}) {
   const text = await res.text();
   return { status: res.status, text, json: safeJson(text),
            type: res.headers.get('content-type') || '' };
+}
+
+/* CSRF: the security bootstrap rejects state-changing requests without the
+   session token, and sign-in/sign-up rotate it - so a fresh token is read
+   from session-status right before every mutating request. The X-CSRF-Token
+   header satisfies both the form endpoints and the JSON ones. */
+async function request(method, path, opts = {}) {
+  if (method !== 'GET' && opts.csrf !== false) {
+    const st = await send('GET', '/public/session-status.php', { jar: opts.jar });
+    const token = st.json && st.json.csrfToken;
+    if (token) {
+      opts = Object.assign({}, opts, {
+        headers: Object.assign({}, opts.headers, { 'X-CSRF-Token': token })
+      });
+    }
+  }
+  return send(method, path, opts);
 }
 
 function safeJson(text) {
@@ -594,7 +611,7 @@ async function main() {
 
   /* 13. sign out */
   section('13. sign out');
-  await request('GET', '/public/logout.php');
+  await request('POST', '/public/logout.php');
   const after = await request('GET', '/public/session-status.php');
   check('session is cleared', after.json && after.json.authenticated === false, after.text.slice(0, 160));
   check('the private board locks again', (await request('GET', '/public/tasks.php')).status === 401);

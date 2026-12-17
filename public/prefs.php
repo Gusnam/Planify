@@ -5,14 +5,9 @@
 //   POST -> { action: save, ...prefs }          persist the five toggles
 //        -> { action: ics, op: create|revoke }  mint / drop the feed secret
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -66,6 +61,7 @@ if ($method !== 'POST') {
 
 $raw = file_get_contents('php://input');
 $input = json_decode($raw, true);
+planifyRequireCsrfJson(is_array($input) ? $input : null);
 if (!is_array($input)) {
     $input = $_POST;
 }

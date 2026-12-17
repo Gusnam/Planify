@@ -9,14 +9,9 @@
 // re-enabled day restores them), which is what
 // KEY idx_availability_provider_day (provider_id, day_of_week) expects.
 
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'httponly' => true,
-    'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-]);
-session_start();
+require_once __DIR__ . '/../config/security.php';
+planifyStartSession();
+planifySendSecurityHeaders(false);
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -86,6 +81,7 @@ if ($method === 'GET') {
 if ($method === 'POST') {
     $raw = file_get_contents('php://input');
     $payload = json_decode($raw, true);
+    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
     if (!is_array($payload) || !isset($payload['days']) || !is_array($payload['days'])) {
         fail(400, 'Invalid request body.');
     }
@@ -129,6 +125,7 @@ if ($method === 'POST') {
 
     try {
         $cnx = getCnx();
+        planifyAssertActiveAccountJson($cnx, $userId);
         $cnx->beginTransaction();
 
         $del = $cnx->prepare("DELETE FROM provider_availability WHERE provider_id = ?");

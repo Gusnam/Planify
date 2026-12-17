@@ -1,6 +1,10 @@
 # Dependencies
 node_modules/
 package-lock.json
+vendor/
+
+# User uploaded media (stored outside public/)
+storage/uploads/
 
 # Local-only project files
 shots-dark/
@@ -10,6 +14,20 @@ video-teaser/
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+
+# Database backups and temporary exports
+backups/
+*.sql.bak
+*.dump
+planify_backup*.sql
+planify_pre_*.sql
+
+# Temporary files and scratch scripts
+*.tmp
+*.bak
+scratch/
 
 # Logs
 *.log
