@@ -4246,7 +4246,7 @@ function renderOffers(){
         <button type="button" class="secondary-button" data-offer-remove="${o.id}">Remove</button>
       </div>`;
     }else if(!o.mine&&AUTH.authenticated&&AUTH.permissions&&AUTH.permissions.book){
-      actions=`<div class="offer-actions"><button type="button" class="primary-button" data-offer-book="${o.id}">Book · ${money(o.price)}</button></div>`;
+      actions=`<div class="offer-actions"><button type="button" class="primary-button" data-offer-book="${o.id}">Book · ${money(o.price)}</button><button type="button" class="secondary-button" data-offer-message="${o.providerId}" data-service-id="${o.id}"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg> Message</button></div>`;
     }
     return `<article class="offer-card ${draft?'draft':''}">
       <span class="offer-badge ${draft?'draft':'published'}">${draft?'Draft':'Published'}</span>
@@ -4318,8 +4318,12 @@ if(offerGrid){
     const unp=e.target.closest('[data-offer-unpublish]');
     const rm=e.target.closest('[data-offer-remove]');
     const book=e.target.closest('[data-offer-book]');
+    const msgBtn=e.target.closest('[data-offer-message]');
     if(pub)return setStatusOffer(pub.dataset.offerPublish,'published','Offer published');
     if(unp)return setStatusOffer(unp.dataset.offerUnpublish,'draft','Offer moved back to drafts');
+    if(msgBtn&&window.PlanifyChat){
+      return window.PlanifyChat.startWithUser(Number(msgBtn.dataset.offerMessage),{serviceId:Number(msgBtn.dataset.serviceId)||null});
+    }
     if(rm){
       const ok=await holdToConfirm({
         title:'Remove this offer?',
@@ -4448,6 +4452,7 @@ function appointmentFromApi(row,side){
     status:row.status||'pending',
     created:row.date_created_appointment||'',
     other:{
+      id:Number((other.id??(side==='client'?row.provider_id:row.student_id))||0),
       username:other.username||'',
       name:other.name||other.username||''
     },
@@ -4505,6 +4510,9 @@ function apptRow(a){
   if(canRate){
     buttons+=`<button type="button" class="secondary-button" data-appt-rate="${a.serviceId}">Rate</button>`;
   }
+  if(a.other&&a.other.id>0){
+    buttons+=`<button type="button" class="secondary-button" data-appt-message="${a.other.id}" data-booking-id="${a.id}" data-service-id="${a.serviceId}">Message</button>`;
+  }
   return `<div class="appt-row">
     <div class="appt-main">
       <strong>${escapeHTML(a.title)}</strong>
@@ -4540,6 +4548,13 @@ if(bookingsPanel){
     const confirmBtn=e.target.closest('[data-appt-confirm]');
     const cancelBtn=e.target.closest('[data-appt-cancel]');
     const rateBtn=e.target.closest('[data-appt-rate]');
+    const msgBtn=e.target.closest('[data-appt-message]');
+    if(msgBtn&&window.PlanifyChat){
+      return window.PlanifyChat.startWithUser(Number(msgBtn.dataset.apptMessage),{
+        bookingId:Number(msgBtn.dataset.bookingId)||null,
+        serviceId:Number(msgBtn.dataset.serviceId)||null
+      });
+    }
     if(confirmBtn)return apptAction({action:'confirm',id:Number(confirmBtn.dataset.apptConfirm)},'Booking confirmed');
     if(cancelBtn){
       const ok=await holdToConfirm({
@@ -4614,115 +4629,33 @@ async function submitRating(serviceId,score){
 }
 
 /* ============================================================
-   MESSAGES — conversation list, thread, send (messages.php)
+   MESSAGES — Bridge to real-time chat engine (assets/js/chat.js)
    ============================================================ */
-let CONVERSATIONS=[];
-let activeThread=null;
+window.PlanifyApp={
+  getAuth:()=>AUTH,
+  csrfHeaders:(extra)=>csrfHeaders(extra),
+  showToast:(msg,undo)=>showToast(msg,undo),
+  escapeHTML:(s)=>escapeHTML(s),
+  openModal:(id)=>openModal(id),
+  closeModals:()=>closeModals(),
+  holdToConfirm:(opts)=>holdToConfirm(opts),
+  navigateToMessages:()=>{
+    if(location.hash!=='#messages')location.hash='#messages';
+    else route();
+  },
+  pushChatNotification:(title,sub)=>{
+    reminderFeed.unshift({icon:'#i-chat',tone:'violet',title,sub});
+    if(reminderFeed.length>20)reminderFeed.length=20;
+    saveReminderFeed();
+    notifUnread=true;
+    renderNotifications();
+  }
+};
 
 async function loadConversations(){
-  const list=document.querySelector('#chat-list');
-  if(!list||!AUTH.authenticated)return;
-  try{
-    const res=await fetch('messages.php',{credentials:'same-origin'});
-    if(res.status===401)return;
-    const data=await res.json();
-    if(!data.success)return;
-    CONVERSATIONS=data.conversations||[];
-    renderConversations();
-    const total=CONVERSATIONS.reduce((n,c)=>n+(c.unread||0),0);
-    const badge=document.querySelector('#message-count');
-    if(badge){badge.textContent=total||'';badge.hidden=!total;}
-    if(activeThread)loadThread(activeThread);
-  }catch(err){/* offline — leave the last known list */}
-}
-
-function renderConversations(){
-  const list=document.querySelector('#chat-list');
-  if(!list)return;
-  if(!CONVERSATIONS.length){
-    list.innerHTML='<div class="chat-list-empty">No conversations yet.</div>';
-    return;
+  if(window.PlanifyChat&&typeof window.PlanifyChat.boot==='function'){
+    return window.PlanifyChat.boot();
   }
-  list.innerHTML=CONVERSATIONS.map(c=>{
-    const initials=(c.name||c.username||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
-    return `<button type="button" class="chat-contact ${activeThread===c.userId?'active':''}" data-thread="${c.userId}">
-      <span class="avatar">${escapeHTML(initials)}</span>
-      <span class="cc-body">
-        <span class="cc-name">${escapeHTML(c.name||c.username)}</span>
-        <span class="cc-last">${c.lastFromMe?'You: ':''}${escapeHTML(c.lastMessage||'')}</span>
-      </span>
-      ${c.unread?`<span class="cc-unread">${c.unread}</span>`:''}
-    </button>`;
-  }).join('');
-}
-
-const chatList=document.querySelector('#chat-list');
-if(chatList){
-  chatList.addEventListener('click',e=>{
-    const b=e.target.closest('[data-thread]');
-    if(!b)return;
-    loadThread(Number(b.dataset.thread));
-  });
-}
-
-async function loadThread(userId){
-  activeThread=userId;
-  renderConversations();
-  const empty=document.querySelector('#chat-empty');
-  const head=document.querySelector('#chat-head');
-  const body=document.querySelector('#chat-body');
-  const form=document.querySelector('#chat-compose');
-  if(!body)return;
-
-  const partner=CONVERSATIONS.find(c=>c.userId===userId);
-  empty.hidden=true;
-  head.hidden=false;
-  body.hidden=false;
-  form.hidden=false;
-
-  const name=partner?(partner.name||partner.username):'Conversation';
-  const handle=partner?`@${partner.username}`:'';
-  document.querySelector('#chat-name').textContent=name;
-  document.querySelector('#chat-handle').textContent=handle;
-  const av=document.querySelector('#chat-avatar');
-  av.textContent=(name||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
-
-  try{
-    const res=await fetch(`messages.php?with=${userId}`,{credentials:'same-origin'});
-    const data=await res.json();
-    if(!data.success){showToast(data.message||'Could not load the conversation');return;}
-    body.innerHTML=data.messages.map(m=>{
-      const t=new Date(m.at.replace(' ','T'));
-      const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-      return `<div class="chat-msg ${m.mine?'mine':''}">${escapeHTML(m.body)}<span class="chat-msg-time">${stamp}</span></div>`;
-    }).join('')||'<div class="chat-empty"><p>No messages yet — say hello.</p></div>';
-    body.scrollTop=body.scrollHeight;
-
-    // clear the unread badge locally
-    const c=CONVERSATIONS.find(x=>x.userId===userId);
-    if(c)c.unread=0;
-    renderConversations();
-    const badge=document.querySelector('#message-count');
-    const total=CONVERSATIONS.reduce((n,x)=>n+(x.unread||0),0);
-    if(badge){badge.textContent=total||'';badge.hidden=!total;}
-  }catch(err){showToast('Could not reach the server');}
-}
-
-const chatCompose=document.querySelector('#chat-compose');
-if(chatCompose){
-  chatCompose.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const input=document.querySelector('#chat-input');
-    const body=input.value.trim();
-    if(!body||!activeThread)return;
-    input.value='';
-    try{
-      const res=await fetch('messages.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({to:activeThread,body})});
-      const data=await res.json().catch(()=>({}));
-      if(!res.ok){showToast(data.message||'Could not send');return;}
-      loadThread(activeThread);
-    }catch(err){showToast('Could not reach the server');input.value=body;}
-  });
 }
 
 /* ============================================================

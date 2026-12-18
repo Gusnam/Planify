@@ -1,0 +1,17 @@
+{
+  "name": "planify-chat-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Planify Real-Time Messaging WebSocket Server (Socket.IO + PHP Bridge)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

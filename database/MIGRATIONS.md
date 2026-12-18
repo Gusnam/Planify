@@ -6,7 +6,7 @@ Planify targets **MariaDB 10.4+** / MySQL with InnoDB tables (`utf8mb4_general_c
 
 ### Database Source of Truth
 
-- **`database/planify.sql`** is the reconciled, schema-only **fresh-install source of truth** containing all **15 InnoDB tables** (12 core/security tables + `traffic_log` + `user_identities` + `schema_migrations`, with `users.role VARCHAR(40)`, `users.password_hash NULL`, `users.terms_accepted_at`, `users.privacy_version`, and `users.banner_path`) and **zero pre-seeded accounts or passwords**.
+- **`database/planify.sql`** is the reconciled, schema-only **fresh-install source of truth** containing all **21 InnoDB tables** (core/security tables + `traffic_log` + `user_identities` + real-time chat tables `conversations`, `conversation_participants`, `message_attachments`, `message_user_deletions`, `user_blocks`, `chat_rate_limits` + `schema_migrations`, with `users.role VARCHAR(40)`, `users.password_hash NULL`, `users.terms_accepted_at`, `users.privacy_version`, and `users.banner_path`) and **zero pre-seeded accounts or passwords**.
 - **Separate additive migrations** remain the upgrade path for existing databases (such as the live local development `planify` database) so existing user rows and data are preserved.
 
 ### Fresh Installation Sequence
@@ -60,7 +60,8 @@ Planify targets **MariaDB 10.4+** / MySQL with InnoDB tables (`utf8mb4_general_c
 | `migration_2026_12_17_role_varchar40.sql` | Yes (#4) | **Present** (untracked) | Widens `users.role` to `VARCHAR(40) NOT NULL DEFAULT 'student'` so 26-char `Student & Service provider` stores without truncation. |
 | `migration_2026_12_17_traffic_log_only.sql` | Yes (#5) | **Pending** (awaits approval) | Safe additive-only replacement creating `traffic_log` without touching existing user rows. |
 | `migration_2026_12_18_oauth_identities.sql` | Yes (#6) | **Pending** (awaits approval) | Makes `users.password_hash NULL` for OAuth-only users, adds `terms_accepted_at` and `privacy_version`, and creates `user_identities` (`UNIQUE (provider, provider_subject)` + FK to `users(id)` ON DELETE CASCADE). |
-| `migration_2026_12_18_custom_banners.sql` | Yes (#7) | **Pending** (awaits approval) | Adds `users.banner_path VARCHAR(255) DEFAULT NULL AFTER banner_style` while keeping all 6 built-in `banner_style` themes intact. |
+| `migration_2026_12_18_custom_banners.sql` | Yes (#7) | **Present** (untracked) | Adds `users.banner_path VARCHAR(255) DEFAULT NULL AFTER banner_style` while keeping all 6 built-in `banner_style` themes intact. |
+| `migration_2026_12_19_realtime_chat.sql` | Yes (#8) | **Pending** (awaits approval) | Extends `messages` non-destructively (backfilling legacy threads) and adds `conversations`, `conversation_participants`, `message_attachments`, `message_user_deletions`, `user_blocks`, and `chat_rate_limits`. |
 | `migration_2026_12_17_schema_migrations.sql` | Tracking table | **Pending** (awaits approval) | Creates `schema_migrations` when `--baseline` or `--apply` is run after approval. |
 | `migration_2026_12_05_persistence.sql` | Excluded (Legacy) | Partially in base (`tasks.*`); `users.seeded_tasks` NOT applied | Active frontend uses `controllers/TaskController.php`; `users.seeded_tasks` is only referenced by legacy `public/tasks.php`. |
 | `migration_2026_12_06_schema_sync.sql` | Excluded (Superseded) | Tables/columns already in `planify.sql` | Historical sync script from an earlier commit; `CHECK` constraints are enforced in PHP models/controllers. |
