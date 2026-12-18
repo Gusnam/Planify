@@ -54,7 +54,7 @@ function oauthProviderConfig(string $provider): ?array {
         $clientSecret = trim((string) planifyEnv('GOOGLE_OAUTH_CLIENT_SECRET', ''));
         $redirectUri = trim((string) planifyEnv('GOOGLE_OAUTH_REDIRECT_URI', ''));
         if ($redirectUri === '') {
-            $redirectUri = $baseUrl . '/public/oauth-callback.php?provider=google';
+            $redirectUri = $baseUrl . '/public/oauth-callback-google.php';
         }
 
         return [
@@ -83,7 +83,7 @@ function oauthProviderConfig(string $provider): ?array {
     }
     $redirectUri = trim((string) planifyEnv('MICROSOFT_OAUTH_REDIRECT_URI', ''));
     if ($redirectUri === '') {
-        $redirectUri = $baseUrl . '/public/oauth-callback.php?provider=microsoft';
+        $redirectUri = $baseUrl . '/public/oauth-callback-microsoft.php';
     }
 
     return [
@@ -123,7 +123,12 @@ function oauthValidateRedirectUri(string $uri, array $cfg): bool {
     if (($appEnv === 'production' || $appEnv === 'prod') && $scheme !== 'https') {
         return false;
     }
-    return str_ends_with($parts['path'], '/oauth-callback.php');
+    $provider = strtolower(trim((string) ($cfg['provider'] ?? '')));
+    $path = (string) $parts['path'];
+    if ($provider !== '' && str_ends_with($path, "/oauth-callback-{$provider}.php")) {
+        return true;
+    }
+    return str_ends_with($path, '/oauth-callback.php');
 }
 
 /**

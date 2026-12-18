@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/../config/security.php';
+require_once __DIR__ . '/../config/banner.php';
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Role.php';
 
@@ -45,6 +46,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         ]);
         exit;
     }
+
+    $user['banner_animated'] = !empty($user['banner_path'])
+        ? bannerStoredFileIsAnimated((string) $user['banner_path'])
+        : false;
 
     echo json_encode([
         'success' => true,
@@ -422,6 +427,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $user = getUserProfile($userId);
+    if (is_array($user)) {
+        $user['banner_animated'] = !empty($user['banner_path'])
+            ? bannerStoredFileIsAnimated((string) $user['banner_path'])
+            : false;
+    }
 
     echo json_encode([
         'success' => true,

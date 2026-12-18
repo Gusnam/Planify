@@ -718,3 +718,47 @@ Two gotchas found on the way:
    `Testpass1!` — the values live in commit `1e9ec01`'s scenario header
    (deliberately removed from HEAD) and were re-verified against the
    stored hashes before this run.
+
+# Part 13 - merging origin/main's hardened banners and OAuth callbacks (scenarios 163–164, browser UI)
+
+`origin/main` gained `5072739` ("Add secure animated GIF/WebP banners and
+harden OAuth callbacks for PHP 8.5", by Mohamed Hachim ZERROUKI) while
+local main held the collaboration work. The merge touched the same
+banner surfaces as the tri-choice redesign, so the two features were
+adapted into one flow rather than one burying the other: **Change now
+rides the new hardened upload pipeline** (server capability check,
+type/size/dimension validation, preview with the animation toggle,
+multipart POST to BannerController), **Resize keeps the crop stage**
+(drag + zoom, baked 1600×400) and **Delete still clears both storage
+routes**. The `#banner-modal` hosts both faces behind one Save button —
+`setBannerModalMode('preview'|'crop')` shows exactly one, and each face
+clears the other's pending state so the two `#banner-apply` handlers can
+never both fire.
+
+## Y. The merged banner pipeline (163)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 163 | One tri-choice, two write routes, zero dead controls | `#banner-input` (the id `updateBannerCapabilityUI` drives) carries `accept="image/jpeg,image/png,image/webp,image/gif"` at rest and was narrowed live to `image/jpeg,image/png,image/webp` once the caps GET reported Imagick missing; `#banner-upload-hint` was rewritten live to the caps text ("…Animated GIF/WebP requires Imagick or ImageMagick 7 on this server"); the old `#upload-banner` / `#remove-banner` / `#banner-image-input` are absent and their IIFE is relaxed (`if(!input||!previewImg||!applyBtn)return`) so it runs without them; browser round-trip as smoketester: a 2400×1260 PNG picked through Change opens the preview face (title "Preview custom banner", meta "Static banner · 2400×1260 px · 426 KB", crop face hidden) → Save uploads multipart and the banner shows from `banner.php?u=8&v=<random>` with `has-custom` and all three verbs visible → Resize opens the crop face (title "Position your banner", stage painted with the file, preview hidden) → Save bakes `data:image/jpeg` (108,928 chars) into `--banner-img`, removes `has-custom`, and the server reports `banner_path: null` (the file really was deleted first) → Delete removes the var, `dataset.image`, and both server fields (`banner_path: null`, `banner: null`), hiding Resize/Delete again; console stayed at its allowed logs through the whole flow |
+| 164 | OAuth callbacks are query-free and hardened | `oauth-callback-google.php` / `oauth-callback-microsoft.php` reject an invalid state with 302 → login.php without touching the query string; `oauth-start.php` answers 302 when unconfigured; `OAuthLinkController` reports `schemaReady`, refuses POST without CSRF (403) and a wrong current password (403); `Role.php` keeps the creator gates intact through the merge; server suites green: `tests/e2e/oauth-banners.js` **27/27** (caps 401/200, no-CSRF 403, SVG polyglot 400, randomized filenames, hardened proxy headers, animated GIF fail-closed 503 without Imagick, DELETE + 404, six built-in themes) and `tests/php/oauth-and-banners.test.php` **45/45** against a freshly created disposable `planify_unit_tmp` (base `planify.sql` + `migrate.php --apply` all ADOPTED), including RS256 ID-token verification, pixel-budget bomb rejection and the explicit-consent linking rules |
+
+## Results - 2026-12-18 (merge of 5072739)
+
+**163–164 verified in Chrome** after deleting both service-worker caches
+and reloading with `ignoreCache`; console carried only the allowed
+pre-existing logs. Adaptation notes: the merge conflicts were
+`planify.js` (4 hunks: the `banner_animated` flag on profile load, plus
+three inside `applyCustomBanner`) and `index.php` (2: the cover controls
+and the `#banner-modal`) — profile load now does
+`applyCustomBanner(customBanner, Boolean(p.banner_animated))` **and**
+keeps the base64 fallback line, and `.pp-banner.has-custom .pp-banner-layer{display:none}`
+is what keeps a stale base64 var invisible behind an active file until
+Delete clears it. `composer install` was run (the PHP suite requires
+`vendor/autoload.php`; `firebase/php-jwt` v6.11.1), `vendor/` stays
+gitignored.
+
+Battery after the merge: **299/299** main chain (88 unit + 108 smoke +
+19 rate-limit + 70 scenarios + 14 creator) **+ 27 oauth-banners e2e +
+45 PHP = 371 checks, 0 failures**; `invariants.php` integ01 clean,
+`login_attempts` = 0; `php -l` all changed files OK, `node --check`
+OK, CSS braces 1785/1785, `git diff --check` clean.

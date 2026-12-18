@@ -91,7 +91,7 @@ function oauthHttpRequest(string $method, string $url, ?array $formBody = null):
     $body = curl_exec($ch);
     $err = curl_error($ch);
     $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    unset($ch);
 
     if ($body === false) {
         return ['ok' => false, 'status' => $status, 'body' => '', 'error' => $err ?: 'HTTP request failed.'];
@@ -308,8 +308,15 @@ function oauthVerifyIdToken(
             return ['ok' => false, 'message' => 'Invalid Microsoft tenant identifier.'];
         }
 
-        // If configured for a specific tenant GUID, enforce exact tenant match.
+        // Enforce tenant audience restrictions matching MICROSOFT_OAUTH_TENANT.
+        $msaConsumerTenant = '9188040d-6c67-4c5b-b112-36a304b66dad';
         $configuredTenant = strtolower((string) ($cfg['tenant'] ?? 'common'));
+        if ($configuredTenant === 'consumers' && $tid !== $msaConsumerTenant) {
+            return ['ok' => false, 'message' => 'Only personal Microsoft accounts are allowed for this configuration.'];
+        }
+        if ($configuredTenant === 'organizations' && $tid === $msaConsumerTenant) {
+            return ['ok' => false, 'message' => 'Only work or school Microsoft accounts are allowed for this configuration.'];
+        }
         if (!in_array($configuredTenant, ['common', 'organizations', 'consumers'], true) && $tid !== $configuredTenant) {
             return ['ok' => false, 'message' => 'Microsoft account does not belong to the allowed tenant.'];
         }

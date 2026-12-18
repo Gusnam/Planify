@@ -3283,7 +3283,7 @@ function applyProfileToForm(p){
   applyBannerStyle(p.banner_style||'aurora');
   const bannerUid=p.id||(AUTH.user&&AUTH.user.id);
   const customBanner=p.banner_path&&bannerUid?`banner.php?u=${encodeURIComponent(String(bannerUid))}&v=${encodeURIComponent(String(p.banner_path))}`:null;
-  applyCustomBanner(customBanner);
+  applyCustomBanner(customBanner, Boolean(p.banner_animated));
   applyBannerImage(customBanner?null:(p.banner||null));
   syncRoleUI();
   set('bio',p.bio||'');
@@ -3653,6 +3653,7 @@ checkSessionStatus().then(state=>{
     syncUserMenu();
     syncRoleUI();
     loadProfile();
+    loadBannerCapabilities();
     loadOAuthLinks();
     loadOffers();
     loadBookings();
@@ -6519,8 +6520,75 @@ async function loadTraffic(){
 }
 
 /* ============================================================
-   ANIMATED PROFILE BANNER + CUSTOM BANNER UPLOAD
+   ANIMATED PROFILE BANNER + CUSTOM BANNER UPLOAD (STATIC + ANIMATED)
    ============================================================ */
+let bannerCaps={
+  schemaReady:true,
+  static:{enabled:true,maxBytes:3145728,minWidth:600,minHeight:150,maxWidth:3840,maxHeight:2160},
+  animated:{enabled:false,processor:null,maxBytes:5242880,minWidth:600,minHeight:150,maxWidth:1920,maxHeight:1080,maxFrames:120,missingRequirement:'Animated GIF/WebP banners require Imagick or ImageMagick 7 on this server.'}
+};
+
+function updateBannerCapabilityUI(){
+  const input=document.querySelector('#banner-input');
+  const hint=document.querySelector('#banner-upload-hint');
+  const animOn=Boolean(bannerCaps&&bannerCaps.animated&&bannerCaps.animated.enabled);
+  const staticMb=Math.round(((bannerCaps.static&&bannerCaps.static.maxBytes)||3145728)/1048576);
+  const animMb=Math.round(((bannerCaps.animated&&bannerCaps.animated.maxBytes)||5242880)/1048576);
+  const animW=(bannerCaps.animated&&bannerCaps.animated.maxWidth)||1920;
+  const animH=(bannerCaps.animated&&bannerCaps.animated.maxHeight)||1080;
+  const animFrames=(bannerCaps.animated&&bannerCaps.animated.maxFrames)||120;
+  if(input){
+    input.accept=animOn?'image/jpeg,image/png,image/webp,image/gif':'image/jpeg,image/png,image/webp';
+  }
+  if(hint){
+    hint.textContent=animOn
+      ?`JPG, PNG or WebP (max ${staticMb} MB, up to 3840×2160), or animated GIF/WebP (max ${animMb} MB, 600×150 to ${animW}×${animH}, max ${animFrames} frames). Preview before saving.`
+      :`Static JPG, PNG or WebP (600×150 to 3840×2160, max ${staticMb} MB). Animated GIF/WebP requires Imagick or ImageMagick 7 on this server.`;
+  }
+}
+
+async function loadBannerCapabilities(){
+  if(!AUTH.authenticated)return;
+  try{
+    const res=await fetch('../controllers/BannerController.php',{credentials:'same-origin'});
+    const data=await res.json().catch(()=>({}));
+    if(res.ok&&data&&data.success){
+      bannerCaps=data;
+      updateBannerCapabilityUI();
+    }
+  }catch(err){/* keep safe defaults */}
+}
+
+function drawStillFrameToCanvas(img,canvas){
+  if(!img||!canvas||!img.naturalWidth||!img.naturalHeight)return false;
+  try{
+    canvas.width=img.naturalWidth;
+    canvas.height=img.naturalHeight;
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return false;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    return true;
+  }catch(err){
+    return false;
+  }
+}
+
+async function detectAnimatedWebpFile(file){
+  try{
+    const buf=await file.slice(0,65536).arrayBuffer();
+    const bytes=new Uint8Array(buf);
+    if(bytes.length<21)return false;
+    const tag=(start)=>String.fromCharCode(bytes[start],bytes[start+1],bytes[start+2],bytes[start+3]);
+    if(tag(0)!=='RIFF'||tag(8)!=='WEBP')return false;
+    if(tag(12)==='VP8X'&&(bytes[20]&0x02)!==0)return true;
+    const text=new TextDecoder('latin1').decode(bytes);
+    return text.includes('ANIM')||text.includes('ANMF');
+  }catch(err){
+    return false;
+  }
+}
+
 function applyBannerStyle(style){
   const banner=document.querySelector('#profile-banner');
   const choices=document.querySelector('#banner-choices');
@@ -6533,19 +6601,70 @@ function applyBannerStyle(style){
   }
 }
 
-function applyCustomBanner(url){
+let profileBannerAnimated=false;
+let profileBannerPaused=false;
+
+function syncProfileBannerMotion(){
+  const img=document.querySelector('#profile-banner-img');
+  const still=document.querySelector('#profile-banner-still');
+  const btn=document.querySelector('#profile-banner-motion-toggle');
+  if(!img||!still||!btn)return;
+  if(!profileBannerAnimated||img.hidden){
+    still.hidden=true;
+    btn.hidden=true;
+    profileBannerPaused=false;
+    return;
+  }
+  btn.hidden=false;
+  if(profileBannerPaused&&drawStillFrameToCanvas(img,still)){
+    still.hidden=false;
+    btn.textContent='Play animation';
+  }else{
+    still.hidden=true;
+    profileBannerPaused=false;
+    btn.textContent='Pause animation';
+  }
+}
+
+const profileMotionToggle=document.querySelector('#profile-banner-motion-toggle');
+if(profileMotionToggle){
+  profileMotionToggle.addEventListener('click',()=>{
+    if(!profileBannerAnimated)return;
+    profileBannerPaused=!profileBannerPaused;
+    syncProfileBannerMotion();
+  });
+}
+
+function applyCustomBanner(url,isAnimated=false){
   const banner=document.querySelector('#profile-banner');
   const img=document.querySelector('#profile-banner-img');
+  const still=document.querySelector('#profile-banner-still');
+  const uploadBtn=document.querySelector('#upload-banner');
+  const removeBtn=document.querySelector('#remove-banner');
   if(!banner||!img)return;
   const safeUrl=(typeof url==='string'&&/^banner\.php\?u=\d+&v=[A-Za-z0-9._%-]+$/.test(url))?url:'';
+  const inferredAnimated=Boolean(isAnimated)||/\.gif($|&)/i.test(safeUrl);
   if(safeUrl){
+    profileBannerAnimated=inferredAnimated;
+    profileBannerPaused=inferredAnimated&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    img.onload=()=>syncProfileBannerMotion();
     img.src=safeUrl;
     img.hidden=false;
     banner.classList.add('has-custom');
+    if(uploadBtn)uploadBtn.textContent='Replace banner';
+    if(removeBtn)removeBtn.hidden=false;
+    if(img.complete&&img.naturalWidth)syncProfileBannerMotion();
   }else{
+    profileBannerAnimated=false;
+    profileBannerPaused=false;
+    img.onload=null;
     img.removeAttribute('src');
     img.hidden=true;
+    if(still)still.hidden=true;
     banner.classList.remove('has-custom');
+    if(uploadBtn)uploadBtn.textContent='Upload custom banner';
+    if(removeBtn)removeBtn.hidden=true;
+    syncProfileBannerMotion();
   }
   syncBannerChoices();
 }
@@ -6558,7 +6677,7 @@ if(bannerChoices){
     applyBannerStyle(b.dataset.banner);
     const banner=document.querySelector('#profile-banner');
     if(banner&&banner.classList.contains('has-custom')){
-      showToast('Theme selected — click "Remove custom banner" to show animated themes');
+      showToast('Theme selected — click "Remove custom banner" to return to built-in themes');
     }
   });
 }
@@ -6566,7 +6685,7 @@ if(bannerChoices){
 /* the uploaded cover sits on top of the gradient until it is removed */
 function applyBannerImage(dataUrl){
   const banner=document.querySelector('#profile-banner');
-  const hint=document.querySelector('#banner-cover-hint');
+  const hint=document.querySelector('#banner-upload-hint');
   if(banner){
     if(dataUrl){
       banner.style.setProperty('--banner-img',`url(${dataUrl})`);
@@ -6578,7 +6697,7 @@ function applyBannerImage(dataUrl){
   }
   if(hint)hint.textContent=dataUrl
     ? 'Your cover image is active — delete it to let the gradient play again.'
-    : 'A JPG or PNG up to 4 MB sits on top of the gradient.';
+    : 'Static JPG, PNG or WebP (600×150 to 3840×2160, max 3 MB), or animated GIF/WebP (600×150 to 1920×1080, max 5 MB) when supported by the server.';
   syncBannerChoices();
 }
 
@@ -6632,27 +6751,11 @@ function postBannerImage(value,message){
     })
     .catch(()=>showToast('Cover image set — could not reach the server'));
 }
-const bannerImageInput=document.querySelector('#banner-image-input');
-document.querySelector('#banner-change')?.addEventListener('click',()=>bannerImageInput?.click());
-if(bannerImageInput){
-  bannerImageInput.addEventListener('change',()=>{
-    const file=bannerImageInput.files[0];
-    if(!file)return;
-    if(!/image\/(png|jpe?g)/.test(file.type)){showToast('Please choose a JPG or PNG image');bannerImageInput.value='';return;}
-    if(file.size>4*1024*1024){showToast('Cover image must be 4 MB or less');bannerImageInput.value='';return;}
-    const reader=new FileReader();
-    reader.onload=async()=>{
-      const dataUrl=reader.result;
-      applyBannerImage(dataUrl);
-      bannerImageInput.value='';
-      if(!AUTH.authenticated){showToast('Sign in to save a cover image');return;}
-      await clearStoredBannerFile();   // the base64 cover must be the one that shows
-      postBannerImage(dataUrl,'Cover image updated');
-    };
-    reader.onerror=()=>showToast('That image could not be read');
-    reader.readAsDataURL(file);
-  });
-}
+/* Change rides the hardened upload flow: this input is the one
+   initCustomBannerUpload validates and previews (below), so a picked
+   cover is checked against the server's real limits before anything
+   is written. Resize further down keeps the crop stage for repositioning. */
+document.querySelector('#banner-change')?.addEventListener('click',()=>document.querySelector('#banner-input')?.click());
 
 /* ---- Delete: back to the gradient, on both storage routes ---- */
 document.querySelector('#banner-delete')?.addEventListener('click',async()=>{
@@ -6701,6 +6804,20 @@ function bakeBanner(){
   return canvas.toDataURL('image/jpeg',.86);
 }
 
+/* One #banner-modal, two faces: the crop stage for Resize and the
+   server-limit preview for Change. Exactly one face is visible. */
+function setBannerModalMode(mode){
+  const crop=mode==='crop';
+  const set=(sel,on)=>{const el=document.querySelector(sel);if(el)el.hidden=!on;};
+  set('#banner-preview-block',!crop);
+  set('#banner-preview-meta',!crop);
+  set('#banner-stage',crop);
+  set('#banner-zoom-wrap',crop);
+  set('#banner-crop-hint',crop);
+  const title=document.querySelector('#banner-modal-title');
+  if(title)title.textContent=crop?'Position your banner':'Preview custom banner';
+}
+
 document.querySelector('#banner-resize')?.addEventListener('click',()=>{
   const src=currentBannerSource();
   if(!src){showToast('There is no cover to reposition yet');return;}
@@ -6710,6 +6827,7 @@ document.querySelector('#banner-resize')?.addEventListener('click',()=>{
     bannerPos={x:.5,y:.5};
     if(bannerZoom)bannerZoom.value='100';
     applyBannerStagePreview();
+    setBannerModalMode('crop');
     openModal('#banner-modal');
   };
   img.onerror=()=>showToast('That cover could not be loaded');
@@ -6742,6 +6860,7 @@ document.querySelector('#banner-apply')?.addEventListener('click',async()=>{
   if(!bannerImageObj)return;
   let baked;
   try{baked=bakeBanner();}catch(err){showToast('Could not crop that cover');return;}
+  applyCustomBanner(null,false);   // the file face must not shadow the baked cover
   applyBannerImage(baked);
   closeModals();
   if(!AUTH.authenticated){showToast('Cover repositioned');return;}
@@ -6796,49 +6915,118 @@ if(dbToggle&&dbMessageInput){
 }
 renderDashBanner();
 (function initCustomBannerUpload(){
+  const modal=document.querySelector('#banner-modal');
   const uploadBtn=document.querySelector('#upload-banner');
   const removeBtn=document.querySelector('#remove-banner');
   const input=document.querySelector('#banner-input');
   const previewImg=document.querySelector('#banner-preview-img');
+  const previewStill=document.querySelector('#banner-preview-still');
+  const previewMotionBtn=document.querySelector('#banner-preview-motion-toggle');
   const previewMeta=document.querySelector('#banner-preview-meta');
   const applyBtn=document.querySelector('#banner-apply');
-  if(!uploadBtn||!input||!previewImg||!applyBtn)return;
+  // #upload-banner / #remove-banner are optional — the tri-choice row owns the verbs
+  if(!input||!previewImg||!applyBtn)return;
 
   let pendingFile=null;
   let pendingObjectUrl=null;
+  let pendingAnimated=false;
+  let previewPaused=false;
   let busy=false;
+
+  const syncPreviewMotion=()=>{
+    if(!previewStill||!previewMotionBtn)return;
+    if(!pendingAnimated){
+      previewStill.hidden=true;
+      previewMotionBtn.hidden=true;
+      previewPaused=false;
+      return;
+    }
+    previewMotionBtn.hidden=false;
+    if(previewPaused&&drawStillFrameToCanvas(previewImg,previewStill)){
+      previewStill.hidden=false;
+      previewMotionBtn.textContent='Play preview';
+    }else{
+      previewStill.hidden=true;
+      previewPaused=false;
+      previewMotionBtn.textContent='Pause preview';
+    }
+  };
+
+  if(previewMotionBtn){
+    previewMotionBtn.addEventListener('click',()=>{
+      if(!pendingAnimated)return;
+      previewPaused=!previewPaused;
+      syncPreviewMotion();
+    });
+  }
 
   const clearPending=()=>{
     pendingFile=null;
+    pendingAnimated=false;
+    previewPaused=false;
     if(pendingObjectUrl){URL.revokeObjectURL(pendingObjectUrl);pendingObjectUrl=null;}
+    previewImg.onload=null;
     previewImg.removeAttribute('src');
+    if(previewStill)previewStill.hidden=true;
+    if(previewMotionBtn)previewMotionBtn.hidden=true;
     if(previewMeta)previewMeta.textContent='';
     input.value='';
   };
 
-  uploadBtn.addEventListener('click',()=>{
-    if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
-    input.click();
-  });
+  if(modal&&typeof MutationObserver!=='undefined'){
+    new MutationObserver(()=>{
+      if(modal.hidden&&pendingFile&&!busy)clearPending();
+    }).observe(modal,{attributes:true,attributeFilter:['hidden']});
+  }
 
-  input.addEventListener('change',()=>{
+  if(uploadBtn){
+    uploadBtn.addEventListener('click',()=>{
+      if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
+      input.click();
+    });
+  }
+
+  input.addEventListener('change',async()=>{
     const file=input.files&&input.files[0];
     if(!file)return;
-    if(file.type==='image/gif'||/\.gif$/i.test(file.name)){
-      showToast('Animated GIF banners are not yet enabled on this server. Please upload a static JPG, PNG or WebP.');
+
+    const isGif=file.type==='image/gif'||/\.gif$/i.test(file.name);
+    const isWebp=file.type==='image/webp'||/\.webp$/i.test(file.name);
+    const allowedTypes=['image/jpeg','image/png','image/webp','image/gif'];
+    if(!allowedTypes.includes(file.type)&&!isGif&&!isWebp){
+      showToast('Please select a JPG, PNG, WebP, or animated GIF banner');
       input.value='';
       return;
     }
-    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
-      showToast('Please select a static JPG, PNG or WebP image');
+
+    const isAnimatedWebp=isWebp?await detectAnimatedWebpFile(file):false;
+    const isAnimated=isGif||isAnimatedWebp;
+    const animEnabled=Boolean(bannerCaps&&bannerCaps.animated&&bannerCaps.animated.enabled);
+
+    if(isAnimated&&!animEnabled){
+      const label=isGif?'Animated GIF':'Animated WebP';
+      showToast(`${label} banners require Imagick or ImageMagick 7 on this server. Please upload a static JPG, PNG or WebP.`);
       input.value='';
       return;
     }
-    if(file.size>3*1024*1024){
-      showToast('Banner image must be 3 MB or smaller');
+
+    const maxBytes=isAnimated
+      ?((bannerCaps.animated&&bannerCaps.animated.maxBytes)||5*1024*1024)
+      :((bannerCaps.static&&bannerCaps.static.maxBytes)||3*1024*1024);
+    const maxW=isAnimated
+      ?((bannerCaps.animated&&bannerCaps.animated.maxWidth)||1920)
+      :((bannerCaps.static&&bannerCaps.static.maxWidth)||3840);
+    const maxH=isAnimated
+      ?((bannerCaps.animated&&bannerCaps.animated.maxHeight)||1080)
+      :((bannerCaps.static&&bannerCaps.static.maxHeight)||2160);
+
+    if(file.size>maxBytes){
+      const mb=(maxBytes/1048576).toFixed(maxBytes%1048576===0?0:1);
+      showToast(`Banner image must be ${mb} MB or smaller`);
       input.value='';
       return;
     }
+
     if(pendingObjectUrl){URL.revokeObjectURL(pendingObjectUrl);pendingObjectUrl=null;}
     const objUrl=URL.createObjectURL(file);
     const probe=new Image();
@@ -6849,20 +7037,26 @@ renderDashBanner();
         input.value='';
         return;
       }
-      if(probe.naturalWidth>3840||probe.naturalHeight>2160){
+      if(probe.naturalWidth>maxW||probe.naturalHeight>maxH){
         URL.revokeObjectURL(objUrl);
-        showToast('Banner dimensions exceed 3840×2160 pixels');
+        showToast(`Banner dimensions exceed ${maxW}×${maxH} pixels`);
         input.value='';
         return;
       }
       pendingFile=file;
       pendingObjectUrl=objUrl;
+      pendingAnimated=isAnimated;
+      previewPaused=false;
       input.value='';
+      previewImg.onload=()=>syncPreviewMotion();
       previewImg.src=objUrl;
       if(previewMeta){
         const kb=Math.max(1,Math.round(file.size/1024));
-        previewMeta.textContent=`${probe.naturalWidth}×${probe.naturalHeight} px · ${kb} KB — click Save banner to apply.`;
+        const kind=isGif?'Animated GIF':(isAnimatedWebp?'Animated WebP':'Static banner');
+        previewMeta.textContent=`${kind} · ${probe.naturalWidth}×${probe.naturalHeight} px · ${kb} KB — click Save banner to apply.`;
       }
+      setBannerModalMode('preview');
+      bannerImageObj=null;   // the crop face must not save over this pick
       openModal('#banner-modal');
     };
     probe.onerror=()=>{
@@ -6888,8 +7082,11 @@ renderDashBanner();
         showToast(data.message||'Could not save custom banner');
         return;
       }
-      if(AUTH.profile)AUTH.profile.banner_path=data.banner_path||null;
-      applyCustomBanner(data.bannerUrl||null);
+      if(AUTH.profile){
+        AUTH.profile.banner_path=data.banner_path||null;
+        AUTH.profile.banner_animated=Boolean(data.animated);
+      }
+      applyCustomBanner(data.bannerUrl||null,Boolean(data.animated));
       closeModals();
       clearPending();
       showToast(data.message||'Custom banner saved');
@@ -6908,7 +7105,7 @@ renderDashBanner();
       if(!AUTH.authenticated){showToast('Sign in to manage your banner');return;}
       const ok=await holdToConfirm({
         title:'Remove custom banner?',
-        message:'Your uploaded banner image will be deleted and your profile will return to your selected animated theme.',
+        message:'Your uploaded banner image will be deleted and your profile will return to your selected built-in theme.',
         confirmLabel:'Hold to remove'
       });
       if(!ok)return;
@@ -6921,8 +7118,11 @@ renderDashBanner();
           showToast(data.message||'Could not remove custom banner');
           return;
         }
-        if(AUTH.profile)AUTH.profile.banner_path=null;
-        applyCustomBanner(null);
+        if(AUTH.profile){
+          AUTH.profile.banner_path=null;
+          AUTH.profile.banner_animated=false;
+        }
+        applyCustomBanner(null,false);
         showToast(data.message||'Custom banner removed');
       }catch(err){
         showToast('Could not reach the server');
@@ -7055,6 +7255,10 @@ if(oauthLinksListEl){
 (function showOAuthFlashToast(){
   const flash=document.querySelector('#oauth-flash-data');
   if(!flash)return;
+  if(location.hash==='#settings'){
+    const secTab=document.querySelector('[data-settings-tab="security"]');
+    if(secTab)secTab.click();
+  }
   const msg=(flash.dataset.message||'').trim();
   if(msg)setTimeout(()=>showToast(msg),220);
 })();
