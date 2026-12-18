@@ -33,10 +33,7 @@ if ($role !== ROLE_CREATOR) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    http_response_code(405);
-    header('Allow: GET');
-    echo json_encode(['success' => false, 'message' => 'Method not allowed.']);
-    exit;
+    methodNotAllowed('GET');
 }
 
 try {

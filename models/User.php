@@ -81,11 +81,30 @@ function findUserByUsername($username) {
     }
 }
 
+// Find a user by primary key (same row / null / false contract) — the
+// verification flow resolves the session's account with it.
+function findUserById($id) {
+    try {
+        $cnx = getCnx();
+
+        $query = "SELECT * FROM users WHERE id = ? LIMIT 1";
+
+        $stmt = $cnx->prepare($query);
+        $stmt->execute([(int) $id]);
+
+        return $stmt->fetch() ?: null;
+
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        return false;
+    }
+}
+
 // Profile functions:
 // Columns of the public profile (everything the Profile & Settings page edits)
 const PROFILE_COLUMNS = [
     'first_name', 'last_name', 'email', 'university', 'role', 'timezone',
-    'banner_style',
+    'banner_style', 'banner',
     'bio', 'pronouns', 'company', 'location', 'url', 'public_email',
     'social_x', 'social_linkedin', 'social_github', 'avatar'
 ];

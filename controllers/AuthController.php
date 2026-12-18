@@ -134,8 +134,18 @@ function checkRequiredFields($firstName, $lastName, $username, $email, $password
 function authErrorPage($status, $message, $back = 'login') {
     http_response_code($status);
 
-    $backHref = $back === 'register' ? 'register.php' : 'login.php';
-    $backLabel = $back === 'register' ? 'Back to registration' : 'Back to sign in';
+    /* the browser lands on /controllers/AuthController.php, so every link on
+       this page has to climb back into /public — a bare login.php would 404 */
+    if ($back === 'register') {
+        $backHref = '../public/register.php';
+        $backLabel = 'Back to registration';
+    } elseif ($back === 'verify') {
+        $backHref = '../public/verify.php';
+        $backLabel = 'Back to verification';
+    } else {
+        $backHref = '../public/login.php';
+        $backLabel = 'Back to sign in';
+    }
 
     $heads = [
         400 => ['Check the form', 'Something needs another look'],
@@ -178,7 +188,7 @@ function authErrorPage($status, $message, $back = 'login') {
 </head>
 <body class="redirect-body">
   <main class="auth-card">
-    <a class="brand" href="index.php" aria-label="Planify home">
+    <a class="brand" href="../public/index.php" aria-label="Planify home">
       <span class="brand-mark"><i></i><i></i><i></i></span>
       <strong>Planify</strong>
     </a>
@@ -186,11 +196,70 @@ function authErrorPage($status, $message, $back = 'login') {
     <h1>' . $title . '</h1>
     <p class="lead">' . $message . '</p>
     <a class="primary-button full lg" href="' . $backHref . '">' . $backLabel . '</a>
-    <p class="auth-switch"><a href="index.php">Continue as guest</a></p>
+    <p class="auth-switch"><a href="../public/index.php">Continue as guest</a></p>
   </main>
 </body>
 </html>';
     exit;
+}
+
+/* The verification pages are session-bound: this boots the same secure
+   cookie the sign-in handler uses, so verify.php always knows which
+   account is confirming its address without an id in the URL. */
+function startPlanifySession() {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
+    ]);
+    session_start();
+}
+
+/* Mint a fresh 6-digit code: the hash lands in users, the plaintext only
+   ever exists here. mail() is attempted for real; a box with no MTA
+   (local dev) fails, and the plaintext is then parked in the session so
+   verify.php can print it — a working mail server never stores it. */
+function issueVerificationCode($userId, $email) {
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+    try {
+        $cnx = getCnx();
+        $stmt = $cnx->prepare(
+            "UPDATE users
+                SET verify_code_hash = ?,
+                    verify_expires_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE),
+                    verify_sent_at = NOW()
+              WHERE id = ?"
+        );
+        $stmt->execute([password_hash($code, PASSWORD_DEFAULT), (int) $userId]);
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        return false;
+    }
+
+    $body = "Your Planify verification code is:\n\n    " . $code . "\n\n"
+          . "It expires in 10 minutes. If you did not create a Planify account, "
+          . "you can safely ignore this message.\n\n— Planify";
+    $sent = @mail(
+        $email,
+        'Your Planify verification code',
+        $body,
+        "From: Planify <no-reply@planify.local>\r\nContent-Type: text/plain; charset=utf-8\r\n"
+    );
+
+    $_SESSION['verify_mail_ok'] = (bool) $sent;
+    if ($sent) {
+        unset($_SESSION['verify_code_plain']);
+    } else {
+        $_SESSION['verify_code_plain'] = $code;
+    }
+
+    return true;
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -206,6 +275,93 @@ planifyStartSession();
 
     if (!planifyVerifyCsrfToken(planifyExtractCsrfToken())) {
         authErrorPage(403, 'Your session security token is missing or expired. Please reload the page and try again.', $csrfBack);
+    }
+
+    // EMAIL VERIFICATION — check the 6-digit code, or mint a new one.
+    // The session from register/login identifies the account; neither the
+    // code nor the address ever travels in a URL.
+    if ($action === 'verify') {
+        startPlanifySession();
+        $uid = (int) ($_SESSION['user_id'] ?? 0);
+        $user = $uid ? findUserById($uid) : null;
+        if (!$user) {
+            authErrorPage(401, 'Sign in to verify your e-mail address.', 'login');
+        }
+        if (!empty($user['email_verified_at'])) {
+            header('Location: ../public/index.php#dashboard');
+            exit;
+        }
+
+        $code = trim($_POST['code'] ?? '');
+        if (!preg_match('/^\d{6}$/', $code)) {
+            authErrorPage(400, 'Enter the 6-digit code from your e-mail.', 'verify');
+        }
+
+        $attempts = (int) ($_SESSION['verify_attempts'] ?? 0);
+        if ($attempts >= 5) {
+            // burn the code — a fresh one has to be requested
+            try {
+                $cnx = getCnx();
+                $cnx->prepare("UPDATE users SET verify_code_hash = NULL, verify_expires_at = NULL WHERE id = ?")
+                    ->execute([$uid]);
+            } catch (PDOException $e) {
+                error_log($e->getMessage());
+            }
+            unset($_SESSION['verify_attempts'], $_SESSION['verify_code_plain']);
+            authErrorPage(429, 'Too many attempts — request a new code.', 'verify');
+        }
+
+        if (empty($user['verify_code_hash']) || empty($user['verify_expires_at'])
+            || strtotime($user['verify_expires_at']) < time()) {
+            authErrorPage(400, 'That code has expired — request a new one.', 'verify');
+        }
+
+        if (!password_verify($code, $user['verify_code_hash'])) {
+            $_SESSION['verify_attempts'] = $attempts + 1;
+            authErrorPage(401, 'That code is not correct.', 'verify');
+        }
+
+        try {
+            $cnx = getCnx();
+            $cnx->prepare(
+                "UPDATE users
+                    SET email_verified_at = NOW(),
+                        verify_code_hash = NULL,
+                        verify_expires_at = NULL,
+                        verify_sent_at = NULL
+                  WHERE id = ?"
+            )->execute([$uid]);
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+            authErrorPage(500, 'Something went wrong while saving your verification.', 'verify');
+        }
+
+        unset($_SESSION['verify_attempts'], $_SESSION['verify_code_plain'], $_SESSION['verify_mail_ok']);
+        header('Location: ../public/index.php#dashboard');
+        exit;
+    }
+
+    if ($action === 'resend-code') {
+        startPlanifySession();
+        $uid = (int) ($_SESSION['user_id'] ?? 0);
+        $user = $uid ? findUserById($uid) : null;
+        if (!$user) {
+            authErrorPage(401, 'Sign in to verify your e-mail address.', 'login');
+        }
+        if (!empty($user['email_verified_at'])) {
+            header('Location: ../public/index.php#dashboard');
+            exit;
+        }
+        // one code every 30 seconds — the page counts down, this enforces it
+        $last = $user['verify_sent_at'] ? strtotime($user['verify_sent_at']) : 0;
+        if ($last && (time() - $last) < 30) {
+            header('Location: ../public/verify.php?resent=cooldown');
+            exit;
+        }
+        issueVerificationCode($user['id'], $user['email']);
+        unset($_SESSION['verify_attempts']);
+        header('Location: ../public/verify.php?resent=1');
+        exit;
     }
 
     // LOGIN HANDLER
@@ -268,6 +424,14 @@ planifyStartSession();
         $_SESSION['first_name'] = $user['first_name'];
         $_SESSION['email'] = $user['email'];
         $_SESSION['role'] = $user['role'] ?? null;
+
+        // The workspace opens only once the address is confirmed — the
+        // session above is already live, so verify.php knows exactly who
+        // is signing in (existing accounts were verified at ship time).
+        if (empty($user['email_verified_at'])) {
+            header('Location: ../public/verify.php');
+            exit;
+        }
 
         // The creators land on their own dashboard; everyone else on the workspace
         $destination = (roleIsCreator($user['role'] ?? null)
@@ -355,10 +519,25 @@ if ($userId === false) {
     authErrorPage(500, 'Something went wrong while creating your account.', 'register');
 }
 
-// Registration successful — rotate CSRF token so the form token cannot be replayed
+// Sign the new account in immediately: verify.php is session-bound (see
+// issueVerificationCode), so the confirmation step knows whose address
+// it is checking without putting anything sensitive in the URL.
+startPlanifySession();
+session_regenerate_id(true);
+$newUser = findUserByUsername($username);
+$_SESSION['user_id'] = (int) $userId;
+$_SESSION['username'] = $username;
+$_SESSION['first_name'] = $firstName;
+$_SESSION['email'] = $email;
+$_SESSION['role'] = ($newUser && !empty($newUser['role'])) ? $newUser['role'] : null;
+unset($_SESSION['verify_attempts']);
+issueVerificationCode((int) $userId, $email);
+// The registration form's token cannot be replayed against the fresh session
 planifyRotateCsrfToken();
 planifySendSecurityHeaders(true);
-header('Location: ../public/login.php?registered=1');
+
+// Registration successful → the verification page (still a 302, as before)
+header('Location: ../public/verify.php?registered=1');
 exit;
 
 ?>

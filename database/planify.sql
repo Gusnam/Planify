@@ -5,10 +5,13 @@
 -- Schema-only: contains NO user accounts, NO passwords/hashes, and NO PII.
 --
 -- Reconciles the base schema with all active application migrations:
---   - Expanded profile fields (pronouns..banner_style) + custom banner_path
+--   - Expanded profile fields (pronouns..banner_style) + custom banner_path + base64 banner
+--   - E-mail verification columns (email_verified_at, verify code hash/expiry/sent)
 --   - Role moderation columns (role VARCHAR(40), verified, banned, ban_reason, last_seen)
 --   - OAuth 2.0 / OIDC identities (user_identities, nullable password_hash, consent columns)
 --   - Ratings, real-time direct messaging (conversations, participants, attachments, receipts, blocks), creator audit log, login rate limiting, traffic log
+--   - E-mail preferences, ICS token and the outbound mail log (e-mail reminders)
+--   - Collaboration: shared task lists, task comments, message mentions, streak badges
 --   - Migration tracking table (schema_migrations)
 --
 -- To initialize a fresh database:
@@ -51,12 +54,20 @@ CREATE TABLE IF NOT EXISTS `users` (
   `social_linkedin` varchar(255) DEFAULT NULL,
   `social_github` varchar(255) DEFAULT NULL,
   `avatar` mediumtext DEFAULT NULL,
+  `banner` mediumtext DEFAULT NULL,
   `banner_style` varchar(40) DEFAULT 'aurora',
   `banner_path` varchar(255) DEFAULT NULL,
   `verified` tinyint(1) NOT NULL DEFAULT 0,
   `banned` tinyint(1) NOT NULL DEFAULT 0,
   `ban_reason` varchar(255) DEFAULT NULL,
   `last_seen` datetime DEFAULT NULL,
+  `email_verified_at` datetime DEFAULT NULL,
+  `verify_code_hash` varchar(255) DEFAULT NULL,
+  `verify_expires_at` datetime DEFAULT NULL,
+  `verify_sent_at` datetime DEFAULT NULL,
+  `seeded_tasks` tinyint(1) NOT NULL DEFAULT 0,
+  `email_prefs` varchar(512) DEFAULT NULL,
+  `ics_token` varchar(64) DEFAULT NULL,
   `terms_accepted_at` datetime DEFAULT NULL,
   `privacy_version` varchar(20) DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -95,8 +106,10 @@ CREATE TABLE IF NOT EXISTS `tasks` (
   `due_date` datetime NOT NULL,
   `date_created_task` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `group_id` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `user_id` (`user_id`),
+  KEY `tasks_group` (`group_id`),
   CONSTRAINT `fk_tasks_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -424,6 +437,105 @@ CREATE TABLE IF NOT EXISTS `schema_migrations` (
   `notes` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`migration`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 16. email_log (one row per delivered e-mail so reminders never double-send)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `email_log` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `kind` varchar(20) NOT NULL,
+  `ref_key` varchar(64) NOT NULL,
+  `sent_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_email_send` (`user_id`, `kind`, `ref_key`),
+  CONSTRAINT `fk_email_log_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 17. task_groups (shared task lists / study groups; the owner created it)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `task_groups` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(80) NOT NULL,
+  `owner_id` int(11) NOT NULL,
+  `Date_created_Group` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `tg_owner` (`owner_id`),
+  CONSTRAINT `fk_tg_owner` FOREIGN KEY (`owner_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 18. task_group_members (who sees a group's cards; the owner is a member)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `task_group_members` (
+  `group_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  PRIMARY KEY (`group_id`, `user_id`),
+  KEY `tgm_user` (`user_id`),
+  CONSTRAINT `fk_tgm_group` FOREIGN KEY (`group_id`) REFERENCES `task_groups` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_tgm_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 19. task_comments (per-task conversation; attachment_path is a random name
+--     under public/uploads/, attachment_name is the original for display)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `task_comments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `task_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `body` text NOT NULL,
+  `attachment_path` varchar(255) DEFAULT NULL,
+  `attachment_name` varchar(255) DEFAULT NULL,
+  `Date_created_Comment` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `tc_task` (`task_id`),
+  KEY `tc_user` (`user_id`),
+  CONSTRAINT `fk_tc_task` FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_tc_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 20. message_mentions (every @username that resolved while sending; read_at
+--     clears when the mentioned member opens that thread)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `message_mentions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `message_id` int(11) NOT NULL,
+  `mentioned_id` int(11) NOT NULL,
+  `sender_id` int(11) NOT NULL,
+  `read_at` datetime DEFAULT NULL,
+  `Date_created_Mention` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_mention` (`message_id`, `mentioned_id`),
+  KEY `mm_inbox` (`mentioned_id`, `read_at`),
+  KEY `mm_sender` (`sender_id`),
+  CONSTRAINT `fk_mm_message` FOREIGN KEY (`message_id`) REFERENCES `messages` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_mm_mentioned` FOREIGN KEY (`mentioned_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_mm_sender` FOREIGN KEY (`sender_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 21. user_badges (earned once, kept even if the streak behind it resets)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `user_badges` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `badge_key` varchar(40) NOT NULL,
+  `earned_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_badge` (`user_id`, `badge_key`),
+  KEY `ub_user` (`user_id`),
+  CONSTRAINT `fk_ub_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 22. tasks -> shared list (added last: task_groups must exist first).
+--     SET NULL keeps the card as a private task when a list is disbanded.
+-- ----------------------------------------------------------------------------
+ALTER TABLE `tasks`
+  ADD CONSTRAINT `fk_tasks_group` FOREIGN KEY (`group_id`) REFERENCES `task_groups` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;

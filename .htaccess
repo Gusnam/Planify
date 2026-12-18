@@ -1,0 +1,4 @@
+# Planify — styled error pages for Apache/XAMPP.
+# The PHP dev server does the same job through router.php.
+ErrorDocument 404 /public/404.php
+ErrorDocument 405 /public/405.php

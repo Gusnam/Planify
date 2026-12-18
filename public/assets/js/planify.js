@@ -1,16 +1,42 @@
+/* Demo board dates are anchored to the day the page loads, so the guest
+   workspace always shows a plausible current week — the sidebar percentage,
+   the weekly review and the calendar all read the same clock. */
+const seedDate = (function () {
+  const base = new Date();
+  const p = n => (n < 10 ? '0' : '') + n;
+  return offset => {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset);
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+})();
+
 const tasks = [
-  {id:1,title:'Finish PHP assignment',description:'Complete authentication and test CRUD operations.',deadline:'2026-11-15',priority:'High',status:'In progress',category:'Study'},
-  {id:2,title:'Prepare Unix lab report',description:'Add screenshots and write the final conclusion.',deadline:'2026-11-12',priority:'High',status:'To do',category:'Study'},
-  {id:3,title:'Review JavaScript chapter',description:'DOM events, arrays and object methods.',deadline:'2026-11-13',priority:'Medium',status:'To do',category:'Study'},
-  {id:4,title:'Plan team presentation',description:'Split slides and assign speaking parts.',deadline:'2026-11-18',priority:'Medium',status:'In progress',category:'Project'},
-  {id:5,title:'Update portfolio',description:'Add the latest academic projects.',deadline:'2026-11-21',priority:'Low',status:'To do',category:'Personal'},
-  {id:6,title:'Submit database exercise',description:'ER diagram and SQL queries submitted.',deadline:'2026-11-09',priority:'Medium',status:'Completed',category:'Study'}
+  {id:1,title:'Finish PHP assignment',description:'Complete authentication and test CRUD operations.',deadline:seedDate(2),priority:'High',status:'In progress',category:'Study'},
+  {id:2,title:'Prepare Unix lab report',description:'Add screenshots and write the final conclusion.',deadline:seedDate(1),priority:'High',status:'To do',category:'Study'},
+  {id:3,title:'Review JavaScript chapter',description:'DOM events, arrays and object methods.',deadline:seedDate(3),priority:'Medium',status:'Completed',category:'Study'},
+  {id:4,title:'Plan team presentation',description:'Split slides and assign speaking parts.',deadline:seedDate(4),priority:'Medium',status:'In progress',category:'Project'},
+  {id:5,title:'Update portfolio',description:'Add the latest academic projects.',deadline:seedDate(8),priority:'Low',status:'To do',category:'Personal'},
+  {id:6,title:'Submit database exercise',description:'ER diagram and SQL queries submitted.',deadline:seedDate(0),priority:'Medium',status:'Completed',category:'Study'}
 ];
 
 
 /* ===== Planify Task API (By Gusnam)===== */
 
 const TASK_API = '../controllers/TaskController.php';
+
+/* ---- collaboration state (shared lists, comments, mentions, badges).
+   Declared up here, ahead of the first synchronous render pass, so no
+   early call can ever trip over the temporal dead zone. ---- */
+let GROUPS = [];               // study groups the account sits on
+let sharedFilter = null;       // board filtered to this list id, or null
+let groupManageId = null;      // list whose manage modal is open
+let commentsTask = null;       // task whose discussion modal is open
+let pendingCommentFile = null; // attachment staged on the comment form
+let BADGES = [];               // last badge catalogue from badges.php
+let lastBadgeSync = 0;         // badge claims sweep at most once / 30 s
+let MENTION_PEOPLE = null;     // lazy people directory behind @-mentions
+let OFFERS = [];               // published offers — the booking grid reads these
+let providerAvailability = null; // weekly hours of the offer picked on Book A Meeting
 
 let CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 function setCsrfToken(token) {
@@ -66,7 +92,12 @@ function taskFromDatabase(row) {
     priority: row.priority.charAt(0).toUpperCase() + row.priority.slice(1),
     status: toDisplayStatus(row.status),
     category: row.category || 'Study',
-    repeat: !!Number(row.repeat)
+    repeat: !!Number(row.repeat),
+    /* shared list (study group) a card belongs to, if any */
+    groupId: row.group_id === null || row.group_id === undefined ? null : Number(row.group_id),
+    group: row.group_name || null,
+    ownerId: Number(row.user_id || 0),
+    comments: Number(row.comment_count || 0)
   };
 }
 
@@ -128,12 +159,38 @@ async function loadTasksFromDatabase() {
   return true;
 }
 
-const providers = [
-  {id:1,name:'M3',initials:'MAEA',role:'Frontend developer',rating:'5.0',color:'#1f6f50 ',skills:['JavaScript','UI review'],tags:['admin', 'study'],bio:'Available for frontend mentoring and collaborative study sessions.',slots:['09:30','11:00','14:30','16:00']},
-  {id:2,name:'Paramos',initials:'MHZ',role:'Database builder',rating:'5.0',color:'#6c5ce7',skills:['PHP','MySQL','PDO'],tags:['admin','tutoring'],bio:'I can help with database construction, schema design and study sessions.',slots:['10:00','13:00','15:30']},
-  {id:3,name:'EL Mehdi GUERMAJE',initials:'MG',role:'Project mentor',rating:'2.3',color:'#A8501F',skills:['Agile','Presentations'],tags:['project','career'],bio:'I can help plan projects, rehearse presentations and keep deadlines on track.',slots:['09:00','12:30','17:00']},
-  {id:4,name:'Gusnam',initials:'AE',role:'Backend developer',rating:'5.0',color:'#4b728c',skills:['PHP','Backend'],tags:['admin', 'study','tutoring'],bio:'I can show how to structure a PHP backend and debug it properly.',slots:['11:30','14:00','18:00']}
-];
+// The booking page shows real published offers — there is no canned cast of
+// providers. `providersFromOffers()` below shapes services.php rows for the
+// cards, and confirming books through appointments.php like everywhere else.
+
+function providersFromOffers(){
+  return OFFERS.filter(o=>o.status==='published').map(o=>{
+    const who=o.provider&&o.provider.name?o.provider.name:(o.provider&&o.provider.username)||'Provider';
+    const whoKey=(o.provider&&o.provider.username)||who;
+    return {
+      id:o.id,
+      providerId:Number(o.providerId)||null,   // the account behind the offer — availability is keyed by this, not by the offer id
+      name:who,
+      initials:(o.provider&&o.provider.initials)||who.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase(),
+      role:o.title||'Meeting',
+      rating:o.avgScore!==null&&o.avgScore!==undefined?Number(o.avgScore).toFixed(1):'—',
+      color:avatarHue(whoKey),
+      bio:o.description||'',
+      skills:[o.bookingMode==='Auto-confirm'?'Instant booking':'On approval',money(o.price)],
+      mode:o.bookingMode||'Auto-confirm',
+      price:o.price,
+      slots:[]
+    };
+  });
+}
+
+/* one stable tint per account, so a person keeps the same colour across
+   the booking grid, the calendar and the chat list */
+function avatarHue(seed){
+  let h=0;
+  for(const ch of String(seed))h=(h*31+ch.charCodeAt(0))>>>0;
+  return `hsl(${h%360} 34% 42%)`;
+}
 
 // Weekly hours shown on My Availability. `dow` is provider_availability's
 // day_of_week: 0 = Sunday .. 6 = Saturday (JavaScript Date.getDay()).
@@ -147,15 +204,27 @@ const availability = [
   {day:'Sunday',dow:0,id:null,enabled:false,start:'09:00',end:'12:00',defaultStart:'09:00',defaultEnd:'12:00',multiBlock:false,blockCount:0,blocks:[]}
 ];
 
-// Booked appointments — seeded demo meetings plus anything confirmed on the booking page.
-// These render on the calendar alongside task deadlines.
-const meetings = [
-  {id:'m1',date:'2026-11-07',time:'11:00',title:'Project sync',with:'Meryem Alaoui',tone:'violet'},
-  {id:'m2',date:'2026-11-12',time:'10:00',title:'Design review',with:'Sara Amrani',tone:'violet'},
-  {id:'m3',date:'2026-11-12',time:'14:00',title:'PHP study session',with:'Yassine El Mansouri',tone:'orange'},
-  {id:'m4',date:'2026-11-18',time:'16:00',title:'Team meeting',with:'Omar Bennis',tone:'violet'},
-  {id:'m5',date:'2026-11-26',time:'15:00',title:'Study session',with:'Sara Amrani',tone:'orange'}
-];
+// Booked appointments, rebuilt from appointments.php whenever the bookings
+// panel loads — the demo ships no invented meetings, so the agenda, the
+// calendar and the reminders only ever show meetings that really exist.
+const meetings = [];
+
+function syncMeetingsFromAppointments(rows){
+  meetings.length = 0;
+  for(const a of rows||[]){
+    const when=String(a.when||'');
+    const date=when.slice(0,10), time=when.slice(11,16);
+    if(!date||!time||a.status==='cancelled')continue;
+    meetings.push({
+      id:'ap'+a.id,
+      date,
+      time,
+      title:a.title||'Appointment',
+      with:(a.other&&a.other.name)||'Booked meeting',
+      tone:'violet'
+    });
+  }
+}
 
 function isoDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const TODAY = isoDate(new Date());
@@ -176,6 +245,99 @@ function guestName(){
 const USER_NAME=guestName();
 /* what the greeting shows — the signed-in first name once the session resolves */
 let DISPLAY_NAME=USER_NAME;
+
+/* ===== Connection lost — one full-screen card for a dropped network or a
+   dead server (controllers/ErrorPage.php renders the server-side twin).
+   The fetch wrapper goes in before the first request: a network-level
+   failure rethrows exactly as before, it only raises the card on the way
+   past, and one live answer takes the card down again. ===== */
+const netGuard = { el:null, shown:false, dismissed:false, prevFocus:null };
+
+function buildConnectionCard(){
+  const wrap=document.createElement('div');
+  wrap.className='connection-lost';
+  wrap.id='connection-lost';
+  wrap.hidden=true;
+  wrap.setAttribute('role','alertdialog');
+  wrap.setAttribute('aria-modal','true');
+  wrap.setAttribute('aria-labelledby','connection-title');
+  wrap.innerHTML=
+    '<div class="auth-card">'+
+      '<a class="brand" href="index.php" aria-label="Planify home">'+
+        '<span class="brand-mark"><i></i><i></i><i></i></span>'+
+        '<strong>Planify</strong>'+
+      '</a>'+
+      '<p class="eyebrow">Connection lost</p>'+
+      '<h1 id="connection-title">We cannot reach Planify</h1>'+
+      '<p class="lead">Your network dropped or the server stopped answering. Nothing you saved is lost — try again when you are back.</p>'+
+      '<button type="button" class="primary-button full lg" data-connection-retry>Try again</button>'+
+      '<p class="auth-switch"><a href="#" data-connection-dismiss>Keep working offline</a></p>'+
+    '</div>';
+  wrap.querySelector('[data-connection-retry]').addEventListener('click', retryConnection);
+  wrap.querySelector('[data-connection-dismiss]').addEventListener('click', function(e){ e.preventDefault(); dismissConnection(); });
+  document.body.appendChild(wrap);
+  return wrap;
+}
+
+function showConnectionLost(){
+  if(netGuard.shown || netGuard.dismissed || !document.body) return;
+  if(!netGuard.el) netGuard.el=buildConnectionCard();
+  netGuard.prevFocus=document.activeElement;
+  netGuard.el.hidden=false;
+  netGuard.shown=true;
+  const retry=netGuard.el.querySelector('[data-connection-retry]');
+  if(retry) retry.focus();
+}
+
+function hideConnectionLost(){
+  if(!netGuard.shown) return;
+  netGuard.shown=false;
+  if(netGuard.el) netGuard.el.hidden=true;
+  const prev=netGuard.prevFocus;
+  netGuard.prevFocus=null;
+  if(prev && typeof prev.focus==='function'){ try{ prev.focus(); }catch(e){} }
+}
+
+function dismissConnection(){
+  netGuard.dismissed=true;
+  hideConnectionLost();
+}
+
+/* Try again probes the session endpoint: any live answer means the server
+   is back and the page reloads into fresh state; a refusal keeps the card
+   up so nothing pretends the connection returned. */
+function retryConnection(){
+  const retry=netGuard.el && netGuard.el.querySelector('[data-connection-retry]');
+  if(retry){ retry.disabled=true; retry.textContent='Reconnecting…'; }
+  fetch('session-status.php',{credentials:'same-origin'}).then(function(res){
+    if(res.ok){ location.reload(); return; }
+    if(retry){ retry.disabled=false; retry.textContent='Try again'; }
+  }).catch(function(){
+    if(retry){ retry.disabled=false; retry.textContent='Try again'; }
+  });
+}
+
+window.addEventListener('offline', showConnectionLost);
+window.addEventListener('online', function(){ netGuard.dismissed=false; hideConnectionLost(); });
+document.addEventListener('keydown', function(e){
+  if(netGuard.shown && e.key==='Escape') dismissConnection();
+});
+
+/* same request, same response, same rethrown error — a network-level
+   failure just raises the card first */
+const nativeFetch = window.fetch.bind(window);
+window.fetch = function(){
+  return nativeFetch.apply(null, arguments).then(function(res){
+    netGuard.dismissed=false;
+    if(netGuard.shown) hideConnectionLost();
+    return res;
+  }, function(err){
+    if(err && err.name==='TypeError') showConnectionLost();
+    throw err;
+  });
+};
+
+if(navigator.onLine===false) showConnectionLost();
 
 /* Gusnam put he's touch here */
 /* check session status on page load — if the user is logged in, the server returns their name and email, otherwise it returns a guest identity */
@@ -244,6 +406,11 @@ const toast = document.querySelector('#toast');
 let toastTimer;
 let selectedProvider = null;
 let selectedSlot = null;
+/* The signed-in member's own appointments, cached from the last bookings
+   load so the slot picker can grey out hours that are already taken. */
+let MY_APPOINTMENTS = [];
+/* service_id -> score, for the reviews this account has already posted. */
+let RATED = new Map();
 let selectedChip = 'all';
 let bookDate = TODAY;
 const now = new Date();
@@ -372,14 +539,18 @@ function renderDashboardTasks(){
 }
 
 /* ================= Dashboard: live metrics, greeting, agenda, notifications ================= */
-const FOCUS_MINS_KEY='planify.focus.mins';
-const FOCUS_MINS_BASE=870; // seeded demo total → 14.5 hrs
-const FOCUS_DAYS_KEY='planify.focus.days';
-const FOCUS_SESSIONS_KEY='planify.focus.sessions';
-const FOCUS_SESSIONS_BASE=34;
-/* seeded 14-day history (sums to the 870 min total above) so the
-   Insights chart, streaks and week review have real data on first run */
-const FOCUS_DAYS_SEED=[45,90,0,60,75,50,0,80,65,95,40,70,55,145];
+const FOCUS_MINS_KEY='planify.focus.mins.v2';
+/* No seeded totals: focus time starts at zero and only ever grows from
+   sessions this account actually ran, so the metric and the Insights
+   chart can never show minutes nobody sat down for. The .v2 suffix drops
+   the legacy keys — the old build persisted its 14-day demo seed into
+   localStorage, and renaming is the only way to retire that history for
+   browsers that already carry it. */
+const FOCUS_MINS_BASE=0;
+const FOCUS_DAYS_KEY='planify.focus.days.v2';
+const FOCUS_SESSIONS_KEY='planify.focus.sessions.v2';
+const FOCUS_SESSIONS_BASE=0;
+const FOCUS_DAYS_SEED=[];
 
 function focusMinutes(){
   const stored=Number(localStorage.getItem(FOCUS_MINS_KEY));
@@ -442,8 +613,10 @@ function nextAppointmentLabel(upcoming){
 
 function renderDashboardStats(){
   const done=tasks.filter(t=>t.status==='Completed').length;
-  const completed=11+done;      // 11 seeded completions + the live board
-  const total=12+tasks.length;  // 12 seeded tasks + the live board
+  /* the board is the only source: no seeded offsets, so the pair always
+     reads as "this account, this board" rather than demo arithmetic */
+  const completed=done;
+  const total=tasks.length;
   const setText=(sel,value)=>{const el=document.querySelector(sel);if(el)el.textContent=value;};
   setText('#completed-metric',completed);
   setText('#completed-total',` / ${total}`);
@@ -570,7 +743,60 @@ function renderInsights(){
       ? review.slipped.slice(0,6).map(s=>`<li><strong>${escapeHTML(s.title)}</strong><small>${s.daysOverdue}d overdue</small></li>`).join('')
       : '<li class="slip-empty">Nothing overdue — nice week.</li>';
   }
+  renderSidebarCard(review);
 }
+
+/* The sidebar card reads the same weekly review as the Insights ring, so the
+   headline percentage and the bar can never drift from the real numbers. */
+function sidebarCustomMessage(){
+  /* a custom line from Profile & Settings → Appearance wins; {pct} fills in
+     the weekly percentage. The literal key keeps this safe to call from the
+     early renderInsights() pass, before any later consts are initialised. */
+  const saved=(localStorage.getItem('planify.sidebar.message')||'').trim();
+  return saved;
+}
+function renderSidebarCard(review){
+  const text=document.querySelector('#sidebar-track-text');
+  const bar=document.querySelector('#sidebar-track-bar');
+  if(!text||!bar)return;
+  const custom=sidebarCustomMessage();
+  if(custom){
+    /* {pct} fills in "40%" — a literal % right after it does not stack */
+    text.textContent=custom.replace(/\{pct\}%?/g,`${review.pct}%`);
+  }else if(!review.planned){
+    text.textContent='Nothing due this week — plan a task to start tracking.';
+  }else{
+    text.textContent=`You completed ${review.pct}% of your weekly plan (${review.completed}/${review.planned}).`;
+  }
+  bar.style.width=`${Math.max(0,Math.min(100,review.pct))}%`;
+}
+/* the Appearance input rewrites the card live and remembers the choice */
+const sidebarMessageInput=document.querySelector('#sidebar-message-input');
+if(sidebarMessageInput){
+  sidebarMessageInput.value=sidebarCustomMessage();
+  sidebarMessageInput.addEventListener('input',()=>{
+    const v=sidebarMessageInput.value.trim();
+    if(v)localStorage.setItem('planify.sidebar.message',v);
+    else localStorage.removeItem('planify.sidebar.message');
+    renderInsights();
+  });
+}
+/* The Stay on track card gives the sidebar back after 40 seconds of use —
+   remembered per tab, so a reload in the same tab doesn't pop it back.
+   The fade is a transition (neutralised by the reduced-motion rule below);
+   the hide itself is behaviour, so it runs either way. */
+(function(){
+  const card=document.querySelector('.sidebar-card');
+  if(!card)return;
+  const hidden=()=>{try{return sessionStorage.getItem('planify.track.hidden')==='1';}catch(e){return false;}};
+  if(hidden()){card.hidden=true;return;}
+  setTimeout(()=>{
+    if(hidden()){card.hidden=true;return;}
+    card.classList.add('track-away');
+    try{sessionStorage.setItem('planify.track.hidden','1');}catch(e){/* private mode: it simply returns next load */}
+    setTimeout(()=>{card.hidden=true;},550);
+  },40000);
+})();
 renderInsights();
 document.querySelector('#insights-refresh')?.addEventListener('click',()=>{
   renderInsights();
@@ -579,7 +805,7 @@ document.querySelector('#insights-refresh')?.addEventListener('click',()=>{
 
 /* ---- Your agenda: next 5 days from today + that day's timeline ---- */
 let dashSelectedDate=null;
-function dayHasEvents(day){return tasks.some(t=>t.deadline===day)||meetings.some(m=>m.date===day);}
+function dayHasEvents(day){return tasks.some(t=>t.deadline===day&&t.status!=='Completed')||meetings.some(m=>m.date===day);}
 function renderDashboardAgenda(){
   const strip=document.querySelector('#dash-date-strip');
   const timeline=document.querySelector('#dash-timeline');
@@ -824,7 +1050,7 @@ function filteredTasks(){
   const search=(document.querySelector('#task-search')?.value||'').toLowerCase();
   const priority=document.querySelector('#priority-filter')?.value||'all';
   const sort=document.querySelector('#task-sort')?.value||'smart';
-  const list=tasks.filter(t=>(t.title.toLowerCase().includes(search)||t.description.toLowerCase().includes(search))&&(priority==='all'||t.priority===priority));
+  const list=tasks.filter(t=>(t.title.toLowerCase().includes(search)||t.description.toLowerCase().includes(search))&&(priority==='all'||t.priority===priority)&&(sharedFilter===null||Number(t.groupId)===sharedFilter));
   return CORE.sortTasks(list,sort);
 }
 
@@ -841,8 +1067,8 @@ function renderTasks(){
     board.innerHTML=`<div class="board-empty"><span class="be-mark" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span><div class="be-copy"><h2>Nothing planned yet.</h2><p>Your board fills up the moment you add something. Start with one task — you can drag it between columns after that.</p></div><button type="button" class="primary-button" data-new-task><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New task</button></div>`;
     const beBtn=board.querySelector('[data-new-task]');
     if(beBtn)beBtn.addEventListener('click',()=>openModal('#task-modal'));
-  }else board.innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu" aria-label="Options"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${escapeHTML(task.title)}, ${escapeHTML(task.priority)} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${escapeHTML(task.category)}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${escapeHTML(task.title)}</h3><p>${escapeHTML(task.description)}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><button type="button" class="card-menu" data-edit-task="${task.id}" aria-label="Edit ${escapeHTML(task.title)}">Edit</button><span class="priority-pill ${priorityClass(task.priority)}" title="${escapeHTML(task.priority)} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p class="column-empty">No tasks here</p>'}</section>`).join('');
-  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${escapeHTML(task.title)}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" name="row-status-${task.id}" aria-label="Status for ${escapeHTML(task.title)}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${escapeHTML(task.priority)} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button type="button" class="card-menu" data-edit-task="${task.id}">Edit</button> <button class="card-menu" data-delete-task="${task.id}">Delete</button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
+  }else board.innerHTML=statuses.map(status=>`<section class="kanban-column" data-status="${status}"><div class="column-head"><div><i></i><strong>${status}</strong><span>${data.filter(t=>t.status===status).length}</span></div><button class="card-menu card-menu-add" data-column-menu="${status}" aria-label="Add a task to ${status}"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button></div>${data.filter(t=>t.status===status).map(task=>`<article class="kanban-card" draggable="true" tabindex="0" data-task-id="${task.id}" aria-label="${task.title}, ${task.priority} priority, due ${formatDate(task.deadline)}. Arrow keys move it between columns."><span class="category">${task.category}${task.repeat?' · <svg class="ico" aria-hidden="true" style="width:11px;height:11px;vertical-align:-1px"><use href="#i-repeat"/></svg>':''}</span><h3>${task.title}</h3><p>${task.description}</p><div class="kanban-foot"><time><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> ${formatDate(task.deadline)}</time><button type="button" class="card-menu task-dots" data-task-menu="${task.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for ${task.title}"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></div></article>`).join('')||'<p class="column-empty">No tasks here</p>'}</section>`).join('');
+  document.querySelector('#task-table-body').innerHTML=data.length?data.map(task=>`<tr><td><strong>${task.title}</strong>${task.repeat?' <svg class="ico" aria-hidden="true" style="width:12px;height:12px;color:var(--green)"><use href="#i-repeat"/></svg>':''}</td><td><select class="row-status" data-status-for="${task.id}" name="row-status-${task.id}" aria-label="Status for ${task.title}">${statuses.map(s=>`<option value="${s}"${s===task.status?' selected':''}>${s}</option>`).join('')}</select></td><td><span class="priority-pill ${priorityClass(task.priority)}" title="${task.priority} priority">${CORE.priorityChip(task.priority)}</span></td><td>${formatDate(task.deadline)}</td><td><button type="button" class="card-menu task-dots" data-task-menu="${task.id}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for ${task.title}"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button></td></tr>`).join(''):`<tr><td colspan="5" class="table-empty">${tasks.length?'No tasks match this view.':'No tasks yet — create your first one.'}</td></tr>`;
   // FLIP: play the position changes captured before the re-render
   if(!reduceMotion)document.querySelectorAll('#kanban .kanban-card[data-task-id]').forEach(c=>{
     if(!c.animate)return;
@@ -980,6 +1206,10 @@ function transitionTask(task, nextStatus, message) {
       unspawnRecurring(spawned);
       refreshTaskViews();
       showToast('Could not save task status: ' + error.message);
+    }).then(() => {
+      /* the board-cleared badge re-derives server-side, so a claim that
+         lands after the save can only confirm what is already true */
+      if (!undone && nextStatus === 'Completed') syncBadges();
     });
   }
 
@@ -1037,7 +1267,23 @@ async function removeTaskById(id){
     taskApi('delete', { id: String(targetId) })
       .then(async () => {
         await loadTasksFromDatabase();
-        showToast('Task deleted');
+        /* Undo = re-create through the same wire path duplicateTask uses:
+           the row is already gone server-side, so the toast re-posts the
+           same fields and reloads the board. */
+        showToast('Task deleted', () => {
+          taskApi('create', {
+            title: removed.title,
+            description: removed.description,
+            due_date: removed.deadline,
+            priority: toDatabasePriority(removed.priority),
+            status: toDatabaseStatus(removed.status),
+            category: removed.category,
+            repeat: String(removed.repeat)
+          })
+            .then(() => loadTasksFromDatabase())
+            .then(() => showToast('Task restored'))
+            .catch(err => showToast(err.message));
+        });
       })
       .catch(error => showToast(error.message));
   } else {
@@ -1052,6 +1298,53 @@ async function removeTaskById(id){
 }
 
 document.addEventListener('click',e=>{
+  /* the shared three-dots menu: open on the trigger, act on the item,
+     collapse again on any click outside it */
+  const tmTrigger=e.target.closest('[data-task-menu]');
+  if(tmTrigger){
+    e.preventDefault();
+    if(taskMenuBtn===tmTrigger)closeTaskMenu(false);
+    else openTaskMenu(tmTrigger);
+    return;
+  }
+
+  const tmItem=e.target.closest('#task-menu [data-tm]');
+  if(tmItem){
+    const task=tasks.find(t=>t.id===taskMenuId);
+    const kind=tmItem.dataset.tm;
+    closeTaskMenu(false);
+    if(!task||tmItem.disabled)return;
+    if(kind==='edit'){openEditTaskModal(task.id);return;}
+    if(kind==='complete'){
+      const next=task.status==='Completed'?'To do':'Completed';
+      const t=transitionTask(task,next,next==='Completed'?'Task completed — nice work!':'Task moved back to your list');
+      if(t.changed)showToast(t.message,t.undo);
+      return;
+    }
+    if(kind==='duplicate'){duplicateTask(task);return;}
+    if(kind==='comments'){openComments(task);return;}
+    if(kind==='move'){
+      const status=tmItem.dataset.status;
+      if(status&&status!==task.status){
+        const t=transitionTask(task,status,status==='Completed'?'Task completed — nice work!':`“${task.title}” moved to ${status}`);
+        if(t.changed)showToast(t.message,t.undo);
+      }
+      return;
+    }
+    if(kind==='delete'){removeTaskById(task.id);return;}
+  }
+
+  /* the column's plus button opens the new-task form with that status set */
+  const colAdd=e.target.closest('[data-column-menu]');
+  if(colAdd){
+    const sel=document.querySelector('#new-task-status');
+    if(sel)sel.value=colAdd.dataset.columnMenu;
+    openModal('#task-modal');
+    return;
+  }
+
+  if(taskMenuBtn&&!taskMenuEl.hidden&&!taskMenuEl.contains(e.target))closeTaskMenu(false);
+
   const complete=e.target.closest('[data-complete]');
   if(complete){const task=tasks.find(t=>t.id===Number(complete.dataset.complete));if(task){const next=task.status==='Completed'?'To do':'Completed';const t=transitionTask(task,next,next==='Completed'?'Task completed — nice work!':'Task moved back to your list');if(t.changed)showToast(t.message,t.undo);}}
 
@@ -1135,6 +1428,118 @@ if(deleteZone){
   });
 }
 
+/* ---- the shared three-dots menu (board cards + table rows) ---- */
+const taskMenuEl=document.querySelector('#task-menu');
+let taskMenuBtn=null,taskMenuId=null;
+
+function openTaskMenu(btn){
+  const id=Number(btn.dataset.taskMenu);
+  const task=tasks.find(t=>t.id===id);
+  if(!task||!taskMenuEl)return;
+  closeTaskMenu(false);
+  taskMenuBtn=btn;
+  taskMenuId=id;
+  /* the labels follow the task's own state */
+  const completeLabel=taskMenuEl.querySelector('[data-tm-label]');
+  if(completeLabel)completeLabel.textContent=task.status==='Completed'?'Move back to To do':'Mark complete';
+  const completeUse=taskMenuEl.querySelector('[data-tm="complete"] use');
+  if(completeUse)completeUse.setAttribute('href',task.status==='Completed'?'#i-refresh':'#i-check');
+  taskMenuEl.querySelectorAll('[data-tm="move"]').forEach(b=>{
+    const on=b.dataset.status===task.status;
+    b.disabled=on;
+    b.setAttribute('aria-checked',on?'true':'false');
+  });
+  /* the Comments item wears the thread's size, so the count is known
+     before the drawer even opens */
+  const countBadge=taskMenuEl.querySelector('[data-tm-comments]');
+  if(countBadge){
+    const n=Number(task.comments||0);
+    countBadge.hidden=!n;
+    countBadge.textContent=n||'';
+  }
+  taskMenuEl.hidden=false;
+  /* measure collapsed at the origin, then place: below the button unless
+     the viewport has no room, clamped to stay fully on screen */
+  taskMenuEl.style.left='0px';
+  taskMenuEl.style.top='0px';
+  const w=taskMenuEl.offsetWidth,h=taskMenuEl.offsetHeight;
+  const r=btn.getBoundingClientRect();
+  const left=Math.max(8,Math.min(r.right-w,window.innerWidth-w-8));
+  let top=r.bottom+6;
+  let origin='top right';
+  if(top+h>window.innerHeight-8){top=Math.max(8,r.top-6-h);origin='bottom right';}
+  taskMenuEl.style.left=left+'px';
+  taskMenuEl.style.top=top+'px';
+  taskMenuEl.style.transformOrigin=origin;
+  btn.setAttribute('aria-expanded','true');
+  const first=taskMenuEl.querySelector('[role^="menuitem"]:not([disabled])');
+  if(first)first.focus();
+}
+
+function closeTaskMenu(restore){
+  if(!taskMenuEl)return;
+  const wasOpen=!taskMenuEl.hidden;
+  taskMenuEl.hidden=true;
+  if(taskMenuBtn){
+    taskMenuBtn.setAttribute('aria-expanded','false');
+    if(restore&&wasOpen)taskMenuBtn.focus();
+  }
+  taskMenuBtn=null;
+  taskMenuId=null;
+}
+
+/* Escape closes and hands focus back; the arrows walk the items */
+document.addEventListener('keydown',e=>{
+  if(!taskMenuEl||taskMenuEl.hidden)return;
+  if(e.key==='Escape'){e.preventDefault();closeTaskMenu(true);return;}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    const items=[...taskMenuEl.querySelectorAll('[role^="menuitem"]:not([disabled])')];
+    if(!items.length)return;
+    const i=items.indexOf(document.activeElement);
+    items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length].focus();
+    return;
+  }
+  if(e.key==='Tab'){closeTaskMenu(false);}
+});
+
+/* focus leaving the popover (Tab, click elsewhere) collapses it */
+if(taskMenuEl)taskMenuEl.addEventListener('focusout',e=>{
+  if(taskMenuEl.hidden)return;
+  const next=e.relatedTarget;
+  if(next&&taskMenuEl.contains(next))return;
+  if(next===taskMenuBtn)return;
+  closeTaskMenu(false);
+});
+
+/* ---- duplicate: the same save path the new-task form uses (server
+   round-trip for members, local insert on the demo board) ---- */
+function duplicateTask(task){
+  if(!tasksAreRemote){
+    let id=Date.now();
+    while(tasks.some(t=>t.id===id))id++;
+    tasks.unshift({...task,id,title:`${task.title} (copy)`});
+    renderTasks();
+    showToast('Task duplicated');
+    return;
+  }
+  if(task.serverPending||task._tempId){
+    showToast('Task is still saving — please try again in a moment');
+    return;
+  }
+  taskApi('create',{
+    title:`${task.title} (copy)`,
+    description:task.description,
+    due_date:task.deadline,
+    priority:toDatabasePriority(task.priority),
+    status:toDatabaseStatus(task.status),
+    category:task.category,
+    repeat:String(task.repeat)
+  }).then(()=>loadTasksFromDatabase())
+    .then(()=>showToast('Task duplicated'))
+    .catch(err=>showToast(err.message));
+}
+
 // list view: status dropdown keeps parity with board drag & drop
 document.addEventListener('change',e=>{
   const sel=e.target.closest('.row-status');if(!sel)return;
@@ -1176,6 +1581,9 @@ function resetTaskModal(){
   editingTaskId=null;
   const form=document.querySelector('#task-form');
   if(form)form.reset();
+  /* back to create mode: the shared-list select is a members-only control */
+  const groupField=document.querySelector('#new-task-group-field');
+  if(groupField)groupField.hidden=!AUTH.authenticated;
   const eyebrow=document.querySelector('#task-modal .modal-head .eyebrow');
   if(eyebrow)eyebrow.textContent='Create';
   const heading=document.querySelector('#task-modal-title');
@@ -1200,6 +1608,9 @@ function openEditTaskModal(id){
   if(catEl)catEl.value=task.category||'Study';
   const repEl=document.querySelector('#new-task-repeat');
   if(repEl)repEl.checked=Boolean(task.repeat);
+  /* a card's list is chosen when it is created — editing keeps it where it is */
+  const editGroupField=document.querySelector('#new-task-group-field');
+  if(editGroupField)editGroupField.hidden=true;
   const eyebrow=document.querySelector('#task-modal .modal-head .eyebrow');
   if(eyebrow)eyebrow.textContent='Edit';
   const heading=document.querySelector('#task-modal-title');
@@ -1343,6 +1754,7 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
   const status = document.querySelector('#new-task-status').value;
   const category = document.querySelector('#new-task-category')?.value || 'Study';
   const repeat = document.querySelector('#new-task-repeat')?.checked ? 1 : 0;
+  const groupId = document.querySelector('#new-task-group')?.value || '';
 
 
   try {
@@ -1439,7 +1851,8 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
       priority: toDatabasePriority(priority),
       status: toDatabaseStatus(status),
       category,
-      repeat: String(repeat)
+      repeat: String(repeat),
+      group_id: groupId
     });
 
 
@@ -1457,7 +1870,49 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
 });
 
 
-document.querySelector('#slot-form').addEventListener('submit',e=>{e.preventDefault();const date=document.querySelector('#slot-date').value;const start=document.querySelector('#slot-start').value;const end=document.querySelector('#slot-end').value;if(end<=start){showToast('End time must be after the start time');return}e.target.reset();closeModals();showToast(`Availability published for ${formatDate(date)}, ${start}–${end}`);});
+/* "Add time slot" writes real weekly hours. provider_availability is keyed
+   by day of week, not by calendar date, so the day you pick sets the hours
+   for that weekday — and when the weekday already has hours they move
+   instead of stacking a second row, which would drop the day into the
+   protected multi-block state and lock it out of single-row edits. */
+document.querySelector('#slot-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const dateEl=document.querySelector('#slot-date');
+  const startEl=document.querySelector('#slot-start');
+  const endEl=document.querySelector('#slot-end');
+  const date=dateEl?dateEl.value:'';
+  const start=startEl?startEl.value:'';
+  const end=endEl?endEl.value:'';
+  if(!date||!start||!end){showToast('Pick a day and a start and end time');return;}
+  if(end<=start){showToast('End time must be after the start time');return;}
+  if(!canManageAvailability()){showToast('Only providers can publish hours');return;}
+  const when=new Date(`${date}T12:00:00`);
+  if(isNaN(when)){showToast('That date could not be read');return;}
+  const dow=when.getDay();
+  const dayLabel=when.toLocaleDateString('en-GB',{weekday:'long'});
+  const existing=availability.find(a=>a.dow===dow);
+  if(existing&&existing.multiBlock){
+    showToast(`${dayLabel} has multiple saved blocks — edit them under Weekly hours`);
+    return;
+  }
+  const payload=existing&&existing.id!==null
+    ? {action:'update_availability',id:existing.id,day_of_week:dow,start_time:start,end_time:end,is_active:true}
+    : {action:'create_availability',day_of_week:dow,start_time:start,end_time:end,is_active:true};
+  const btn=e.target.querySelector('.primary-button');
+  if(btn)btn.disabled=true;
+  try{
+    const {ok,data}=await availabilityApi('POST',payload);
+    if(!ok){showToast(data.message||'Could not save those hours');return;}
+    e.target.reset();
+    closeModals();
+    showToast(data.message||`${dayLabel} hours saved — ${start}–${end}`);
+    await loadAvailability({silentError:true});
+  }catch(err){
+    showToast('Could not reach the server');
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+});
 
 function buildCalendar(){
   const grid=document.querySelector('#month-grid');
@@ -1465,9 +1920,11 @@ function buildCalendar(){
   document.querySelector('#cal-title').textContent=monthLabel;
   document.querySelector('#cal-eyebrow').textContent=monthLabel;
 
-  // events keyed by ISO date: task deadlines + booked meetings
+  // events keyed by ISO date: task deadlines + booked meetings.
+  // A finished card is done — the calendar stops offering it as something
+  // still ahead, exactly like the agenda, the reminders and the dashboard.
   const events={};
-  tasks.forEach(t=>{(events[t.deadline]=events[t.deadline]||[]).push({kind:'task',label:t.title,time:'',sub:`${t.priority} priority · ${t.category}`})});
+  tasks.filter(t=>t.status!=='Completed').forEach(t=>{(events[t.deadline]=events[t.deadline]||[]).push({kind:'task',label:t.title,time:'',sub:`${t.priority} priority · ${t.category}`})});
   meetings.forEach(m=>{(events[m.date]=events[m.date]||[]).push({kind:'meeting',label:m.title,time:m.time,sub:`with ${m.with}`,tone:m.tone})});
 
   const first=new Date(calYear,calMonth,1);
@@ -1500,7 +1957,7 @@ function renderAgenda(){
   document.querySelector('#agenda-date').textContent=d.toLocaleDateString('en-GB',{month:'long',day:'numeric'});
   document.querySelector('#agenda-daynum').textContent=d.getDate();
 
-  const dayTasks=tasks.filter(t=>t.deadline===calSelected).map(t=>({kind:'task',label:t.title,time:t.deadline===calSelected?'All day':'',sub:`${t.priority} priority · ${t.category}`}));
+  const dayTasks=tasks.filter(t=>t.deadline===calSelected&&t.status!=='Completed').map(t=>({kind:'task',label:t.title,time:t.deadline===calSelected?'All day':'',sub:`${t.priority} priority · ${t.category}`}));
   const dayMeetings=meetings.filter(m=>m.date===calSelected).map(m=>({kind:'meeting',label:m.title,time:m.time,sub:`with ${m.with}`,tone:m.tone}));
   const items=[...dayMeetings.sort((a,b)=>a.time.localeCompare(b.time)),...dayTasks];
 
@@ -1578,7 +2035,7 @@ function renderWeek(){
 
   // events keyed by ISO date: task deadlines (all day) + meetings (timed)
   const byDate={};
-  tasks.forEach(t=>{(byDate[t.deadline]=byDate[t.deadline]||[]).push({kind:'task',label:t.title})});
+  tasks.filter(t=>t.status!=='Completed').forEach(t=>{(byDate[t.deadline]=byDate[t.deadline]||[]).push({kind:'task',label:t.title})});
   meetings.forEach(m=>{(byDate[m.date]=byDate[m.date]||[]).push({kind:'meeting',label:m.title,time:m.time,tone:m.tone,with:m.with})});
 
   const H0=8,H1=21,HRS=46; // visible hours 08:00–20:00
@@ -1639,7 +2096,7 @@ function buildICS(){
       `DTSTART:${fmtLocal(start)}`,`DTEND:${fmtLocal(end)}`,
       `SUMMARY:${icsEscape(m.title)}`,`DESCRIPTION:${icsEscape('with '+m.with)}`,'END:VEVENT');
   });
-  tasks.forEach(t=>{
+  tasks.filter(t=>t.status!=='Completed').forEach(t=>{
     const start=new Date(`${t.deadline}T12:00:00`);
     const end=new Date(start);end.setDate(end.getDate()+1);
     lines.push('BEGIN:VEVENT',`UID:planify-task-${t.id}@planify`,`DTSTAMP:${stamp}`,
@@ -1668,6 +2125,33 @@ function exportICS(){
   }
 }
 document.querySelector('#cal-export').addEventListener('click',exportICS);
+
+/* ---- ICS subscription: a secret per-user feed URL the phone calendar
+   re-syncs on its own. First click mints the token (or reuses it) and
+   copies the link; a long-press-free second path re-mints via prefs.php. */
+async function subscribeICS(){
+  if(!isSignedIn()){showToast('Sign in to subscribe your calendar');return;}
+  try{
+    let res=await fetch('prefs.php',{credentials:'same-origin'});
+    if(res.status===401){showToast('Sign in to subscribe your calendar');return;}
+    let data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success)throw new Error(data.message||'read failed');
+    let url=data.ics&&data.ics.url;
+    if(!url){
+      res=await fetch('prefs.php',{method:'POST',headers:csrfHeaders({'Content-Type':'application/json'}),
+        body:JSON.stringify({action:'ics',op:'create'}),credentials:'same-origin'});
+      data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success)throw new Error(data.message||'create failed');
+      url=data.ics&&data.ics.url;
+    }
+    if(!url)throw new Error('no url');
+    try{await navigator.clipboard.writeText(url);}catch{}
+    showToast('Subscription link copied — paste it into Google or Apple Calendar');
+  }catch(err){
+    showToast('Could not build the subscription link');
+  }
+}
+document.querySelector('#cal-subscribe')?.addEventListener('click',subscribeICS);
 
 /* ---- ICS import: pull a class schedule from Google/Outlook (.ics) ----
    timed events become meetings, all-day events become tasks, and anything
@@ -1758,19 +2242,32 @@ window.addEventListener('drop',e=>{
   importIcsFile(file);
 });
 
-function renderProviders(list=providers){
+function renderProviders(list){
   const grid=document.querySelector('#provider-grid');
-  if(!list.length){
-    grid.innerHTML=`<div class="provider-empty"><strong>No providers match your search</strong>Try a different name, role or skill — or clear the search to see everyone.</div>`;
+  if(!grid)return;
+  const shown=list||filteredProviders();
+  const signedIn=AUTH.authenticated;
+  if(!shown.length){
+    /* three different absences: nothing published at all, nothing that
+       survives the current search/chip, and no session to see with */
+    if(!signedIn){
+      grid.innerHTML=`<div class="provider-empty"><strong>Sign in to see who’s bookable</strong>Published offers, real ratings and open hours all live behind a session.</div>`;
+    }else if(!providersFromOffers().length){
+      grid.innerHTML=`<div class="provider-empty"><strong>Nothing published yet</strong>Offers appear here the moment a provider publishes one — check back soon, or publish your own from the Offers page.</div>`;
+    }else{
+      grid.innerHTML=`<div class="provider-empty"><strong>No offers match</strong>Try a different search, or switch the filter back to All offers.</div>`;
+    }
     return;
   }
-  grid.innerHTML=list.map(p=>`<article class="provider-card ${selectedProvider?.id===p.id?'selected':''}" data-provider="${p.id}"><div class="provider-top"><div class="avatar" style="background:${p.color}">${p.initials}</div><div><h3>${p.name}</h3><p>${p.role}</p></div><span class="rating"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> ${p.rating}</span></div><p>${p.bio}</p><div class="skill-row">${p.skills.map(s=>`<span>${s}</span>`).join('')}</div><div class="provider-foot"><span class="available-now">● Available this week</span><span>${p.slots.length} slots <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span></div></article>`).join('');
+  grid.innerHTML=shown.map(p=>`<article class="provider-card ${selectedProvider&&selectedProvider.id===p.id?'selected':''}" data-provider="${p.id}"><div class="provider-top"><div class="avatar" style="background:${p.color}">${escapeHTML(p.initials)}</div><div><h3>${escapeHTML(p.name)}</h3><p>${escapeHTML(p.role)}</p></div><span class="rating"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> ${escapeHTML(p.rating)}</span></div><p>${escapeHTML(p.bio)}</p><div class="skill-row">${p.skills.map(s=>`<span>${escapeHTML(s)}</span>`).join('')}</div><div class="provider-foot"><span class="available-now">● ${p.mode==='Auto-confirm'?'Instant confirm':'On approval'}</span><span>Pick a time <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span></div></article>`).join('');
 }
 
 function filteredProviders(){
-  const q=document.querySelector('#provider-search').value.toLowerCase();
-  return providers.filter(p=>{
-    const chipOK=selectedChip==='all'||p.tags.includes(selectedChip);
+  const search=document.querySelector('#provider-search');
+  const q=(search?search.value:'').toLowerCase().trim();
+  return providersFromOffers().filter(p=>{
+    const chipOK=selectedChip==='all'
+      || (selectedChip==='instant'?p.mode==='Auto-confirm':p.mode!=='Auto-confirm');
     const textOK=`${p.name} ${p.role} ${p.skills.join(' ')}`.toLowerCase().includes(q);
     return chipOK&&textOK;
   });
@@ -1805,6 +2302,100 @@ function showReceipt(title,rows,stamp){
   setTimeout(()=>{el.classList.remove('in');setTimeout(()=>el.remove(),400)},3600);
 }
 
+/* Slots are stated in the provider's clock (the site runs on
+   Africa/Casablanca). When the reader's own timezone differs, each slot
+   also shows what that hour is where they are — the same shift the live
+   GMT-offset labels use in Settings. */
+const PROVIDER_TZ='Africa/Casablanca';
+function tzOffsetMinutes(tz,date){
+  try{
+    const part=new Intl.DateTimeFormat('en-GB',{timeZone:tz,timeZoneName:'shortOffset'})
+      .formatToParts(date).find(p=>p.type==='timeZoneName');
+    const m=/GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(part?part.value:'');
+    if(!m)return 0;
+    return (m[1]==='-'?-1:1)*(parseInt(m[2],10)*60+(m[3]?parseInt(m[3],10):0));
+  }catch{return 0;}
+}
+function viewerTimezone(){
+  try{return Intl.DateTimeFormat().resolvedOptions().timeZone||PROVIDER_TZ;}catch{return PROVIDER_TZ;}
+}
+/* '14:30' in the provider's zone -> the reader's local 'HH:MM', or null
+   when the two clocks agree (nothing extra to say). */
+function slotInViewerTz(slot,dateIso){
+  const tz=viewerTimezone();
+  if(!tz||tz===PROVIDER_TZ)return null;
+  const at=new Date(`${dateIso}T${slot}:00`);
+  if(isNaN(at))return null;
+  const diff=tzOffsetMinutes(tz,at)-tzOffsetMinutes(PROVIDER_TZ,at);
+  if(!diff)return null;
+  const shifted=new Date(at.getTime()+diff*60000);
+  const p=n=>String(n).padStart(2,'0');
+  return `${p(shifted.getHours())}:${p(shifted.getMinutes())}`;
+}
+
+/* A slot is one hour. Anything of the member's that overlaps it — a local
+   calendar meeting or a real appointment from the API — greys the slot out
+   in the picker, and the offer dialog warns about the same clash live. Tasks
+   are all-day (their deadline is a date, not an hour) so they never disable
+   a slot; they surface as a note under the grid instead. */
+const SLOT_MINUTES = 60;
+function hhmmToMinutes(t){
+  const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));
+  return m?(Number(m[1])*60+Number(m[2])):null;
+}
+function busyBlocksOn(dateIso){
+  const out=[];
+  const own=AUTH.authenticated?MY_APPOINTMENTS:[];
+  const push=(startMin,label,short)=>{
+    if(startMin===null)return;
+    out.push({start:startMin,end:startMin+SLOT_MINUTES,label,short});
+  };
+  meetings.forEach(m=>{
+    if(m.date!==dateIso)return;
+    push(hhmmToMinutes(m.time),`your meeting “${m.title||'appointment'}”${m.with?` with ${m.with}`:''}`,'busy · meeting');
+  });
+  own.forEach(a=>{
+    if(a.date!==dateIso||a.status==='cancelled')return;
+    push(hhmmToMinutes(a.time),`${a.status==='pending'?'your pending booking':'your appointment'} “${a.title||'meeting'}”`,'busy · booking');
+  });
+  return out;
+}
+function slotClashOn(dateIso,time){
+  const s=hhmmToMinutes(time);
+  if(s===null)return null;
+  return busyBlocksOn(dateIso).find(b=>s<b.end&&b.start<s+SLOT_MINUTES)||null;
+}
+function dueTasksOn(dateIso){
+  return tasks.filter(t=>t.deadline===dateIso&&t.status!=='Completed');
+}
+function dayIsBusy(dateIso){
+  return dayHasEvents(dateIso)||(AUTH.authenticated&&MY_APPOINTMENTS.some(a=>a.date===dateIso&&a.status!=='cancelled'));
+}
+/* The typed datetime in the offer dialog gets the same treatment as the
+   picker: a live line under the hint when the hour is already taken or the
+   day carries a deadline. The server still has the final say. */
+function watchBookingConflicts(wrap){
+  const input=wrap.querySelector('#ask-input');
+  const hint=wrap.querySelector('[data-ask-hint]');
+  if(!input||!hint)return;
+  const warn=document.createElement('p');
+  warn.className='field-hint clash-hint';
+  warn.hidden=true;
+  hint.insertAdjacentElement('afterend',warn);
+  input.addEventListener('input',()=>{
+    const m=/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}:\d{2})/.exec(input.value.trim());
+    if(!m){warn.hidden=true;return;}
+    const clash=slotClashOn(m[1],m[2]);
+    const due=dueTasksOn(m[1]).length;
+    const bits=[];
+    if(clash)bits.push(`That hour is already taken — ${clash.label}.`);
+    if(due)bits.push(`You have ${due} task${due>1?'s':''} due that day.`);
+    if(!bits.length){warn.hidden=true;return;}
+    warn.hidden=false;
+    warn.textContent=bits.join(' ');
+  });
+}
+
 function renderBookingSummary(){
   const box=document.querySelector('#booking-summary');
   if(!selectedProvider){box.innerHTML=emptyBookingHTML;return;}
@@ -1812,27 +2403,94 @@ function renderBookingSummary(){
   const days=[];
   for(let i=0;i<7;i++){const d=new Date();d.setDate(d.getDate()+i);days.push(isoDate(d));}
   if(!days.includes(bookDate))bookDate=days[0];
+  // a slot that went busy while the picker was open cannot stay selected
+  if(selectedSlot&&slotClashOn(bookDate,selectedSlot))selectedSlot=null;
   const dateLabel=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
-  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}"><span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${selectedProvider.slots.map(s=>`<button class="slot ${selectedSlot===s?'selected':''}" data-slot="${s}">${s}</button>`).join('')}</div><p class="slot-date">Meeting details</p><label class="settings-form"><textarea id="booking-note" rows="3" placeholder="What would you like to discuss?"></textarea></label><button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>Confirm appointment</button>`;
+  const due=dueTasksOn(bookDate);
+  const daySlots=slotsForDate(bookDate);
+  if(selectedSlot&&!daySlots.includes(selectedSlot))selectedSlot=null;
+  const slots=daySlots.length?daySlots.map(s=>{
+    const clash=slotClashOn(bookDate,s);
+    const local=slotInViewerTz(s,bookDate);
+    const note=clash
+      ? `<small>${escapeHTML(clash.short)}</small>`
+      : (local?`<small>${local} your time</small>`:'');
+    return `<button class="slot ${clash?'busy':''} ${selectedSlot===s?'selected':''}" data-slot="${s}"${clash?` disabled title="${escapeHTML('Taken — '+clash.label)}"`:''}>${s}${note}</button>`;
+  }).join(''):`<p class="slot-note">${providerAvailability===null?'Checking this provider’s open hours…':'No open hours on this day — try another date.'}</p>`;
+  const dueNote=due.length?`<p class="slot-note">You have ${due.length} task${due.length>1?'s':''} due this day.</p>`:'';
+  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}">${dayIsBusy(d)?'<i class="day-dot" aria-hidden="true"></i>':''}<span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${slots}</div>${dueNote}<button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>${selectedSlot?`Book ${selectedSlot} on ${dateLabel}`:'Pick a time to book'}</button>`;
 }
 
-document.querySelector('#provider-grid').addEventListener('click',e=>{const card=e.target.closest('[data-provider]');if(!card)return;selectedProvider=providers.find(p=>p.id===Number(card.dataset.provider));selectedSlot=null;renderProviders(filteredProviders());renderBookingSummary();});
-document.querySelector('#booking-summary').addEventListener('click',e=>{
+document.querySelector('#provider-grid').addEventListener('click',e=>{
+  const card=e.target.closest('[data-provider]');
+  if(!card)return;
+  selectedProvider=providersFromOffers().find(p=>p.id===Number(card.dataset.provider))||null;
+  selectedSlot=null;
+  providerAvailability=null;
+  renderProviders(filteredProviders());
+  renderBookingSummary();
+  if(selectedProvider)loadProviderAvailability(selectedProvider.providerId);
+});
+
+/* the picked offer's real weekly hours — everything on the summary's
+   date strip and slot row is derived from this, never from a canned list */
+async function loadProviderAvailability(providerId){
+  providerAvailability=null;
+  if(!providerId){providerAvailability=[];renderBookingSummary();return;}
+  if(!AUTH.authenticated){providerAvailability=[];renderBookingSummary();return;}
+  try{
+    const {ok,status,data}=await availabilityApi('GET',null,`?provider_id=${encodeURIComponent(providerId)}`);
+    if(status===401)return;
+    if(ok&&Array.isArray(data.availability))providerAvailability=data.availability;
+  }catch(err){/* the summary still works: the server verifies the slot on submit */}
+  if(selectedProvider&&selectedProvider.providerId===providerId)renderBookingSummary();
+}
+
+/* hourly slots inside the provider's published window for this date */
+function slotsForDate(dateIso){
+  const dow=new Date(`${dateIso}T12:00:00`).getDay();
+  const rows=(providerAvailability||[]).filter(r=>Number(r.day_of_week)===dow&&r.is_active!==0&&r.is_active!==false);
+  const out=[];
+  for(const r of rows){
+    const start=normalizeAvailabilityTime(r.start_time,'');
+    const end=normalizeAvailabilityTime(r.end_time,'');
+    if(!start||!end)continue;
+    let [h,m]=start.split(':').map(Number);
+    const [eh,em]=end.split(':').map(Number);
+    let guard=0;
+    while((h<eh||(h===eh&&m<em))&&guard++<48){
+      out.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
+      m+=60;h+=Math.floor(m/60);m%=60;
+    }
+  }
+  return [...new Set(out)].sort();
+}
+document.querySelector('#booking-summary').addEventListener('click',async e=>{
   const day=e.target.closest('[data-book-date]');
   if(day){bookDate=day.dataset.bookDate;selectedSlot=null;renderBookingSummary();return;}
   const slot=e.target.closest('[data-slot]');
   if(slot){selectedSlot=slot.dataset.slot;renderBookingSummary();return;}
-  if(e.target.id==='confirm-booking'&&selectedSlot){
-    const note=document.querySelector('#booking-note').value.trim();
-    meetings.push({id:'m'+Date.now(),date:bookDate,time:selectedSlot,title:note?note.slice(0,40):`Meeting with ${selectedProvider.name}`,with:selectedProvider.name,tone:'violet'});
+  if(e.target.id==='confirm-booking'&&selectedSlot&&!bookingInFlight){
+    const offerId=selectedProvider.id;
+    const who=selectedProvider.name;
     const label=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
-    showToast(`Appointment booked with ${selectedProvider.name} — ${label} at ${selectedSlot}`);
+    const localSlot=slotInViewerTz(selectedSlot,bookDate);
+    const btn=e.target;
+    btn.disabled=true;
+    /* one real row through appointments.php — the receipt only prints
+       once the server has actually accepted the booking */
+    const booked=await bookOffer(offerId,`${bookDate} ${selectedSlot}`);
+    btn.disabled=false;
+    if(!booked)return;
     showReceipt('Appointment booked',[
-      ['With',selectedProvider.name],
+      ['With',who],
+      ['Offer',selectedProvider.role],
       ['Day',label],
-      ['Time',selectedSlot]
+      ['Time',localSlot?`${selectedSlot} · ${localSlot} your time`:selectedSlot]
     ],'Confirmed');
     selectedSlot=null;
+    await loadBookings();          // pulls the real row back in, and with it
+                                   // syncMeetingsFromAppointments() for the agenda
     buildCalendar();
     renderDashboardStats();
     renderDashboardAgenda();
@@ -2431,7 +3089,36 @@ if(unavailListEl){
     }
   });
 }
-document.querySelector('#copy-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText('https://planify.ma/abderrahmane')}catch{}showToast('Booking link copied');});
+/* The public booking link is this account's own handle — never a placeholder
+   name left over from an earlier draft. */
+function bookingHandle(){
+  return (AUTH.user&&AUTH.user.username)||(AUTH.profile&&AUTH.profile.username)||'';
+}
+function bookingUrl(){
+  const who=bookingHandle();
+  return who?`https://planify.ma/${encodeURIComponent(who)}`:'https://planify.ma/';
+}
+
+/* share card + month stats, all read from appointments this account really has */
+function renderShareCard(){
+  const link=document.querySelector('#share-link-text');
+  const who=bookingHandle();
+  if(link)link.textContent=who?`planify.ma/${who}`:'Sign in to get your link';
+  const month=TODAY.slice(0,7);
+  const mine=MY_APPOINTMENTS.filter(a=>String(a.date||'').slice(0,7)===month&&a.status!=='cancelled');
+  const confirmed=mine.filter(a=>a.status==='confirmed').length;
+  const set=(sel,v)=>{const el=document.querySelector(sel);if(el)el.textContent=v;};
+  set('#stat-bookings',mine.length);
+  set('#stat-hours',`${mine.length}h`);   // one appointment = one hour slot
+  set('#stat-confirmed',confirmed);
+}
+
+document.querySelector('#copy-link').addEventListener('click',async()=>{
+  const who=bookingHandle();
+  if(!who){showToast('Sign in to get your booking link');return;}
+  try{await navigator.clipboard.writeText(bookingUrl());}catch{}
+  showToast('Booking link copied');
+});
 
 // ---- Settings: tab switching ----
 document.querySelector('.settings-nav').addEventListener('click',e=>{
@@ -2441,6 +3128,7 @@ document.querySelector('.settings-nav').addEventListener('click',e=>{
   document.querySelectorAll('[data-settings-panel]').forEach(panel=>{
     panel.hidden=panel.dataset.settingsPanel!==tab.dataset.settingsTab;
   });
+  if(tab.dataset.settingsTab==='notifications')loadEmailPrefs();
 });
 
 // ---- Settings: profile form ----
@@ -2544,10 +3232,12 @@ function profileFormData(){
   if(roleField&&roleField.disabled)fd.delete('role');
   return fd;
 }
+let currentAvatarUrl='';   // the photo currently on the profile, for Resize
 function setAvatarImage(dataUrl){
   const avatar=document.querySelector('#profile-avatar');
   if(!avatar)return;
   const safeUrl=typeof dataUrl==='string'&&/^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)?dataUrl:'';
+  currentAvatarUrl=safeUrl;
   if(safeUrl){
     avatar.style.backgroundImage=`url("${safeUrl}")`;
     avatar.textContent='';
@@ -2556,6 +3246,15 @@ function setAvatarImage(dataUrl){
     const fn=(settingsForm.elements.namedItem('first_name').value||'P').trim();
     avatar.textContent=(fn[0]||'P').toUpperCase();
   }
+  syncPhotoChoices();
+}
+/* Resize and Delete only mean something once there is a photo to act on */
+function syncPhotoChoices(){
+  const resize=document.querySelector('#resize-photo');
+  const del=document.querySelector('#delete-photo');
+  const has=Boolean(currentAvatarUrl);
+  if(resize)resize.hidden=!has;
+  if(del)del.hidden=!has;
 }
 function applyProfileToForm(p){
   if(!p)return;
@@ -2583,10 +3282,9 @@ function applyProfileToForm(p){
   buildTimezones(p.timezone||'Africa/Casablanca');
   applyBannerStyle(p.banner_style||'aurora');
   const bannerUid=p.id||(AUTH.user&&AUTH.user.id);
-  applyCustomBanner(
-    p.banner_path&&bannerUid?`banner.php?u=${encodeURIComponent(String(bannerUid))}&v=${encodeURIComponent(String(p.banner_path))}`:null,
-    Boolean(p.banner_animated)
-  );
+  const customBanner=p.banner_path&&bannerUid?`banner.php?u=${encodeURIComponent(String(bannerUid))}&v=${encodeURIComponent(String(p.banner_path))}`:null;
+  applyCustomBanner(customBanner, Boolean(p.banner_animated));
+  applyBannerImage(customBanner?null:(p.banner||null));
   syncRoleUI();
   set('bio',p.bio||'');
   set('pronouns',p.pronouns||'');
@@ -2728,6 +3426,40 @@ function bakeAvatar(){
   return canvas.toDataURL('image/jpeg',.86);
 }
 document.querySelector('#change-photo').addEventListener('click',()=>photoInput.click());
+
+/* Resize re-opens the same positioning stage on the photo already in use,
+   so a crop can be corrected without hunting down the original file. */
+document.querySelector('#resize-photo')?.addEventListener('click',()=>{
+  if(!currentAvatarUrl)return;
+  const img=new Image();
+  img.onload=()=>{
+    photoImage=img;
+    photoPos={x:.5,y:.5};
+    photoZoom.value='100';
+    applyStagePreview();
+    openModal('#photo-modal');
+  };
+  img.onerror=()=>showToast('That photo could not be loaded');
+  img.src=currentAvatarUrl;
+});
+
+/* Delete drops back to the initial and clears the stored image — an empty
+   avatar field is what UserController reads as "no photo". */
+document.querySelector('#delete-photo')?.addEventListener('click',async()=>{
+  setAvatarImage(null);
+  if(!AUTH.authenticated){showToast('Photo removed');return;}
+  try{
+    const fd=new FormData();
+    fd.append('avatar','');
+    const res=await fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:fd});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){showToast(data.message||'Photo could not be removed');return;}
+    if(data.user)AUTH.profile=data.user;
+    showToast('Photo removed');
+  }catch(err){
+    showToast('Photo cleared — could not reach the server');
+  }
+});
 photoInput.addEventListener('change',()=>{
   const file=photoInput.files[0];
   if(!file)return;
@@ -2925,11 +3657,12 @@ checkSessionStatus().then(state=>{
     loadOAuthLinks();
     loadOffers();
     loadBookings();
+    renderShareCard(); // the share card carries this account's own handle
     loadConversations();
     loadTasksFromDatabase().catch(error => {
       console.error('Task loading failed:', error);
       showToast('Could not load your tasks. Please refresh.');
-    });
+    }).then(()=>loadGroups()).then(()=>syncBadges(true));
     loadAvailability();
     if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
   }else{
@@ -2940,6 +3673,7 @@ checkSessionStatus().then(state=>{
     syncUserMenu();
     syncRoleUI();
     loadOffers();
+    loadGroups(); // hides the shared bar and the task modal's list select
   }
   /* data-auth starts as "guest" in the markup, so data-session is what tells
      other scripts the session check has actually settled */
@@ -3052,10 +3786,40 @@ function rolePermissionsClient(role){
   };
 }
 
-// ---- Settings: notifications ----
+// ---- Settings: notifications (persisted to prefs.php; NULL prefs on the
+// server means "the defaults this markup ships with") ----
+const PREF_NAME_KEYS={ 'notif-booking':'booking','notif-reminders':'reminders',
+  'notif-deadlines':'deadlines','notif-weekly':'weekly','notif-news':'news' };
+async function saveEmailPrefs(patch){
+  if(!isSignedIn())return null;
+  try{
+    const res=await fetch('prefs.php',{method:'POST',headers:csrfHeaders({'Content-Type':'application/json'}),
+      body:JSON.stringify({action:'save',...patch}),credentials:'same-origin'});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success)throw new Error(data.message||'save failed');
+    return data.prefs;
+  }catch(err){showToast('Could not save notification settings');return null;}
+}
+async function loadEmailPrefs(){
+  if(!isSignedIn())return null;
+  try{
+    const res=await fetch('prefs.php',{credentials:'same-origin'});
+    if(res.status===401)return null;
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success)return null;
+    const panel=document.querySelector('[data-settings-panel="notifications"]');
+    for(const [name,key] of Object.entries(PREF_NAME_KEYS)){
+      const input=panel.querySelector(`[name="${name}"]`);
+      if(input&&typeof data.prefs[key]==='boolean')input.checked=data.prefs[key];
+    }
+    return data;
+  }catch{return null;}
+}
 document.querySelector('[data-settings-panel="notifications"]').addEventListener('change',e=>{
   const row=e.target.closest('.notif-row');
   if(!row)return;
+  const key=PREF_NAME_KEYS[row.querySelector('input[type="checkbox"]').name];
+  if(key)saveEmailPrefs({[key]:e.target.checked});
   showToast(`${row.querySelector('strong').textContent} ${e.target.checked?'on':'off'}`);
 });
 
@@ -3230,10 +3994,87 @@ applyAccent();
 applyDensity();
 applyTextsize();
 
+/* ---- Date-reserved holiday theme (assets/js/holidays.js) ----
+   The early script in index.php / login.php / register.php layers
+   data-holiday over the version before first paint; this mirrors it
+   at boot, injects the locked chip into the Design-version row, and
+   stores the day's opt-out whenever a real design choice is picked
+   while a holiday applies (planify.holiday.skip = id:YYYY-MM-DD,
+   valid that day only — the observance returns the next day). */
+const HOL=window.PlanifyHolidays;
+let holidayApplied=null;
+function todayISO(){
+  const n=new Date(),p=x=>String(x).padStart(2,'0');
+  return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate());
+}
+function holidaySkip(){return store.get('planify.holiday.skip','')}
+function renderHolidayChip(hit,date){
+  const seg=document.querySelector('#version-segment');
+  if(!seg)return;
+  const old=seg.querySelector('.holiday-chip');
+  if(old)old.remove();
+  if(!hit)return;
+  const b=document.createElement('button');
+  b.type='button';
+  b.className='holiday-chip';
+  b.setAttribute('aria-label',hit.name+' — reserved dates');
+  b.innerHTML='<svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span></span>';
+  b.querySelector('span').textContent=hit.name;
+  b.addEventListener('click',()=>{
+    const year=+(date||todayISO()).slice(0,4);
+    const dates=HOL&&HOL.describe(hit.id,year);
+    const paused=holidayApplied?'':' · paused today';
+    showToast(dates?hit.name+' — reserved '+dates+paused:hit.name+' — reserved dates unavailable');
+  });
+  seg.appendChild(b);
+}
+function applyHoliday(date){
+  const d=date||todayISO();
+  const hit=(HOL&&HOL.active(d))||null;
+  const paused=!!hit&&holidaySkip()===hit.id+':'+d;
+  holidayApplied=(hit&&!paused)?hit:null;
+  const html=document.documentElement;
+  if(holidayApplied)html.dataset.holiday=holidayApplied.id;
+  else delete html.dataset.holiday;
+  /* the chip stays for the whole reserved window — paused today it still
+     reads out the dates and says so on click */
+  renderHolidayChip(hit,d);
+  return holidayApplied;
+}
+function holidayOptOut(){
+  if(!holidayApplied)return;
+  const hit=holidayApplied;
+  store.set('planify.holiday.skip',hit.id+':'+todayISO());
+  holidayApplied=null;
+  delete document.documentElement.dataset.holiday;
+  renderHolidayChip(hit,todayISO());
+}
+applyHoliday();
+window.__holiday={
+  active:d=>(HOL&&HOL.active(d))||null,
+  describe:(id,y)=>(HOL&&HOL.describe(id,y))||null,
+  apply(d){
+    if(!HOL)return null;
+    const hit=HOL.active(d);
+    if(!hit)return null;
+    holidayApplied=hit;
+    document.documentElement.dataset.holiday=hit.id;
+    renderHolidayChip(hit,d);
+    return hit;
+  },
+  clear(){
+    holidayApplied=null;
+    delete document.documentElement.dataset.holiday;
+    const old=document.querySelector('#version-segment .holiday-chip');
+    if(old)old.remove();
+  }
+};
+
 document.querySelector('#theme-toggle').addEventListener('click',()=>{
   themeChoice=document.documentElement.dataset.theme==='dark'?'light':'dark';
   fadeTheme();
   applyTheme();
+  holidayOptOut();
   showToast(themeChoice==='dark'?'Dark mode on':'Light mode on');
 });
 document.querySelector('#theme-segment').addEventListener('click',e=>{
@@ -3242,6 +4083,7 @@ document.querySelector('#theme-segment').addEventListener('click',e=>{
   themeChoice=b.dataset.themeChoice;
   fadeTheme();
   applyTheme();
+  holidayOptOut();
   showToast(themeChoice==='system'?'Theme follows your system':themeChoice==='dark'?'Dark mode on':'Light mode on');
 });
 mqDark.addEventListener('change',()=>{if(themeChoice==='system'){fadeTheme();applyTheme()}});
@@ -3251,6 +4093,7 @@ document.querySelector('#accent-swatches').addEventListener('click',e=>{
   accentLight=b.dataset.accentChoice;
   fadeTheme();
   applyAccent();
+  holidayOptOut();
   showToast('Accent colour updated for light mode');
 });
 document.querySelector('#accent-swatches-dark').addEventListener('click',e=>{
@@ -3259,6 +4102,7 @@ document.querySelector('#accent-swatches-dark').addEventListener('click',e=>{
   accentDark=b.dataset.accentDarkChoice;
   fadeTheme();
   applyAccent();
+  holidayOptOut();
   showToast('Accent colour updated for dark mode');
 });
 document.querySelector('#density-segment').addEventListener('click',e=>{
@@ -3329,6 +4173,7 @@ document.querySelector('#version-segment').addEventListener('click',e=>{
   versionChoice=b.dataset.versionChoice;
   fadeTheme();
   applyVersion();
+  holidayOptOut();
   scrambleCurrentHeading();
   showToast('Design: '+VERSION_LABELS[versionChoice]);
 });
@@ -3648,15 +4493,94 @@ if(quietEnabledEl)quietEnabledEl.addEventListener('change',()=>{
   if(quietOn)showToast(`Quiet hours now ${quietStart}–${quietEnd}`);
 }));
 
-/* ---------- Focus timer (pomodoro) ---------- */
-const TIMER_DURATIONS={focus:25*60,'break':5*60};
+/* ---------- Flip digits (split-flap clock) ----------
+   Both clocks render through renderFlip(): the readable value lives in the
+   .sr-only span, the visible value in aria-hidden flap digits that swing
+   over one another the way a station board does. */
+/* one shared media query: flipDigitTo and the hourglass pump read it every
+   frame, so never let matchMedia re-evaluate on the hot path */
+const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
+const flipReduced=()=>REDUCED_MQ.matches;
+const flipClocks=new WeakMap();
+function flipDigitTo(d,next){
+  if(d.v===next)return;
+  const prev=d.v;
+  d.v=next;
+  clearTimeout(d.timer);
+  if(flipReduced()||d.run){
+    /* motion off (or mid-swing): swap straight to the new value */
+    d.top.textContent=next;d.bot.textContent=next;
+    d.el.classList.remove('flipping');d.run=false;return;
+  }
+  d.top.textContent=next;  /* the new top sits under the leaf… */
+  d.lt.textContent=prev;   /* …the leaf still shows the old top */
+  d.lb.textContent=next;   /* and swings the new bottom into place */
+  d.run=true;
+  d.el.classList.add('flipping');
+  d.timer=setTimeout(()=>{
+    d.bot.textContent=next;
+    d.el.classList.remove('flipping');
+    d.run=false;
+  },340);
+}
+function renderFlip(el,text){
+  if(!el)return;
+  const box=el.querySelector('.flip-digits');
+  if(!box)return;
+  let st=flipClocks.get(el);
+  const fresh=!st||st.len!==text.length;
+  if(fresh){
+    if(st)st.digits.forEach(d=>d&&clearTimeout(d.timer));
+    box.innerHTML='';
+    st={len:text.length,digits:[]};
+    for(const ch of text){
+      if(ch===':'){
+        const c=document.createElement('span');
+        c.className='flip-colon';c.textContent=':';
+        box.appendChild(c);st.digits.push(null);
+      }else{
+        const d=document.createElement('span');
+        d.className='flip-digit';
+        d.innerHTML='<span class="fd-row fd-top"><i></i></span><span class="fd-row fd-bot"><i></i></span><span class="fd-leaf fd-leaf-top"><i></i></span><span class="fd-leaf fd-leaf-bot"><i></i></span>';
+        box.appendChild(d);
+        st.digits.push({el:d,v:'',run:false,timer:null,
+          top:d.querySelector('.fd-top i'),bot:d.querySelector('.fd-bot i'),
+          lt:d.querySelector('.fd-leaf-top i'),lb:d.querySelector('.fd-leaf-bot i')});
+      }
+    }
+    flipClocks.set(el,st);
+  }
+  for(let i=0;i<text.length;i++){
+    const d=st.digits[i];
+    if(!d)continue;
+    if(fresh){d.v=text[i];d.top.textContent=text[i];d.bot.textContent=text[i];}
+    else flipDigitTo(d,text[i]);
+  }
+  const sr=el.querySelector('[data-flip-text]');
+  if(sr)sr.textContent=text;
+}
+
+/* ---------- Focus timer (pomodoro) ----------
+   A ladder pairs every focus length with its break; four completed blocks
+   unlock a long break so the four dots finally mean something. */
+const FOCUS_LADDER={15:3,25:5,45:10,60:15};
+const LONG_BREAK_MINS=15;
+let focusMins=25;
 let timerMode='focus';
-let timerLeft=TIMER_DURATIONS.focus;
 let timerTick=null;
 let timerRunning=false;
+let timerEndsAt=0;   /* wall-clock deadline: ticks re-derive from it, so no drift */
 let focusSessions=0;
+const breakMins=()=>FOCUS_LADDER[focusMins]||5;
+const longBreakDue=()=>focusSessions>0&&focusSessions%4===0;
+function timerDuration(){
+  if(timerMode==='break')return (longBreakDue()?LONG_BREAK_MINS:breakMins())*60;
+  return focusMins*60;
+}
+let timerLeft=timerDuration();
 const timerTimeEl=document.querySelector('#timer-time');
 const timerStateEl=document.querySelector('#timer-state');
+const chronoTag=document.querySelector('#timer-chrono');
 const timerToggleEl=document.querySelector('#timer-toggle');
 const timerToggleLabel=document.querySelector('#timer-toggle-label');
 
@@ -3665,38 +4589,96 @@ function syncTimerModeButtons(){
     const on=b.dataset.timerMode===timerMode;
     b.classList.toggle('active',on);
     b.setAttribute('aria-pressed',String(on));
+    b.textContent=b.dataset.timerMode==='focus'
+      ?`Focus ${focusMins}`
+      :`Break ${longBreakDue()?LONG_BREAK_MINS:breakMins()}`;
   });
 }
 function renderTimer(){
-  const m=Math.floor(timerLeft/60),s=timerLeft%60;
-  timerTimeEl.textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  /* focus counts down; the break is a chronometer — it counts up from
+     00:00 to the break's length and ends itself there, so the digits
+     read elapsed time while the deadline underneath is unchanged */
+  const shown=timerMode==='break'?Math.max(0,timerDuration()-timerLeft):timerLeft;
+  const m=Math.floor(shown/60),s=shown%60;
+  renderFlip(timerTimeEl,`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`);
+  if(timerTimeEl)timerTimeEl.setAttribute('aria-label',timerMode==='break'?'Break time elapsed':'Time remaining');
+  if(chronoTag)chronoTag.hidden=timerMode!=='break';
+  const hg=document.querySelector('.timer-hourglass');
+  if(hg){
+    /* sand only ever falls through a focus block: the break rests the
+       glass full at the top, so nothing is flowing while it counts up */
+    hg.classList.toggle('is-flowing',timerRunning&&timerLeft>0&&timerMode==='focus');
+    pumpHourglass();
+  }
   timerStateEl.textContent=timerRunning
-    ?(timerMode==='focus'?'Focusing…':'On a break')
-    :(timerLeft===TIMER_DURATIONS[timerMode]
-      ?(timerMode==='focus'?'Ready to focus':'Ready for a break')
+    ?(timerMode==='focus'?'Focusing…':(longBreakDue()?'Long break':'On a break'))
+    :(timerLeft===timerDuration()
+      ?(timerMode==='focus'?'Ready to focus':(longBreakDue()?'Long break ready':'Ready for a break'))
       :'Paused');
   timerToggleLabel.textContent=timerRunning?'Pause':'Start';
   timerToggleEl.querySelector('use').setAttribute('href',timerRunning?'#i-pause':'#i-play');
-  const done=focusSessions%4;
+  const done=timerMode==='focus'?focusSessions%4:(longBreakDue()?4:focusSessions%4);
   document.querySelectorAll('#timer-dots i').forEach((dot,i)=>{
     dot.classList.toggle('done',i<done);
     dot.classList.toggle('active',timerRunning&&timerMode==='focus'&&i===done);
   });
 }
-function stopTimer(){clearInterval(timerTick);timerTick=null;timerRunning=false}
+function stopTimer(){
+  if(timerRunning)timerLeft=Math.max(0,Math.round((timerEndsAt-Date.now())/1000));
+  clearInterval(timerTick);timerTick=null;timerRunning=false;
+}
+
+/* The sand is painted on an animation clock, not the second tick: each
+   render aims the target at the truth and this loop eases --hg-sm toward it
+   at 60fps, so the heaps pour fluidly between seconds (and snap instantly
+   when motion is reduced or the gap is already closed). */
+let hgSmooth=null,hgRaf=0,hgEl=null,hgSmSet='',hgSrSet='',hgFillSet='';
+function pumpHourglass(){
+  if(hgRaf)return;
+  hgRaf=requestAnimationFrame(function step(){
+    hgRaf=0;
+    if(!hgEl||!hgEl.isConnected){
+      /* a fresh element has no inline vars — forget what the old one took */
+      hgEl=document.querySelector('.timer-hourglass');
+      hgSmSet=hgSrSet=hgFillSet='';
+    }
+    if(!hgEl)return;
+    /* focus drains the top chamber; a break rests the glass full at the
+       top (the chronometer's sand is not its business), so p is 1 there */
+    const p=timerMode==='focus'?Math.max(0,Math.min(1,timerLeft/timerDuration())):1;
+    if(hgSmooth===null||flipReduced()){
+      hgSmooth=p;
+    }else{
+      const gap=p-hgSmooth;
+      hgSmooth=Math.abs(gap)<0.0004?p:hgSmooth+gap*0.16;
+    }
+    /* write only what changed — no getPropertyValue round-trips per frame */
+    const sm=hgSmooth.toFixed(4);
+    const sr=timerMode==='focus'&&hgSmooth>0.002&&hgSmooth<0.998?'1':'0';
+    /* the bottom chamber starts empty and takes exactly what the top lost */
+    const fill=(1-hgSmooth).toFixed(4);
+    if(hgSmSet!==sm){hgEl.style.setProperty('--hg-sm',sm);hgSmSet=sm;}
+    if(hgSrSet!==sr){hgEl.style.setProperty('--hg-sr',sr);hgSrSet=sr;}
+    if(hgFillSet!==fill){hgEl.style.setProperty('--hg-fill',fill);hgFillSet=fill;}
+    if(hgSmooth!==p)pumpHourglass();
+  });
+}
 function finishSession(){
   stopTimer();
   playFinishSound();
   if(timerMode==='focus'){
     focusSessions++;
-    addFocusMins(25);
-    showToast('Focus block complete — 25 min added to Focus time');
+    addFocusMins(focusMins);
     timerMode='break';
+    showToast(longBreakDue()
+      ?`Four blocks done — ${focusMins} min banked. Take a ${LONG_BREAK_MINS} min long break`
+      :`Focus block complete — ${focusMins} min added to Focus time`);
   }else{
+    if(longBreakDue())focusSessions=0;
     showToast('Break over — ready for another focus block');
     timerMode='focus';
   }
-  timerLeft=TIMER_DURATIONS[timerMode];
+  timerLeft=timerDuration();
   syncTimerModeButtons();
   renderTimer();
 }
@@ -3704,19 +4686,32 @@ function startTimer(){
   if(timerRunning)return;
   firstRun.step('focus');
   timerRunning=true;
+  timerEndsAt=Date.now()+timerLeft*1000;
   timerTick=setInterval(()=>{
-    timerLeft--;
+    timerLeft=Math.max(0,Math.round((timerEndsAt-Date.now())/1000));
     if(timerLeft<=0){finishSession();return}
     renderTimer();
-  },1000);
+  },500);
   renderTimer();
 }
 timerToggleEl.addEventListener('click',()=>{if(timerRunning){stopTimer();renderTimer()}else{startTimer()}});
-document.querySelector('#timer-reset').addEventListener('click',()=>{stopTimer();timerLeft=TIMER_DURATIONS[timerMode];renderTimer()});
+document.querySelector('#timer-reset').addEventListener('click',()=>{stopTimer();timerLeft=timerDuration();renderTimer()});
 document.querySelectorAll('[data-timer-mode]').forEach(btn=>btn.addEventListener('click',()=>{
   stopTimer();
   timerMode=btn.dataset.timerMode;
-  timerLeft=TIMER_DURATIONS[timerMode];
+  timerLeft=timerDuration();
+  syncTimerModeButtons();
+  renderTimer();
+}));
+document.querySelectorAll('[data-focus-mins]').forEach(btn=>btn.addEventListener('click',()=>{
+  focusMins=Number(btn.dataset.focusMins)||25;
+  document.querySelectorAll('[data-focus-mins]').forEach(b=>{
+    const on=Number(b.dataset.focusMins)===focusMins;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-checked',String(on));
+  });
+  stopTimer();
+  timerLeft=timerDuration();
   syncTimerModeButtons();
   renderTimer();
 }));
@@ -3726,6 +4721,20 @@ window.__focusTimer={
   finish:finishSession,
   state:()=>({mode:timerMode,left:timerLeft,running:timerRunning,sessions:focusSessions})
 };
+
+/* The landing page embeds this app again inside .preview-frame, where no one
+   starts a real session — so the embed's clock would sit frozen at 25:00.
+   In the frame only, run a quiet decorative countdown through the same
+   render path: digits flip, sand drains, and at zero it refills. No deadline,
+   no finish sound, no Focus minutes — and it stands down the moment a real
+   session starts (or the tab is hidden). */
+if(window.self!==window.top){
+  setInterval(()=>{
+    if(timerRunning||document.hidden)return;
+    timerLeft=timerLeft>0?timerLeft-1:timerDuration();
+    renderTimer();
+  },1000);
+}
 
 /* ---------- Focus session (chooser) + zen focus mode ---------- */
 let fsTaskId=0;   // 0 → just the timer
@@ -3795,6 +4804,7 @@ function startZen(mins,task,skipWelcome){
   resetLeaveButton();
   if(skipWelcome){
     document.querySelector('#zen-welcome').hidden=true;
+    document.querySelector('#zen-stage').hidden=false;
     beginZenCountdown();
   }else{
     document.querySelector('#zen-welcome').hidden=false;
@@ -3813,16 +4823,17 @@ function beginZenCountdown(){
   firstRun.step('focus');
   zen.phase='countdown';
   clearInterval(zen.tick);
+  zen.endsAt=Date.now()+zen.left*1000;   /* deadline, so throttled tabs catch up */
   zen.tick=setInterval(()=>{
-    zen.left--;
+    zen.left=Math.max(0,Math.round((zen.endsAt-Date.now())/1000));
     if(zen.left<=0){completeZen();return;}
     renderZenClock();
-  },1000);
+  },500);
   renderZenClock();
 }
 function renderZenClock(){
   const m=Math.floor(zen.left/60),s=zen.left%60;
-  document.querySelector('#zen-clock').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  renderFlip(document.querySelector('#zen-clock'),`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`);
   const total=zen.mins*60;
   document.querySelector('#zen-bar-fill').style.width=`${Math.min(100,Math.max(0,(total-zen.left)/total*100))}%`;
 }
@@ -3890,7 +4901,11 @@ window.__zen={
   start:(mins,taskId)=>{const task=taskId?tasks.find(t=>t.id===taskId)||null:null;startZen(mins||25,task,true);},
   welcome:()=>startZen(25,null,false),
   state:()=>({active:zen.active,phase:zen.phase,mins:zen.mins,left:zen.left,taskId:zen.taskId,confirmLeave:zen.confirmLeave}),
-  clock:()=>document.querySelector('#zen-clock').textContent,
+  clock:()=>{
+    const el=document.querySelector('#zen-clock');
+    const sr=el&&el.querySelector('[data-flip-text]');
+    return sr?sr.textContent:(el?el.textContent:'');
+  },
   fastForward:()=>{if(zen.active&&zen.phase==='countdown'){zen.left=0;completeZen();}},
   leave:()=>{if(zen.active){zen.confirmLeave=true;clearTimeout(zen.confirmTimer);leaveZenNow();}}
 };
@@ -3911,7 +4926,7 @@ const PAGE_META=[
   {name:'Insights',hash:'insights',icon:'#i-trending'},
   {name:'My Tasks',hash:'tasks',icon:'#i-check-square'},
   {name:'My Calendar',hash:'calendar',icon:'#i-calendar'},
-  {name:'Book a meeting',hash:'booking',icon:'#i-search'},
+  {name:'Book A Meeting',hash:'booking',icon:'#i-search'},
   {name:'My Availability',hash:'availability',icon:'#i-clock'},
   {name:'Profile & Settings',hash:'settings',icon:'#i-settings'}
 ];
@@ -4176,12 +5191,34 @@ function initIntro(){
 }
 initIntro();
 
-renderTasks();buildCalendar();renderProviders();renderAvailability();renderUnavailability();renderGreeting();renderInsights();route();
+/* The landing's preview embed: aim it at the focus timer — its flip clock
+   and draining sand are the "live" part of "live dashboard". Re-aim once
+   after fonts settle, because the web-font swap moves the card. */
+(function aimPreview(){
+  const frame=document.querySelector('.preview-frame');
+  if(!frame)return;
+  const aim=()=>{
+    try{
+      const doc=frame.contentDocument,win=frame.contentWindow;
+      const card=doc&&doc.querySelector('#focus-timer');
+      if(card&&win)win.scrollTo(0,Math.max(0,card.offsetTop-20));
+    }catch(e){/* the embed is not readable yet — load will aim it */}
+  };
+  frame.addEventListener('load',()=>{
+    aim();
+    setTimeout(aim,600);
+    const doc=frame.contentDocument;
+    if(doc&&doc.fonts&&doc.fonts.ready)doc.fonts.ready.then(aim);
+  });
+})();
+
+renderTasks();buildCalendar();renderProviders();renderAvailability();renderUnavailability();renderGreeting();renderInsights();renderShareCard();route();
 
 /* ============================================================
    OFFERS — browse, publish, book (wired to services.php)
+   `OFFERS` itself is declared at the top of the file: the boot pass at the
+   end of this module renders the booking grid before this section runs.
    ============================================================ */
-let OFFERS=[];
 let offerChip='all';
 
 function money(n){return `${Number(n).toFixed(2).replace(/\.00$/,'')} MAD`;}
@@ -4199,6 +5236,8 @@ async function loadOffers(){
     if(!data.success){showToast(data.message||'Could not load the offers');return;}
     OFFERS=data.offers||[];
     renderOffers();
+    // the Book A Meeting grid reads the same published rows as the Offers page
+    renderProviders(filteredProviders());
   }catch(err){
     if(grid&&!grid.children.length){grid.innerHTML='';empty.hidden=false;}
   }
@@ -4401,6 +5440,7 @@ async function openBookingDialog(serviceId){
       if(!isSignedIn()||!Number.isInteger(providerId)||providerId<1)return;
       const hintEl=wrap.querySelector('[data-ask-hint]');
       if(!hintEl)return;
+      watchBookingConflicts(wrap);
       availabilityApi('GET',null,`?provider_id=${encodeURIComponent(providerId)}`)
         .then(({ok,status,data})=>{
           if(!wrap.isConnected||!hintEl.isConnected)return;
@@ -4461,8 +5501,10 @@ function appointmentFromApi(row,side){
 }
 
 let bookingInFlight=false;
+/* Books one offer through appointments.php. Returns true only when the
+   server accepted it, so a caller can gate a receipt on real success. */
 async function bookOffer(serviceId,when){
-  if(bookingInFlight)return;
+  if(bookingInFlight)return false;
   bookingInFlight=true;
   try{
     const {ok,status,data}=await appointmentApi('POST',{
@@ -4470,13 +5512,15 @@ async function bookOffer(serviceId,when){
       service_id:Number(serviceId),
       appointment_datetime:when
     });
-    if(status===401){showToast(data.message||'Please sign in to book an appointment');return;}
-    if(!ok){showToast(data.message||'Could not book that');return;}
+    if(status===401){showToast(data.message||'Please sign in to book an appointment');return false;}
+    if(!ok){showToast(data.message||'Could not book that');return false;}
     showToast(data.status==='pending'?'Booking requested — the provider will confirm':'Appointment booked');
     loadOffers();
     loadBookings();
+    return true;
   }catch(err){
     showToast('Could not reach the server');
+    return false;
   }finally{
     bookingInFlight=false;
   }
@@ -4499,7 +5543,9 @@ function apptRow(a){
     weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
   });
   const other=a.side==='client'?a.other.name:a.other.name;
-  const canRate=a.side==='client'&&a.status==='confirmed';
+  const whenMs=isNaN(when)?0:when.getTime();
+  const past=whenMs>0&&whenMs<Date.now();
+  const reviewable=a.side==='client'&&a.status==='confirmed'&&past;
   let buttons='';
   if(a.side==='provider'&&a.status==='pending'){
     buttons+=`<button type="button" class="primary-button" data-appt-confirm="${a.id}">Confirm</button>`;
@@ -4507,8 +5553,11 @@ function apptRow(a){
   if(a.status==='pending'||a.status==='confirmed'){
     buttons+=`<button type="button" class="secondary-button" data-appt-cancel="${a.id}">Cancel</button>`;
   }
-  if(canRate){
-    buttons+=`<button type="button" class="secondary-button" data-appt-rate="${a.serviceId}">Rate</button>`;
+  if(reviewable){
+    const score=RATED.get(a.serviceId);
+    buttons+=score
+      ? `<span class="appt-rated" title="You rated this ${score} out of 5">Rated ${score}/5</span>`
+      : `<button type="button" class="primary-button" data-appt-review="${a.serviceId}">Leave a review</button>`;
   }
   if(a.other&&a.other.id>0){
     buttons+=`<button type="button" class="secondary-button" data-appt-message="${a.other.id}" data-booking-id="${a.id}" data-service-id="${a.serviceId}">Message</button>`;
@@ -4531,6 +5580,16 @@ async function loadBookings(){
     if(status===401||status===403||!ok)return;
     const mine=(data.asClient||[]).map(r=>appointmentFromApi(r,'client'));
     const theirs=(data.asProvider||[]).map(r=>appointmentFromApi(r,'provider'));
+    // cache the raw rows so the Book page can grey out hours that clash
+    MY_APPOINTMENTS=[...(data.asClient||[]),...(data.asProvider||[])].map(r=>{
+      const when=String(r.appointment_datetime||'');
+      return {date:when.slice(0,10),time:when.slice(11,16),status:String(r.status||'pending'),title:String(r.title||'')};
+    });
+    // a confirmed meeting in the past can be reviewed — learn which were
+    if((data.asClient||[]).some(r=>r.status==='confirmed'))await loadMyRatings();
+    // the agenda, calendar and reminders read these — real bookings only
+    syncMeetingsFromAppointments([...mine,...theirs]);
+    renderShareCard();
     panel.hidden=!(mine.length||theirs.length);
     const fill=(id,list,emptyText)=>{
       const box=document.querySelector(id);
@@ -4539,7 +5598,20 @@ async function loadBookings(){
     };
     fill('#bookings-as-client',mine,'Nothing booked yet — pick an offer above.');
     fill('#bookings-as-provider',theirs,'No one has booked your offers yet.');
+    renderBookingSummary();
   }catch(err){/* offline — the panel stays hidden */}
+}
+
+/* What this account has already reviewed: service_id -> score. */
+async function loadMyRatings(){
+  try{
+    const res=await fetch('ratings.php?mine=1',{credentials:'same-origin'});
+    if(!res.ok)return;
+    const data=await res.json().catch(()=>({}));
+    if(Array.isArray(data.mine)){
+      RATED=new Map(data.mine.map(r=>[Number(r.service_id),Number(r.score)]));
+    }
+  }catch(err){/* reviews are a nicety — the panel works without them */}
 }
 
 const bookingsPanel=document.querySelector('#bookings-panel');
@@ -4547,8 +5619,8 @@ if(bookingsPanel){
   bookingsPanel.addEventListener('click',async e=>{
     const confirmBtn=e.target.closest('[data-appt-confirm]');
     const cancelBtn=e.target.closest('[data-appt-cancel]');
-    const rateBtn=e.target.closest('[data-appt-rate]');
     const msgBtn=e.target.closest('[data-appt-message]');
+    const reviewBtn=e.target.closest('[data-appt-review]');
     if(msgBtn&&window.PlanifyChat){
       return window.PlanifyChat.startWithUser(Number(msgBtn.dataset.apptMessage),{
         bookingId:Number(msgBtn.dataset.bookingId)||null,
@@ -4565,7 +5637,7 @@ if(bookingsPanel){
       if(!ok)return;
       return apptAction({action:'cancel',id:Number(cancelBtn.dataset.apptCancel)},'Appointment cancelled');
     }
-    if(rateBtn)return rateOffer(Number(rateBtn.dataset.apptRate));
+    if(reviewBtn)return reviewMeeting(Number(reviewBtn.dataset.apptReview));
   });
 }
 
@@ -4588,31 +5660,65 @@ async function apptAction(payload,msg){
   }
 }
 
-async function rateOffer(serviceId){
+/* Post-meeting review: stars plus an optional comment, posted to
+   ratings.php. The score lives in the ask-prompt's number input (a real,
+   keyboard-reachable control) and the stars mirror it both ways. */
+async function reviewMeeting(serviceId){
   const offer=OFFERS.find(o=>o.id===Number(serviceId));
+  let comment='';
   const answer=await askPrompt({
-    eyebrow:'Rating',
-    title:`Rate “${offer?offer.title:'this offer'}”`,
-    message:'Enter a score from 1 to 5 (5 = excellent).',
-    label:'Score',
+    eyebrow:'Review',
+    title:`How was “${offer?offer.title:'this meeting'}”?`,
+    message:'Your review shows on the offer for the next person who looks.',
+    label:'Score (1–5)',
     field:'number',
     value:'5',
     min:1,
     max:5,
-    confirmLabel:'Submit rating'
+    confirmLabel:'Post review',
+    onOpen:wrap=>{
+      const input=wrap.querySelector('#ask-input');
+      const hint=wrap.querySelector('[data-ask-hint]');
+      if(!input||!hint)return;
+      const syncStars=n=>{
+        hint.querySelectorAll('.star-btn').forEach(b=>{
+          const star=Number(b.dataset.star);
+          b.classList.toggle('on',star<=n);
+          b.setAttribute('aria-pressed',String(star===n));
+        });
+      };
+      hint.hidden=false;
+      hint.innerHTML=`<span class="star-row" role="group" aria-label="Score out of five">${[1,2,3,4,5].map(n=>`<button type="button" class="star-btn" data-star="${n}" aria-label="${n} out of 5"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg></button>`).join('')}</span>`;
+      syncStars(Number(input.value)||5);
+      const ta=document.createElement('textarea');
+      ta.id='review-comment';
+      ta.rows=3;
+      ta.placeholder='What stood out? (optional)';
+      ta.setAttribute('aria-label','Your comment (optional)');
+      hint.insertAdjacentElement('afterend',ta);
+      ta.addEventListener('input',()=>{comment=ta.value;});
+      hint.addEventListener('click',e=>{
+        const star=e.target.closest('[data-star]');
+        if(!star)return;
+        input.value=star.dataset.star;
+        syncStars(Number(star.dataset.star));
+      });
+      input.addEventListener('input',()=>syncStars(Math.min(5,Math.max(1,Number(input.value)||1))));
+    }
   });
   if(answer===null)return;
   const score=Number(answer);
   if(!Number.isInteger(score)||score<1||score>5){showToast('Enter a whole number from 1 to 5');return;}
-  submitRating(serviceId,score);
+  submitRating(serviceId,score,comment.trim());
 }
 
-async function submitRating(serviceId,score){
+async function submitRating(serviceId,score,comment=''){
   try{
-    const res=await fetch('ratings.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({serviceId:Number(serviceId),score})});
+    const res=await fetch('ratings.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({serviceId:Number(serviceId),score,comment})});
     const data=await res.json().catch(()=>({}));
-    if(!res.ok){showToast(data.message||'Could not save your rating');return;}
-    showToast(`Rated ${score} — average ${data.average}`);
+    if(!res.ok){showToast(data.message||'Could not save your review');return;}
+    RATED.set(Number(serviceId),score);
+    showToast(`Review posted — average ${data.average}`);
     loadOffers();
     loadBookings();
     // The rating may have changed this account's role.
@@ -4649,13 +5755,489 @@ window.PlanifyApp={
     saveReminderFeed();
     notifUnread=true;
     renderNotifications();
-  }
+  },
+  renderMentionBar:(count)=>renderMentionBar(count)
 };
 
 async function loadConversations(){
   if(window.PlanifyChat&&typeof window.PlanifyChat.boot==='function'){
     return window.PlanifyChat.boot();
   }
+}
+
+/* ============================================================
+   COLLABORATION — shared lists, task comments, mentions, badges
+   (groups.php · task-comments.php · messages.php · badges.php)
+   ============================================================ */
+
+/* ---- shared lists: the bar above the board + the task modal's select ---- */
+async function loadGroups(){
+  /* never rejects: boot and handlers fire it without a catch */
+  try{
+    const bar=document.querySelector('#shared-bar');
+    if(!AUTH.authenticated){if(bar)bar.hidden=true;populateGroupSelect();return;}
+    const res=await fetch('groups.php',{credentials:'same-origin'});
+    if(res.status===401){if(bar)bar.hidden=true;return;}
+    const data=await res.json().catch(()=>({}));
+    if(!data.success)return;
+    GROUPS=data.groups||[];
+    if(sharedFilter!==null&&!GROUPS.some(g=>g.id===sharedFilter))sharedFilter=null;
+    renderSharedBar();
+    populateGroupSelect();
+  }catch(err){/* offline — the bar keeps its last known state */}
+}
+
+function renderSharedBar(){
+  const bar=document.querySelector('#shared-bar');
+  const chips=document.querySelector('#shared-chips');
+  if(!bar||!chips)return;
+  bar.hidden=!AUTH.authenticated;
+  chips.innerHTML=GROUPS.map(g=>{
+    const on=sharedFilter===g.id;
+    return `<span class="shared-chip${on?' on':''}"><button type="button" data-group-chip="${g.id}" aria-pressed="${on}">${escapeHTML(g.name)}<small>${g.members.length}</small></button><button type="button" class="chip-gear" data-group-manage="${g.id}" aria-label="Manage ${escapeHTML(g.name)}"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></button></span>`;
+  }).join('');
+}
+
+function populateGroupSelect(){
+  const field=document.querySelector('#new-task-group-field');
+  const sel=document.querySelector('#new-task-group');
+  if(!field||!sel)return;
+  field.hidden=!AUTH.authenticated;
+  if(!AUTH.authenticated)return;
+  const keep=sel.value;
+  sel.innerHTML='<option value="">Just me</option>'+GROUPS.map(g=>`<option value="${g.id}">${escapeHTML(g.name)}</option>`).join('');
+  if([...sel.options].some(o=>o.value===keep))sel.value=keep;
+}
+
+const sharedChipsEl=document.querySelector('#shared-chips');
+if(sharedChipsEl){
+  sharedChipsEl.addEventListener('click',e=>{
+    const gear=e.target.closest('[data-group-manage]');
+    if(gear){
+      const g=GROUPS.find(x=>x.id===Number(gear.dataset.groupManage));
+      if(g)openGroupManage(g);
+      return;
+    }
+    const chip=e.target.closest('[data-group-chip]');
+    if(chip){
+      const id=Number(chip.dataset.groupChip);
+      sharedFilter=sharedFilter===id?null:id;
+      renderSharedBar();
+      renderTasks();
+      const g=GROUPS.find(x=>x.id===sharedFilter);
+      showToast(g?`Board filtered to “${g.name}”`:'Showing every task');
+    }
+  });
+}
+
+const newListBtn=document.querySelector('#new-list-btn');
+if(newListBtn){
+  newListBtn.addEventListener('click',()=>{
+    const form=document.querySelector('#group-create-form');
+    const manage=document.querySelector('#group-manage');
+    if(form)form.hidden=false;
+    if(manage)manage.hidden=true;
+    const eyebrow=document.querySelector('#group-modal-eyebrow');
+    if(eyebrow)eyebrow.textContent='Shared list';
+    const title=document.querySelector('#group-modal-title');
+    if(title)title.textContent='New list';
+    const input=document.querySelector('#group-name-input');
+    if(input)input.value='';
+    openModal('#group-modal');
+    if(input)input.focus();
+  });
+}
+
+const groupCreateForm=document.querySelector('#group-create-form');
+if(groupCreateForm){
+  groupCreateForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const input=document.querySelector('#group-name-input');
+    const name=((input&&input.value)||'').trim();
+    if(!name)return;
+    try{
+      const res=await fetch('groups.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({action:'create',name})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not create the list');return;}
+      closeModals();
+      showToast(data.message||'List created');
+      await loadGroups();
+      syncBadges(true);
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+function openGroupManage(g){
+  groupManageId=g.id;
+  const form=document.querySelector('#group-create-form');
+  const manage=document.querySelector('#group-manage');
+  if(form)form.hidden=true;
+  if(manage)manage.hidden=false;
+  const eyebrow=document.querySelector('#group-modal-eyebrow');
+  if(eyebrow)eyebrow.textContent=g.mine?'Your list':'Shared list';
+  const title=document.querySelector('#group-modal-title');
+  if(title)title.textContent=g.name;
+  const hint=document.querySelector('#group-manage-hint');
+  if(hint)hint.textContent=g.mine?'You own this list — invite classmates, or disband it when the term ends.':'Members share every card on this list. Leave it any time.';
+  renderGroupMembers(g);
+  const leave=document.querySelector('#group-leave-btn');
+  if(leave)leave.hidden=g.mine;
+  const disband=document.querySelector('#group-disband-btn');
+  if(disband)disband.hidden=!g.mine;
+  const inviteForm=document.querySelector('#group-invite-form');
+  if(inviteForm)inviteForm.hidden=false;
+  const inviteInput=document.querySelector('#group-invite-input');
+  if(inviteInput)inviteInput.value='';
+  openModal('#group-modal');
+}
+
+function renderGroupMembers(g){
+  const ul=document.querySelector('#group-members');
+  if(!ul)return;
+  ul.innerHTML=g.members.map(m=>{
+    const name=m.name||m.username||'Member';
+    const initials=name.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    return `<li><span class="avatar">${escapeHTML(initials)}</span><span class="gm-body"><strong>${escapeHTML(name)}</strong>${m.username?`<small>@${escapeHTML(m.username)}</small>`:''}</span>${m.id===g.ownerId?'<span class="gm-owner">Owner</span>':''}</li>`;
+  }).join('');
+}
+
+const groupInviteForm=document.querySelector('#group-invite-form');
+if(groupInviteForm){
+  groupInviteForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const input=document.querySelector('#group-invite-input');
+    const username=((input&&input.value)||'').trim();
+    if(!username||!groupManageId)return;
+    try{
+      const res=await fetch('groups.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({action:'invite',groupId:groupManageId,username})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not invite that account');return;}
+      showToast(data.message||'Invited');
+      if(input)input.value='';
+      await loadGroups();
+      const g=GROUPS.find(x=>x.id===groupManageId);
+      if(g)renderGroupMembers(g);
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+/* leave and disband both rebuild the bar and re-pull the board, because
+   the cards on that list stop being visible the moment membership ends */
+async function groupAction(action,failLabel){
+  if(!groupManageId)return;
+  const target=groupManageId;
+  try{
+    const res=await fetch('groups.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({action,groupId:target})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){showToast(data.message||failLabel);return;}
+    closeModals();
+    showToast(data.message||'Done');
+    if(sharedFilter===target)sharedFilter=null;
+    groupManageId=null;
+    await loadGroups();
+    await loadTasksFromDatabase();
+  }catch(err){showToast('Could not reach the server');}
+}
+document.querySelector('#group-leave-btn')?.addEventListener('click',()=>groupAction('leave','Could not leave the list'));
+document.querySelector('#group-disband-btn')?.addEventListener('click',()=>groupAction('disband','Could not disband the list'));
+
+/* ---- the discussion attached to one task (task-comments.php) ---- */
+function openComments(task){
+  commentsTask=task;
+  const title=document.querySelector('#comments-title');
+  if(title)title.textContent=task.title||'Comments';
+  clearPendingCommentFile();
+  const bodyEl=document.querySelector('#comment-body');
+  if(bodyEl)bodyEl.value='';
+  const form=document.querySelector('#comment-form');
+  if(form)form.hidden=!AUTH.authenticated;
+  const list=document.querySelector('#comments-list');
+  if(list)list.innerHTML=AUTH.authenticated?'<p class="comments-empty">Loading the discussion…</p>':'<p class="comments-empty">Sign in to read and join the discussion.</p>';
+  openModal('#comments-modal');
+  if(AUTH.authenticated)loadComments();
+}
+
+async function loadComments(){
+  if(!commentsTask||!AUTH.authenticated)return;
+  const list=document.querySelector('#comments-list');
+  if(!list)return;
+  try{
+    const res=await fetch(`task-comments.php?taskId=${commentsTask.id}`,{credentials:'same-origin'});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){list.innerHTML=`<p class="comments-empty">${escapeHTML(data.message||'Could not load the discussion.')}</p>`;return;}
+    renderComments(data.comments||[]);
+  }catch(err){list.innerHTML='<p class="comments-empty">Could not reach the server.</p>';}
+}
+
+function commentTime(at){
+  const t=new Date(String(at||'').replace(' ','T'));
+  if(isNaN(t))return '';
+  const now=new Date();
+  return t.toDateString()===now.toDateString()
+    ? t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})
+    : t.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+}
+
+function renderComments(comments){
+  const list=document.querySelector('#comments-list');
+  if(!list)return;
+  if(!comments.length){list.innerHTML='<p class="comments-empty">No comments yet — start the discussion.</p>';return;}
+  list.innerHTML=comments.map(c=>{
+    const who=(c.author&&(c.author.name||c.author.username))||'Member';
+    const initials=who.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    const body=c.body?`<p class="comment-text">${escapeHTML(c.body)}</p>`:'';
+    const attach=c.attachment?`<a class="comment-attach" href="${escapeHTML(c.attachment.url)}" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>${escapeHTML(c.attachment.name)}</a>`:'';
+    const del=c.mine?`<button type="button" class="comment-del" data-comment-del="${c.id}" aria-label="Delete comment"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button>`:'';
+    return `<div class="comment-item${c.mine?' mine':''}"><span class="avatar">${escapeHTML(initials)}</span><div class="comment-body"><p class="comment-meta"><strong>${escapeHTML(who)}</strong>${c.author&&c.author.username?`<span>@${escapeHTML(c.author.username)}</span>`:''}<time>${commentTime(c.at)}</time></p>${body}${attach}</div>${del}</div>`;
+  }).join('');
+}
+
+const commentForm=document.querySelector('#comment-form');
+if(commentForm){
+  commentForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!commentsTask||!AUTH.authenticated)return;
+    const bodyEl=document.querySelector('#comment-body');
+    const body=((bodyEl&&bodyEl.value)||'').trim();
+    let attachment=null;
+    if(pendingCommentFile){
+      attachment=await fileToAttachment(pendingCommentFile);
+      if(!attachment)return;
+    }
+    if(!body&&!attachment){showToast('Write something first');return;}
+    const submit=commentForm.querySelector('button[type="submit"]');
+    if(submit)submit.disabled=true;
+    try{
+      const res=await fetch('task-comments.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({taskId:commentsTask.id,body,attachment})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not post that comment');return;}
+      if(bodyEl)bodyEl.value='';
+      clearPendingCommentFile();
+      const task=tasks.find(t=>t.id===commentsTask.id);
+      if(task)task.comments=Number(task.comments||0)+1;
+      await loadComments();
+      syncBadges(true);
+    }catch(err){showToast('Could not reach the server');}
+    finally{if(submit)submit.disabled=false;}
+  });
+}
+
+const commentFileInput=document.querySelector('#comment-file-input');
+const commentAttachBtn=document.querySelector('#comment-attach-btn');
+if(commentAttachBtn&&commentFileInput)commentAttachBtn.addEventListener('click',()=>commentFileInput.click());
+if(commentFileInput){
+  commentFileInput.addEventListener('change',()=>{
+    const file=commentFileInput.files&&commentFileInput.files[0];
+    if(!file)return;
+    if(!/\.(png|jpe?g|gif|webp|pdf|txt|csv|md)$/i.test(file.name)){showToast('Attach an image, PDF, text or CSV file');commentFileInput.value='';return;}
+    if(file.size>5*1024*1024){showToast('Keep attachments under 5 MB');commentFileInput.value='';return;}
+    pendingCommentFile=file;
+    const chip=document.querySelector('#comment-file-chip');
+    if(chip){chip.hidden=false;chip.innerHTML=`<span>${escapeHTML(file.name)}</span><button type="button" aria-label="Remove attachment">×</button>`;}
+  });
+}
+const commentFileChip=document.querySelector('#comment-file-chip');
+if(commentFileChip)commentFileChip.addEventListener('click',()=>clearPendingCommentFile());
+function clearPendingCommentFile(){
+  pendingCommentFile=null;
+  const input=document.querySelector('#comment-file-input');
+  if(input)input.value='';
+  const chip=document.querySelector('#comment-file-chip');
+  if(chip){chip.hidden=true;chip.textContent='';}
+}
+async function fileToAttachment(file){
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let binary='';
+    const chunk=0x8000;
+    for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode.apply(null,bytes.subarray(i,i+chunk));
+    return {data:btoa(binary),name:file.name};
+  }catch(err){
+    showToast('That file could not be read');
+    return null;
+  }
+}
+
+const commentsListEl=document.querySelector('#comments-list');
+if(commentsListEl){
+  commentsListEl.addEventListener('click',async e=>{
+    const del=e.target.closest('[data-comment-del]');
+    if(!del)return;
+    const id=Number(del.dataset.commentDel);
+    try{
+      const res=await fetch('task-comments.php',{method:'DELETE',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not delete that comment');return;}
+      const task=commentsTask&&tasks.find(t=>t.id===commentsTask.id);
+      if(task&&Number(task.comments)>0)task.comments=Number(task.comments)-1;
+      await loadComments();
+      showToast('Comment deleted');
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+/* ---- @mentions: the inbox badge, its overlay, the composer's picker ---- */
+function renderMentionBar(count){
+  const wrap=document.querySelector('#mention-wrap');
+  const n=document.querySelector('#mention-count');
+  if(!wrap)return;
+  if(!AUTH.authenticated||!count){
+    wrap.hidden=true;
+    if(n)n.textContent='0'; // never leave a stale number behind the hidden bar
+    const list=document.querySelector('#mention-list');
+    if(list)list.hidden=true;
+    return;
+  }
+  if(n)n.textContent=count;
+  wrap.hidden=false;
+}
+
+const mentionBarBtn=document.querySelector('#mention-bar');
+if(mentionBarBtn){
+  mentionBarBtn.addEventListener('click',async()=>{
+    const list=document.querySelector('#mention-list');
+    if(!list)return;
+    if(!list.hidden){list.hidden=true;return;}
+    list.innerHTML='<p class="mention-empty">Loading…</p>';
+    list.hidden=false;
+    try{
+      const res=await fetch('messages.php?mentions=1',{credentials:'same-origin'});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){list.innerHTML='<p class="mention-empty">Could not load your mentions.</p>';return;}
+      const items=data.mentions||[];
+      if(!items.length){list.innerHTML='<p class="mention-empty">No new mentions.</p>';renderMentionBar(0);return;}
+      list.innerHTML=items.map(m=>{
+        const who=(m.from&&(m.from.name||m.from.username))||'Someone';
+        const initials=who.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+        return `<button type="button" class="mention-item" data-mention-thread="${m.from.userId}"><span class="avatar">${escapeHTML(initials)}</span><span class="mi-body"><span class="mi-name">${escapeHTML(who)} <small>@${escapeHTML(m.from.username)}</small></span><span class="mi-text">${escapeHTML(m.body||'')}</span></span></button>`;
+      }).join('');
+    }catch(err){list.innerHTML='<p class="mention-empty">Could not reach the server.</p>';}
+  });
+}
+
+const mentionListEl=document.querySelector('#mention-list');
+if(mentionListEl){
+  mentionListEl.addEventListener('click',async e=>{
+    const item=e.target.closest('[data-mention-thread]');
+    if(!item)return;
+    mentionListEl.hidden=true;
+    if(window.PlanifyChat&&typeof window.PlanifyChat.startWithUser==='function'){
+      await window.PlanifyChat.startWithUser(Number(item.dataset.mentionThread));
+    }
+  });
+}
+
+const chatInputEl=document.querySelector('#chat-input');
+const mentionMenuEl=document.querySelector('#mention-menu');
+let mentionQuery=null;
+if(chatInputEl&&mentionMenuEl){
+  chatInputEl.addEventListener('input',async()=>{
+    const caret=chatInputEl.selectionStart??chatInputEl.value.length;
+    const m=/@([A-Za-z0-9_]{0,20})$/.exec(chatInputEl.value.slice(0,caret));
+    if(!m){mentionMenuEl.hidden=true;mentionQuery=null;return;}
+    if(MENTION_PEOPLE===null){
+      MENTION_PEOPLE=[];
+      try{
+        const res=await fetch('messages.php?people=1',{credentials:'same-origin'});
+        const data=await res.json().catch(()=>({}));
+        if(data.success)MENTION_PEOPLE=data.people||[];
+      }catch(err){/* the picker stays closed until the directory answers */}
+    }
+    const q=m[1].toLowerCase();
+    const hits=MENTION_PEOPLE.filter(p=>p.username&&p.username.toLowerCase().includes(q)).slice(0,6);
+    if(!hits.length){mentionMenuEl.hidden=true;mentionQuery=null;return;}
+    mentionQuery={start:caret-m[1].length-1,end:caret};
+    mentionMenuEl.innerHTML=hits.map(p=>{
+      const name=p.name||p.username;
+      return `<button type="button" role="option" data-mention-user="${escapeHTML(p.username)}"><strong>${escapeHTML(p.username)}</strong><small>${escapeHTML(name)}</small></button>`;
+    }).join('');
+    mentionMenuEl.hidden=false;
+  });
+  mentionMenuEl.addEventListener('click',e=>{
+    const opt=e.target.closest('[data-mention-user]');
+    if(!opt||!mentionQuery)return;
+    const user=opt.dataset.mentionUser;
+    const v=chatInputEl.value;
+    chatInputEl.value=v.slice(0,mentionQuery.start)+'@'+user+' '+v.slice(mentionQuery.end);
+    const caret=mentionQuery.start+user.length+2;
+    mentionMenuEl.hidden=true;
+    mentionQuery=null;
+    chatInputEl.focus();
+    chatInputEl.setSelectionRange(caret,caret);
+  });
+  chatInputEl.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!mentionMenuEl.hidden){mentionMenuEl.hidden=true;mentionQuery=null;e.stopPropagation();}
+  });
+}
+
+/* one message appended in place, so sending never refetches the thread
+   (and never reloads the page) to show your own words */
+function appendChatMessage(m){
+  const bodyEl=document.querySelector('#chat-body');
+  if(!bodyEl)return;
+  const empty=bodyEl.querySelector('.chat-empty');
+  if(empty)empty.remove();
+  const t=new Date(String(m.at||'').replace(' ','T'));
+  const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const div=document.createElement('div');
+  div.className='chat-msg'+(m.mine?' mine':'');
+  div.innerHTML=`${escapeHTML(m.body||'')}<span class="chat-msg-time">${stamp}</span>`;
+  bodyEl.appendChild(div);
+  bodyEl.scrollTop=bodyEl.scrollHeight;
+}
+
+/* ---- badges: one throttled sweep claims everything already true ----
+   Never rejects — every caller fires and forgets. Server-checked keys are
+   re-derived by the endpoint itself, so a claim can only confirm reality. */
+async function syncBadges(force){
+  try{
+    const shelf=document.querySelector('#badge-shelf');
+    if(!shelf||!AUTH.authenticated)return;
+    const now=Date.now();
+    if(!force&&now-lastBadgeSync<30000)return;
+    lastBadgeSync=now;
+    const res=await fetch('badges.php',{credentials:'same-origin'});
+    if(res.status===401)return;
+    const data=await res.json().catch(()=>({}));
+    if(!data.success)return;
+    const list=data.badges||[];
+    const stats=CORE.focusStats(focusDays(),focusSessionCount(),TODAY);
+    const qualifies={
+      streak_3:stats.streak>=3,
+      streak_7:stats.streak>=7,
+      streak_30:stats.streak>=30,
+      first_task:tasks.length>0,
+      board_finished:tasks.length>0&&tasks.filter(t=>!t.groupId).every(t=>t.status==='Completed'),
+      list_shared:GROUPS.some(g=>g.mine),
+      first_review:RATED.size>0,
+      in_the_conversation:tasks.some(t=>Number(t.comments)>0)
+    };
+    const fresh=[];
+    for(const b of list){
+      if(b.earned||!qualifies[b.key])continue;
+      const body={key:b.key};
+      if(typeof b.key==='string'&&b.key.indexOf('streak_')===0)body.days=String(stats.streak);
+      try{
+        const claim=await fetch('badges.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify(body)});
+        const cd=await claim.json().catch(()=>({}));
+        if(claim.ok&&cd.success&&!cd.already){b.earned=true;fresh.push(b.label);}
+      }catch(err){/* one failed claim never blocks the shelf */}
+    }
+    BADGES=list;
+    renderBadges();
+    if(fresh.length)showToast(fresh.length===1?`Badge earned — ${fresh[0]}`:`${fresh.length} badges earned`);
+  }catch(err){/* offline: the shelf keeps its last known state */}
+}
+
+function renderBadges(){
+  const shelf=document.querySelector('#badge-shelf');
+  if(!shelf)return;
+  if(!AUTH.authenticated||!BADGES.length){shelf.hidden=true;shelf.innerHTML='';return;}
+  shelf.hidden=false;
+  shelf.innerHTML=BADGES.map(b=>{
+    const hint=b.hint?`${b.hint}${b.earned?' · earned':''}`:'Badge';
+    return `<span class="badge-chip${b.earned?' earned':''}" title="${escapeHTML(hint)}"><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg>${escapeHTML(b.label)}</span>`;
+  }).join('');
 }
 
 /* ============================================================
@@ -5015,6 +6597,7 @@ function applyCustomBanner(url,isAnimated=false){
     if(removeBtn)removeBtn.hidden=true;
     syncProfileBannerMotion();
   }
+  syncBannerChoices();
 }
 
 const bannerChoices=document.querySelector('#banner-choices');
@@ -5030,6 +6613,238 @@ if(bannerChoices){
   });
 }
 
+/* the uploaded cover sits on top of the gradient until it is removed */
+function applyBannerImage(dataUrl){
+  const banner=document.querySelector('#profile-banner');
+  const hint=document.querySelector('#banner-upload-hint');
+  if(banner){
+    if(dataUrl){
+      banner.style.setProperty('--banner-img',`url(${dataUrl})`);
+      banner.dataset.image='on';
+    }else{
+      banner.style.removeProperty('--banner-img');
+      delete banner.dataset.image;
+    }
+  }
+  if(hint)hint.textContent=dataUrl
+    ? 'Your cover image is active — delete it to let the gradient play again.'
+    : 'Static JPG, PNG or WebP (600×150 to 3840×2160, max 3 MB), or animated GIF/WebP (600×150 to 1920×1080, max 5 MB) when supported by the server.';
+  syncBannerChoices();
+}
+
+/* One cover lives at a time. Resize and Delete only appear once there is
+   a cover to act on — either the base64 one or an older uploaded file. */
+function bannerInUse(){
+  const banner=document.querySelector('#profile-banner');
+  if(banner&&banner.dataset.image==='on')return true;
+  return Boolean(AUTH.profile&&AUTH.profile.banner_path);
+}
+function syncBannerChoices(){
+  const has=bannerInUse();
+  const resize=document.querySelector('#banner-resize');
+  const del=document.querySelector('#banner-delete');
+  if(resize)resize.hidden=!has;
+  if(del)del.hidden=!has;
+}
+/* where the cover currently lives, so Resize can load it back into the stage */
+function currentBannerSource(){
+  const img=document.querySelector('#profile-banner-img');
+  if(img&&img.src&&!img.hidden)return img.src;
+  const banner=document.querySelector('#profile-banner');
+  if(!banner)return '';
+  const raw=banner.style.getPropertyValue('--banner-img').trim();
+  const m=/^url\((['"]?)(.+)\1\)$/.exec(raw);
+  return m?m[2]:'';
+}
+/* The stored file is the older upload route; the base64 field is the one the
+   tri-choice writes. Clearing the file is what lets a new cover actually
+   show up — applyProfileToForm prefers banner_path when both exist. */
+async function clearStoredBannerFile(){
+  if(!(AUTH.authenticated&&AUTH.profile&&AUTH.profile.banner_path))return;
+  try{
+    const res=await fetch('../controllers/BannerController.php',{
+      method:'DELETE',credentials:'same-origin',
+      headers:csrfHeaders({'Content-Type':'application/json'}),body:'{}'
+    });
+    if(res.ok)AUTH.profile.banner_path=null;
+  }catch(err){/* the cover still saves; a leftover file is cleared next time */}
+}
+/* one-field POST, exactly like the profile photo: preview first, then save */
+function postBannerImage(value,message){
+  const fd=new FormData();
+  fd.set('banner',value);
+  return fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:fd})
+    .then(r=>r.json().then(d=>({ok:r.ok,d})))
+    .then(({ok,d})=>{
+      if(!ok){showToast(d.message||'Cover image could not be saved');return;}
+      if(d.user)AUTH.profile=d.user;
+      showToast(message);
+    })
+    .catch(()=>showToast('Cover image set — could not reach the server'));
+}
+/* Change rides the hardened upload flow: this input is the one
+   initCustomBannerUpload validates and previews (below), so a picked
+   cover is checked against the server's real limits before anything
+   is written. Resize further down keeps the crop stage for repositioning. */
+document.querySelector('#banner-change')?.addEventListener('click',()=>document.querySelector('#banner-input')?.click());
+
+/* ---- Delete: back to the gradient, on both storage routes ---- */
+document.querySelector('#banner-delete')?.addEventListener('click',async()=>{
+  applyBannerImage(null);
+  if(!AUTH.authenticated){showToast('Cover removed');return;}
+  await clearStoredBannerFile();
+  postBannerImage('','Cover removed');
+});
+
+/* ============================================================
+   COVER RESIZE — the same drag + zoom stage the photo uses, at the
+   cover's proportions. Saving re-bakes the image and writes it through
+   the one field the tri-choice owns, so there is a single cover again.
+   ============================================================ */
+const bannerStage=document.querySelector('#banner-stage');
+const bannerZoom=document.querySelector('#banner-zoom');
+let bannerImageObj=null;
+let bannerPos={x:.5,y:.5};
+const BANNER_ASPECT=4;   // the stage and the baked cover are both 4:1
+
+function bannerStageMetrics(){
+  const natW=bannerImageObj.naturalWidth,natH=bannerImageObj.naturalHeight;
+  const aspect=Math.max(.01,natW/natH);
+  const zoom=(Number(bannerZoom.value)||100)/100;
+  /* cover-fit at zoom 1, expressed the way background-size wants it:
+     width % of the stage, height % of its height (which is width/4) */
+  const bw=Math.max(100,25*aspect)*zoom;
+  return {bw,bh:(4*bw)/aspect,zoom,aspect};
+}
+function applyBannerStagePreview(){
+  if(!bannerImageObj||!bannerStage)return;
+  const {bw,bh}=bannerStageMetrics();
+  bannerStage.style.backgroundImage=`url(${bannerImageObj.src})`;
+  bannerStage.style.backgroundSize=`${bw}% ${bh}%`;
+  bannerStage.style.backgroundPosition=`${bannerPos.x*100}% ${bannerPos.y*100}%`;
+}
+function bakeBanner(){
+  const W=1600,H=400;
+  const canvas=document.createElement('canvas');
+  canvas.width=W;canvas.height=H;
+  const ctx=canvas.getContext('2d');
+  const {zoom}=bannerStageMetrics();
+  const scale=Math.max(W/bannerImageObj.naturalWidth,H/bannerImageObj.naturalHeight)*zoom;
+  const w=bannerImageObj.naturalWidth*scale,h=bannerImageObj.naturalHeight*scale;
+  ctx.drawImage(bannerImageObj,(W-w)*bannerPos.x,(H-h)*bannerPos.y,w,h);
+  return canvas.toDataURL('image/jpeg',.86);
+}
+
+/* One #banner-modal, two faces: the crop stage for Resize and the
+   server-limit preview for Change. Exactly one face is visible. */
+function setBannerModalMode(mode){
+  const crop=mode==='crop';
+  const set=(sel,on)=>{const el=document.querySelector(sel);if(el)el.hidden=!on;};
+  set('#banner-preview-block',!crop);
+  set('#banner-preview-meta',!crop);
+  set('#banner-stage',crop);
+  set('#banner-zoom-wrap',crop);
+  set('#banner-crop-hint',crop);
+  const title=document.querySelector('#banner-modal-title');
+  if(title)title.textContent=crop?'Position your banner':'Preview custom banner';
+}
+
+document.querySelector('#banner-resize')?.addEventListener('click',()=>{
+  const src=currentBannerSource();
+  if(!src){showToast('There is no cover to reposition yet');return;}
+  const img=new Image();
+  img.onload=()=>{
+    bannerImageObj=img;
+    bannerPos={x:.5,y:.5};
+    if(bannerZoom)bannerZoom.value='100';
+    applyBannerStagePreview();
+    setBannerModalMode('crop');
+    openModal('#banner-modal');
+  };
+  img.onerror=()=>showToast('That cover could not be loaded');
+  img.src=src;
+});
+
+if(bannerStage){
+  let drag=null;
+  bannerStage.addEventListener('pointerdown',e=>{
+    if(!bannerImageObj)return;
+    bannerStage.setPointerCapture(e.pointerId);
+    drag={x:e.clientX,y:e.clientY,px:bannerPos.x,py:bannerPos.y};
+  });
+  bannerStage.addEventListener('pointermove',e=>{
+    if(!drag||!bannerImageObj)return;
+    const r=bannerStage.getBoundingClientRect();
+    const {bw,bh}=bannerStageMetrics();
+    const slackX=(bw/100)*r.width-r.width;
+    const slackY=(bh/100)*r.height-r.height;
+    const clamp=v=>Math.max(0,Math.min(1,v));
+    if(slackX>1)bannerPos.x=clamp(drag.px-(e.clientX-drag.x)/slackX);
+    if(slackY>1)bannerPos.y=clamp(drag.py-(e.clientY-drag.y)/slackY);
+    applyBannerStagePreview();
+  });
+  ['pointerup','pointercancel'].forEach(ev=>bannerStage.addEventListener(ev,()=>{drag=null;}));
+}
+bannerZoom?.addEventListener('input',applyBannerStagePreview);
+
+document.querySelector('#banner-apply')?.addEventListener('click',async()=>{
+  if(!bannerImageObj)return;
+  let baked;
+  try{baked=bakeBanner();}catch(err){showToast('Could not crop that cover');return;}
+  applyCustomBanner(null,false);   // the file face must not shadow the baked cover
+  applyBannerImage(baked);
+  closeModals();
+  if(!AUTH.authenticated){showToast('Cover repositioned');return;}
+  await clearStoredBannerFile();
+  postBannerImage(baked,'Cover repositioned');
+});
+
+/* ============================================================
+   DASHBOARD TOP BANNER — a one-line banner above the greeting,
+   customised in Profile & Settings → Appearance and remembered
+   in localStorage, so guests and members both keep their choice
+   ============================================================ */
+function dashBannerSettings(){
+  try{return JSON.parse(localStorage.getItem('planify.dashboard.banner'))||{};}catch(e){return {};}
+}
+function renderDashBanner(){
+  const el=document.querySelector('#dash-banner');
+  if(!el)return;
+  const s=dashBannerSettings();
+  el.hidden=s.on!==true;
+  el.dataset.style=['forest','ocean','sunset','violet'].includes(s.style)?s.style:'forest';
+  const text=document.querySelector('#dash-banner-text');
+  if(text){
+    const msg=(s.message||'').trim();
+    text.textContent=msg||'Plan the day, protect the focus block, close the loop.';
+  }
+}
+function saveDashBanner(patch){
+  localStorage.setItem('planify.dashboard.banner',JSON.stringify(Object.assign(dashBannerSettings(),patch)));
+  renderDashBanner();
+}
+const dbToggle=document.querySelector('#dash-banner-toggle');
+const dbMessageInput=document.querySelector('#dash-banner-message-input');
+const dbChoices=document.querySelector('#dash-banner-choices');
+if(dbToggle&&dbMessageInput){
+  const s=dashBannerSettings();
+  dbToggle.checked=s.on===true;
+  dbMessageInput.value=s.message||'';
+  if(dbChoices){
+    dbChoices.querySelectorAll('[data-db-style]').forEach(b=>{
+      b.classList.toggle('active',b.dataset.dbStyle===(s.style||'forest'));
+    });
+  }
+  dbToggle.addEventListener('change',()=>saveDashBanner({on:dbToggle.checked}));
+  dbMessageInput.addEventListener('input',()=>saveDashBanner({message:dbMessageInput.value}));
+  dbChoices?.addEventListener('click',e=>{
+    const b=e.target.closest('[data-db-style]');
+    if(!b)return;
+    dbChoices.querySelectorAll('.banner-swatch').forEach(x=>x.classList.toggle('active',x===b));
+    saveDashBanner({style:b.dataset.dbStyle});
+  });
+}
+renderDashBanner();
 (function initCustomBannerUpload(){
   const modal=document.querySelector('#banner-modal');
   const uploadBtn=document.querySelector('#upload-banner');
@@ -5040,7 +6855,8 @@ if(bannerChoices){
   const previewMotionBtn=document.querySelector('#banner-preview-motion-toggle');
   const previewMeta=document.querySelector('#banner-preview-meta');
   const applyBtn=document.querySelector('#banner-apply');
-  if(!uploadBtn||!input||!previewImg||!applyBtn)return;
+  // #upload-banner / #remove-banner are optional — the tri-choice row owns the verbs
+  if(!input||!previewImg||!applyBtn)return;
 
   let pendingFile=null;
   let pendingObjectUrl=null;
@@ -5094,10 +6910,12 @@ if(bannerChoices){
     }).observe(modal,{attributes:true,attributeFilter:['hidden']});
   }
 
-  uploadBtn.addEventListener('click',()=>{
-    if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
-    input.click();
-  });
+  if(uploadBtn){
+    uploadBtn.addEventListener('click',()=>{
+      if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
+      input.click();
+    });
+  }
 
   input.addEventListener('change',async()=>{
     const file=input.files&&input.files[0];
@@ -5168,6 +6986,8 @@ if(bannerChoices){
         const kind=isGif?'Animated GIF':(isAnimatedWebp?'Animated WebP':'Static banner');
         previewMeta.textContent=`${kind} · ${probe.naturalWidth}×${probe.naturalHeight} px · ${kb} KB — click Save banner to apply.`;
       }
+      setBannerModalMode('preview');
+      bannerImageObj=null;   // the crop face must not save over this pick
       openModal('#banner-modal');
     };
     probe.onerror=()=>{
@@ -5531,3 +7351,34 @@ function celebrateConfetti(){
     spot.classList.remove('on');
   });
 })();
+
+/* ---------- Secret egg ----------
+   The old code unlocks it: ↑ ↑ ↓ ↓ ← → ← → B A — or seven taps on the
+   hourglass if you found that first. The reward: the hourglass appears in
+   every theme and its sand runs golden. */
+const EGG_KEYS=['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+let eggPos=0;
+function eggUnlock(){
+  if(document.documentElement.classList.contains('egg-found'))return;
+  document.documentElement.classList.add('egg-found');
+  try{localStorage.setItem('planify_egg','1');}catch(e){/* private mode: the egg still hatches for this visit */}
+  celebrateConfetti();
+  showToast('🥚 Secret found — the sands run golden now');
+}
+try{
+  if(localStorage.getItem('planify_egg')==='1')document.documentElement.classList.add('egg-found');
+}catch(e){/* no storage, no egg memory — fine */}
+document.addEventListener('keydown',e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  eggPos=k===EGG_KEYS[eggPos]?eggPos+1:(k===EGG_KEYS[0]?1:0);
+  if(eggPos===EGG_KEYS.length){eggPos=0;eggUnlock();}
+});
+let eggTaps=0,eggTapTimer=null;
+document.querySelectorAll('.timer-hourglass').forEach(hg=>hg.addEventListener('click',()=>{
+  eggTaps++;
+  clearTimeout(eggTapTimer);
+  eggTapTimer=setTimeout(()=>{eggTaps=0;},1600);
+  if(eggTaps>=7){eggTaps=0;eggUnlock();}
+}));
+/* test seam: the suites hatch the egg without typing the code */
+window.__egg={unlocked:()=>document.documentElement.classList.contains('egg-found'),unlock:eggUnlock};

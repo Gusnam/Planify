@@ -22,7 +22,18 @@ logTraffic('register');
   <meta name="theme-color" content="#F4F0E7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
+  <!-- Fonts are declared here as well as @import-ed inside planify.css: the
+       @import can only start after the stylesheet has downloaded, which
+       serialises four round trips before first paint. These links start
+       immediately, and the identical URLs mean the @import resolves from
+       cache instead of fetching again. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="assets/css/planify.css">
+  <script src="assets/js/holidays.js"></script>
   <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
   (function(){try{
     var d=document.documentElement;
@@ -32,6 +43,11 @@ logTraffic('register');
     d.dataset.accent=localStorage.getItem('planify.accent.'+(d.dataset.theme==='dark'?'dark':'light'))||localStorage.getItem('planify.accent')||'green';
     d.dataset.density=localStorage.getItem('planify.density')||'comfortable';
     d.dataset.textsize=localStorage.getItem('planify.textsize')||'default';
+    /* date-reserved holiday theme (assets/js/holidays.js) — same window as the app */
+    var n=new Date(),pd=function(x){return(x<10?'0':'')+x};
+    var iso=n.getFullYear()+'-'+pd(n.getMonth()+1)+'-'+pd(n.getDate());
+    var hol=window.PlanifyHolidays&&PlanifyHolidays.active(iso);
+    if(hol&&localStorage.getItem('planify.holiday.skip')!==hol.id+':'+iso)d.dataset.holiday=hol.id;
   }catch(e){}})();
   </script>
 </head>
@@ -83,6 +99,7 @@ logTraffic('register');
       </label>
       <label id="email-field">Email address
         <input type="email" name="email" required autocomplete="email" placeholder="yourMail@example.com">
+        <small class="field-hint">We'll e-mail you a 6-digit code to verify this address — it expires in 10 minutes.</small>
       </label>
       <label id="uni-field" hidden>University
         <select name="university"></select>

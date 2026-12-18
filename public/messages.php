@@ -2,15 +2,17 @@
 /**
  * Planify Real-Time Direct Messaging REST API (`public/messages.php`)
  *
- * Preserves backward compatibility with legacy callers while powering the complete
- * real-time messaging experience:
+ * Preserves backward compatibility with legacy callers and collaboration @mentions
+ * while powering the complete real-time messaging experience:
  *
- *   GET                                                -> list active conversations + totalUnread
+ *   GET                                                -> list active conversations + totalUnread + mentions
  *   GET  ?filter=active|archived|all&q=<search>        -> filtered/searched conversations
  *   GET  ?conversation_id=<id>&before_id=<id>&limit=40 -> cursor-paginated thread
  *   GET  ?with=<userId>[&before_id=<id>&after_id=<id>] -> open/load direct thread with user
  *   GET  ?action=users&q=<search>                      -> search active Planify users to message
  *   GET  ?action=sync[&conversation_id=<id>&after_id=] -> polling fallback when WS is offline
+ *   GET  ?people=1                                     -> addressable accounts directory (@mentions / shared lists)
+ *   GET  ?mentions=1                                   -> unread @username mentions inbox
  *
  *   POST (JSON or multipart/form-data with CSRF):
  *     action=start          { to, bookingId?, serviceId? }
@@ -50,6 +52,66 @@ try {
     // Enforce active, unbanned account on EVERY read AND write endpoint
     planifyAssertActiveAccountJson($cnx, $userId);
 
+    // Addressable accounts directory (used by @mentions picker and shared list invites)
+    if ($method === 'GET' && ($_GET['people'] ?? '') === '1') {
+        $stmt = $cnx->prepare(
+            "SELECT id, username, first_name, last_name
+             FROM users
+             WHERE id <> ? AND banned = 0
+             ORDER BY username ASC
+             LIMIT 300"
+        );
+        $stmt->execute([$userId]);
+        chatRespond(200, [
+            'success' => true,
+            'people' => array_map(static function (array $r): array {
+                return [
+                    'id' => (int) $r['id'],
+                    'username' => (string) $r['username'],
+                    'name' => trim((string) $r['first_name'] . ' ' . (string) $r['last_name']),
+                ];
+            }, $stmt->fetchAll(PDO::FETCH_ASSOC)),
+        ]);
+    }
+
+    // Unread @username mention inbox (from collaboration feature)
+    if ($method === 'GET' && ($_GET['mentions'] ?? '') === '1') {
+        if (!chatMentionsTableExists($cnx)) {
+            chatRespond(200, ['success' => true, 'mentions' => []]);
+        }
+        $stmt = $cnx->prepare(
+            "SELECT msg.id, msg.sender_id, msg.body, msg.Date_created_Message,
+                    u.username, u.first_name, u.last_name, u.avatar
+             FROM message_mentions mm
+             JOIN messages msg ON msg.id = mm.message_id
+             JOIN users u ON u.id = msg.sender_id
+             WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
+               AND msg.recipient_id = ?
+               AND msg.deleted_for_everyone_at IS NULL
+             ORDER BY msg.Date_created_Message DESC, msg.id DESC
+             LIMIT 100"
+        );
+        $stmt->execute([$userId, $userId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        chatRespond(200, [
+            'success' => true,
+            'mentions' => array_map(static function (array $r): array {
+                return [
+                    'messageId' => (int) $r['id'],
+                    'from' => [
+                        'userId' => (int) $r['sender_id'],
+                        'username' => (string) $r['username'],
+                        'name' => trim((string) $r['first_name'] . ' ' . (string) $r['last_name']),
+                        'avatar' => $r['avatar'],
+                    ],
+                    'body' => (string) $r['body'],
+                    'at' => (string) $r['Date_created_Message'],
+                ];
+            }, $rows),
+        ]);
+    }
+
     if (!chatSchemaReady($cnx)) {
         chatRespond(503, [
             'success' => false,
@@ -74,6 +136,7 @@ try {
             $filter = (string) ($_GET['filter'] ?? 'active');
             $conversations = chatListConversations($cnx, $userId, $filter, '');
             $totalUnread = chatTotalUnreadCount($cnx, $userId);
+            $mentions = chatUnreadMentionCount($cnx, $userId);
             $activeConvId = isset($_GET['conversation_id']) ? (int) $_GET['conversation_id'] : 0;
             $afterId = isset($_GET['after_id']) ? (int) $_GET['after_id'] : 0;
             $newMessages = [];
@@ -92,6 +155,7 @@ try {
                 'success' => true,
                 'conversations' => $conversations,
                 'totalUnread' => $totalUnread,
+                'mentions' => $mentions,
                 'newMessages' => $newMessages,
                 'serverTime' => date('Y-m-d H:i:s'),
             ]);
@@ -121,6 +185,11 @@ try {
                 chatRespond($thread['code'], ['success' => false, 'message' => $thread['message']]);
             }
 
+            // Legacy ?with=<userId> contract clears unread @mentions in this thread on open
+            if ($withId > 0 && !isset($_GET['conversation_id']) && $beforeId === null && $afterId === null) {
+                chatClearConversationMentions($cnx, $convId, $userId);
+            }
+
             chatRespond(200, [
                 'success' => true,
                 'with' => $thread['conversation']['userId'],
@@ -138,12 +207,14 @@ try {
         $search = (string) ($_GET['q'] ?? '');
         $conversations = chatListConversations($cnx, $userId, $filter, $search);
         $totalUnread = chatTotalUnreadCount($cnx, $userId);
+        $mentions = chatUnreadMentionCount($cnx, $userId);
 
         chatRespond(200, [
             'success' => true,
             'schemaReady' => true,
             'conversations' => $conversations,
             'totalUnread' => $totalUnread,
+            'mentions' => $mentions,
             'serverTime' => date('Y-m-d H:i:s'),
         ]);
     }
@@ -209,7 +280,14 @@ try {
                     }
                     chatRespond($res['code'], ['success' => false, 'message' => $res['message']]);
                 }
-                chatRespond(200, array_merge(['success' => true], $res));
+                $extra = [];
+                if (isset($res['message']['id'])) {
+                    $extra['id'] = (int) $res['message']['id'];
+                }
+                if (isset($res['message']['at'])) {
+                    $extra['at'] = (string) $res['message']['at'];
+                }
+                chatRespond(200, array_merge(['success' => true], $extra, $res));
             }
 
             case 'deliver': {

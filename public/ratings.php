@@ -28,6 +28,26 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 /* ------------------------------------------------------------------ GET */
 if ($method === 'GET') {
+    // ?mine=1 -> the reviews this account posted (which meetings still
+    // need one). Auth is required above; no provider id is involved.
+    if (($_GET['mine'] ?? '') === '1') {
+        try {
+            $cnx = getCnx();
+            $stmt = $cnx->prepare(
+                "SELECT service_id, score FROM ratings WHERE rater_id = ? ORDER BY Date_created_Rating DESC"
+            );
+            $stmt->execute([$userId]);
+            $mine = array_map(function ($r) {
+                return ['service_id' => (int) $r['service_id'], 'score' => (int) $r['score']];
+            }, $stmt->fetchAll());
+            echo json_encode(['success' => true, 'mine' => $mine]);
+            exit;
+        } catch (PDOException $e) {
+            error_log($e->getMessage());
+            fail(500, 'Could not load your ratings.');
+        }
+    }
+
     $providerId = (int) ($_GET['providerId'] ?? 0);
     if ($providerId <= 0) {
         fail(400, 'Missing provider id.');
@@ -181,6 +201,4 @@ if ($method === 'POST') {
     }
 }
 
-http_response_code(405);
-header('Allow: GET, POST');
-echo json_encode(['success' => false, 'message' => 'Method not allowed.']);
+methodNotAllowed('GET, POST');

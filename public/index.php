@@ -10,6 +10,39 @@ $oauthFlash = oauthConsumeFlash();
 // One page load = one visit on the creator dashboard (deduped per minute)
 require_once __DIR__ . '/../models/Traffic.php';
 logTraffic('index');
+
+// The page load is the e-mail reminder scheduler (deduped in email_log).
+if (!empty($_SESSION['user_id'])) {
+    require_once __DIR__ . '/../models/Reminder.php';
+    maybeSendEmailReminders((int) $_SESSION['user_id']);
+}
+
+// Landing counters: real numbers off the database. An empty table keeps
+// the copy the page has always shipped, and any failure is swallowed —
+// the landing must render even with storage down.
+$landingStats = ['people' => 7, 'providers' => 3, 'weekly' => 72, 'bookings' => 8];
+try {
+    require_once __DIR__ . '/../config/database.php';
+    $cnx = getCnx();
+    $people = (int) $cnx->query("SELECT COUNT(*) FROM users")->fetchColumn();
+    $providers = (int) $cnx->query(
+        "SELECT COUNT(*) FROM users WHERE role IN ('Service provider', 'Student & Service provider')"
+    )->fetchColumn();
+    $weekly = $cnx->query(
+        "SELECT ROUND(100 * SUM(status = 'completed') / COUNT(*)) FROM tasks"
+    )->fetchColumn();
+    $bookings = (int) $cnx->query(
+        "SELECT COUNT(*) FROM appointments WHERE appointment_datetime >= DATE_FORMAT(NOW(), '%Y-%m-01')"
+    )->fetchColumn();
+    if ($people > 0)    $landingStats['people'] = $people;
+    if ($providers > 0) $landingStats['providers'] = $providers;
+    if ($weekly !== null && $weekly !== false && (int) $weekly > 0) {
+        $landingStats['weekly'] = (int) $weekly;
+    }
+    $landingStats['bookings'] = $bookings;
+} catch (Throwable $e) {
+    error_log($e->getMessage());
+}
 ?>
 <!DOCTYPE html>
 <html lang="en" data-auth="guest">
@@ -24,7 +57,18 @@ logTraffic('index');
   <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <!-- Fonts are declared here as well as @import-ed inside planify.css: the
+       @import can only start after the stylesheet has downloaded, which
+       serialises four round trips before first paint. These links start
+       immediately, and the identical URLs mean the @import resolves from
+       cache instead of fetching again. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="assets/css/planify.css">
+  <script src="assets/js/holidays.js"></script>
   <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
   /* apply saved appearance before first paint — avoids a light-theme flash */
   (function(){try{
@@ -38,6 +82,12 @@ logTraffic('index');
     /* design version (paper / glass / sage / fluenta / noir / blueprint / citrus) before first paint */
     var v=localStorage.getItem('planify.version');
     d.dataset.version=(v==='glassy'||v==='aiadmin'||v==='fluenta'||v==='noir'||v==='blueprint'||v==='citrus')?v:'original';
+    /* date-reserved holiday theme layered over the version (assets/js/holidays.js);
+       `planify.holiday.skip` = id:YYYY-MM-DD pauses today's window only */
+    var n=new Date(),pd=function(x){return(x<10?'0':'')+x};
+    var iso=n.getFullYear()+'-'+pd(n.getMonth()+1)+'-'+pd(n.getDate());
+    var hol=window.PlanifyHolidays&&PlanifyHolidays.active(iso);
+    if(hol&&localStorage.getItem('planify.holiday.skip')!==hol.id+':'+iso)d.dataset.holiday=hol.id;
   }catch(e){}})();
   </script>
   <script src="assets/js/vendor/socket.io.min.js" defer></script>
@@ -64,6 +114,7 @@ logTraffic('index');
     <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
     <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M19.5 12h-15M10.5 6l-6 6 6 6"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M5.5 15.5h-.7A1.8 1.8 0 0 1 3 13.7V4.8A1.8 1.8 0 0 1 4.8 3h8.9a1.8 1.8 0 0 1 1.8 1.8v.7"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 4h4M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
@@ -75,6 +126,7 @@ logTraffic('index');
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.7 0 2.4-1.2 1.7-2.4-.8-1.4.1-3.1 1.7-3.1H18a3 3 0 0 0 3-3c0-5-4-9.5-9-9.5z"/><circle cx="8" cy="10" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10" r="1.1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 20.5l1.6-4.4A8.4 8.4 0 0 1 3.5 11 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6.2M17.6 14.9c1.9.6 3.3 2.1 3.9 4.1"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.3-3 8.2-7 9.5-4-1.3-7-5.2-7-9.5V6l7-3z"/><path d="m9 12 2 2 4-4"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 3.5 10.5 14.5"/><path d="M21.5 3.5l-6.5 17-4-7.5-7.5-4 18-6z"/></symbol>
     <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol>
@@ -101,7 +153,6 @@ logTraffic('index');
     <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
     <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.6 2.2 2.2 3.5 2.2s2.5-.6 3.5-2.2"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
     <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
@@ -122,8 +173,8 @@ logTraffic('index');
       <nav class="intro-links" aria-label="Introduction navigation">
         <a href="#intro-features">Features</a>
         <a href="#intro-preview">Preview</a>
-        <a class="secondary-button" href="login.php">Sign in</a>
-        <button class="primary-button" data-enter-app>Get started</button>
+        <a class="secondary-button" href="login.php">Log in</a>
+        <a class="primary-button" href="register.php">Sign up</a>
       </nav>
     </header>
 
@@ -149,8 +200,8 @@ logTraffic('index');
         <a class="secondary-button lg" href="#intro-features">See how it works</a>
       </div>
       <div class="hero-figures reveal" style="--d:.3s">
-        <figure class="hero-figure"><strong data-count="7">0</strong><figcaption>people already planning</figcaption></figure>
-        <figure class="hero-figure"><strong data-count="3">0</strong><figcaption>providers ready to book</figcaption></figure>
+        <figure class="hero-figure"><strong data-count="<?php echo (int) $landingStats['people']; ?>">0</strong><figcaption>people already planning</figcaption></figure>
+        <figure class="hero-figure"><strong data-count="<?php echo (int) $landingStats['providers']; ?>">0</strong><figcaption>providers ready to book</figcaption></figure>
         <figure class="hero-figure"><strong data-count="6">0</strong><figcaption>connected screens</figcaption></figure>
       </div>
       <div class="dateline reveal" style="--d:.32s" aria-hidden="true">
@@ -218,7 +269,7 @@ logTraffic('index');
         </a>
         <a class="browse-card reveal" href="#booking" data-goto="booking" data-cat="booking" style="--d:.18s">
           <span class="browse-tag">Booking</span>
-          <h3>Book a meeting</h3>
+          <h3>Book A Meeting</h3>
           <p>See who is free this week and grab a slot that works for both sides — no back-and-forth messages.</p>
           <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
         </a>
@@ -256,8 +307,8 @@ logTraffic('index');
 
     <section class="intro-section intro-stats" id="intro-stats">
       <div class="stat reveal"><strong data-count="6">0</strong><span>connected screens</span></div>
-      <div class="stat reveal" style="--d:.1s"><strong data-count="72" data-suffix="%">0</strong><span>weekly plan completed</span></div>
-      <div class="stat reveal" style="--d:.2s"><strong data-count="8" data-suffix="+">0</strong><span>bookings every month</span></div>
+      <div class="stat reveal" style="--d:.1s"><strong data-count="<?php echo (int) $landingStats['weekly']; ?>" data-suffix="%">0</strong><span>weekly plan completed</span></div>
+      <div class="stat reveal" style="--d:.2s"><strong data-count="<?php echo (int) $landingStats['bookings']; ?>" data-suffix="+">0</strong><span>bookings every month</span></div>
     </section>
 
     <!-- "the weekly drop" newsletter block (DesignBookmark layout) -->
@@ -340,7 +391,7 @@ logTraffic('index');
         <a class="nav-item" href="#tasks" data-page="tasks"><svg class="icon" aria-hidden="true"><use href="#i-check-square"/></svg><span>My Tasks</span><span class="nav-count" id="task-count">6</span></a>
         <a class="nav-item" href="#calendar" data-page="calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span>My Calendar</span></a>
         <p class="nav-label">Appointments</p>
-        <a class="nav-item" href="#booking" data-page="booking"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Book a meeting</span></a>
+        <a class="nav-item" href="#booking" data-page="booking"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Book A Meeting</span></a>
         <a class="nav-item nav-provider" href="#availability" data-page="availability"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>My Availability</span></a>
         <a class="nav-item" href="#offers" data-page="offers"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>Offers</span><span class="nav-count" id="offer-count" hidden></span></a>
         <a class="nav-item" href="#messages" data-page="messages"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Messages</span><span class="nav-count" id="message-count" hidden></span></a>
@@ -355,8 +406,8 @@ logTraffic('index');
       <div class="sidebar-card">
         <div class="mini-orbit"><svg class="ico" aria-hidden="true"><use href="#i-arrow-ur"/></svg></div>
         <strong>Stay on track</strong>
-        <p>You completed 72% of your weekly plan.</p>
-        <div class="tiny-progress"><i></i></div>
+        <p id="sidebar-track-text">Your weekly plan at a glance.</p>
+        <div class="tiny-progress"><i id="sidebar-track-bar" style="width:0%"></i></div>
       </div>
 
       <div class="user-mini">
@@ -399,6 +450,12 @@ logTraffic('index');
           <div class="heading-actions"><button class="secondary-button" data-page-link="calendar">View calendar</button><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Add task</button></div>
         </div>
 
+        <!-- optional one-line banner, customised in Profile & Settings → Appearance -->
+        <div class="dash-banner" id="dash-banner" hidden>
+          <span class="db-mark" aria-hidden="true"></span>
+          <p id="dash-banner-text">Plan the day, protect the focus block, close the loop.</p>
+        </div>
+
         <aside class="first-run" id="first-run" hidden aria-label="Getting started checklist">
           <div class="fr-intro">
             <p class="eyebrow">Start here</p>
@@ -413,39 +470,94 @@ logTraffic('index');
         </aside>
 
         <div class="metrics-grid">
-          <article class="metric-card dark"><span class="metric-icon"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span><p>Tasks completed</p><strong><span id="completed-metric">12</span><small id="completed-total"> / 18</small></strong><div class="metric-foot"><span>↑ 18% this week</span><div class="avatars"><i>YK</i><i>SA</i><i>+2</i></div></div></article>
-          <article class="metric-card"><span class="metric-icon violet"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span><p>Focus time</p><strong><span id="focus-metric">14.5</span><small> hrs</small></strong><div class="spark-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
-          <article class="metric-card"><span class="metric-icon green"><svg class="ico" aria-hidden="true"><use href="#i-trending"/></svg></span><p>Productivity</p><strong><span id="productivity-metric">82</span><small>%</small></strong><div class="ring"><span id="productivity-ring">82</span></div></article>
-          <article class="metric-card"><span class="metric-icon orange"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg></span><p>Appointments</p><strong><span id="appointments-metric">4</span><small> upcoming</small></strong><div class="metric-foot"><span id="appointments-next">Next in 45 min</span></div></article>
+          <article class="metric-card dark"><span class="metric-icon"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span><p>Tasks completed</p><strong><span id="completed-metric">0</span><small id="completed-total"> / 0</small></strong><div class="metric-foot"><span id="completed-note">From your board</span></div></article>
+          <article class="metric-card"><span class="metric-icon violet"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span><p>Focus time</p><strong><span id="focus-metric">0.0</span><small> hrs</small></strong><div class="spark-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+          <article class="metric-card"><span class="metric-icon green"><svg class="ico" aria-hidden="true"><use href="#i-trending"/></svg></span><p>Productivity</p><strong><span id="productivity-metric">0</span><small>%</small></strong><div class="ring"><span id="productivity-ring">0</span></div></article>
+          <article class="metric-card"><span class="metric-icon orange"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg></span><p>Appointments</p><strong><span id="appointments-metric">0</span><small> upcoming</small></strong><div class="metric-foot"><span id="appointments-next">Nothing booked yet</span></div></article>
         </div>
 
         <div class="dashboard-grid">
           <article class="panel task-panel">
             <div class="panel-head"><div><p class="eyebrow">Priority queue</p><h2>Today’s tasks</h2></div><button class="text-button" data-page-link="tasks">View all <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
-            <div class="progress-row"><span id="progress-label">1 of 6 completed</span><div class="progress"><i id="progress-bar" style="width:17%"></i></div><strong id="progress-pct">17%</strong></div>
+            <div class="progress-row"><span id="progress-label">0 of 0 completed</span><div class="progress"><i id="progress-bar" style="width:0%"></i></div><strong id="progress-pct">0%</strong></div>
             <div class="task-list" id="dashboard-task-list"></div>
           </article>
 
           <article class="panel schedule-panel">
             <div class="panel-head"><div><p class="eyebrow">Your agenda</p><h2>Upcoming</h2></div><button class="round-button" data-page-link="calendar" aria-label="Open calendar"><svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
-            <div class="date-strip" id="dash-date-strip"><button type="button"><small>MON</small><strong>10</strong></button><button type="button" class="selected"><small>TUE</small><strong>11</strong></button><button type="button"><small>WED</small><strong>12</strong></button><button type="button"><small>THU</small><strong>13</strong></button><button type="button"><small>FRI</small><strong>14</strong></button></div>
-            <div class="timeline" id="dash-timeline">
-              <div class="time-row"><time>09:00</time><div class="event violet-event"><small>09:00 — 09:45</small><strong>Project sync</strong><span><i class="avatar tiny">SA</i> Sara Amrani</span></div></div>
-              <div class="time-row"><time>11:30</time><div class="event green-event"><small>11:30 — 12:00</small><strong>PHP office hours</strong><span><i class="avatar tiny">MY</i> Mehdi Yassine</span></div></div>
-              <div class="time-row"><time>14:00</time><div class="event orange-event"><small>14:00 — 15:30</small><strong>Unix lab session</strong><span><i class="avatar tiny">YK</i> Yasmine Karim</span></div></div>
-            </div>
+            <!-- both filled by renderDashboardAgenda(): five real days from
+                 today, then that day's meetings and deadlines — no canned rows -->
+            <div class="date-strip" id="dash-date-strip"></div>
+            <div class="timeline" id="dash-timeline"></div>
           </article>
 
           <article class="panel focus-timer" id="focus-timer">
             <div class="panel-head"><div><p class="eyebrow">Focus session</p><h2>Deep work timer</h2></div><div class="segmented" id="timer-mode"><button class="active" data-timer-mode="focus" aria-pressed="true">Focus 25</button><button data-timer-mode="break" aria-pressed="false">Break 5</button></div></div>
+            <div class="fs-choices timer-durs" role="radiogroup" aria-label="Focus length">
+              <button type="button" class="fs-choice" data-focus-mins="15" role="radio" aria-checked="false" title="Warm-up — the just-start dose">15 min</button>
+              <button type="button" class="fs-choice active" data-focus-mins="25" role="radio" aria-checked="true" title="Pomodoro — the standard unit">25 min</button>
+              <button type="button" class="fs-choice" data-focus-mins="45" role="radio" aria-checked="false" title="Deep work — one substantive task">45 min</button>
+              <button type="button" class="fs-choice" data-focus-mins="60" role="radio" aria-checked="false" title="A full round hour">1 hour</button>
+            </div>
             <div class="timer-body">
-              <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining">25:00</div>
+              <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
+              <div class="timer-hourglass" aria-hidden="true">
+                <svg viewBox="0 0 40 64" focusable="false">
+                  <defs>
+                    <!-- the glass interior: stepped pixel walls, drawn as one
+                         path that is both the stroke and the clip, so sand
+                         can never paint over the outline -->
+                    <clipPath id="hg-inner" clipPathUnits="userSpaceOnUse">
+                      <path d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
+                    </clipPath>
+                    <!-- the drain line: --hg-sm drops the top surface from
+                         y=10 (full) to y=36 (empty), bottom edge pinned -->
+                    <clipPath id="hg-drain" clipPathUnits="userSpaceOnUse">
+                      <rect id="hg-top-reveal" x="0" y="10" width="40" height="26"/>
+                    </clipPath>
+                    <!-- the fill line: --hg-fill scales the pile's own
+                         stepped silhouette up from the floor centre, so the
+                         bottom chamber starts empty and grows as a mound
+                         (clip, never a transform on the sand itself — the
+                         dither must stay pixel-crisp at every size) -->
+                    <clipPath id="hg-bot-fill" clipPathUnits="userSpaceOnUse">
+                      <path id="hg-bot-reveal" d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
+                    </clipPath>
+                    <!-- 2x2 checker: the dither every grain of sand is cut
+                         from, kept static while the drain clip moves -->
+                    <pattern id="hg-dither" width="4" height="4" patternUnits="userSpaceOnUse">
+                      <rect class="hg-dith-on" x="0" y="0" width="2" height="2"/>
+                      <rect class="hg-dith-on" x="2" y="2" width="2" height="2"/>
+                    </pattern>
+                  </defs>
+                  <g class="hg-glass">
+                    <g clip-path="url(#hg-inner)">
+                      <path class="hg-sand-top" clip-path="url(#hg-drain)"
+                            d="M7 10 H33 V20 H29 V26 H26 V31 H24 V34 H21 L20 36 L19 34 H16 V31 H14 V26 H11 V20 H7 Z"/>
+                      <rect class="hg-stream-line" x="19" y="34" width="2" height="7"/>
+                      <!-- four grains ride the neck while focus runs: the
+                           stream reads as falling sand, not a solid bar -->
+                      <g class="hg-grains">
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                      </g>
+                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)"
+                            d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
+                    </g>
+                    <path class="hg-outline" d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
+                  </g>
+                  <rect class="hg-bar" x="0" y="0" width="40" height="6"/>
+                  <rect class="hg-bar" x="0" y="58" width="40" height="6"/>
+                </svg>
+              </div>
               <div class="timer-side">
-                <div class="timer-state"><span id="timer-state">Ready to focus</span><span class="timer-dots" id="timer-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
+                <div class="timer-state"><span class="timer-chrono" id="timer-chrono" hidden>Chronometer</span><span id="timer-state">Ready to focus</span><span class="timer-dots" id="timer-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
                 <div class="timer-controls"><button class="primary-button" id="timer-toggle"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg> <span id="timer-toggle-label">Start</span></button><button class="secondary-button" id="timer-reset"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg> Reset</button></div>
               </div>
             </div>
-            <p class="timer-note">Finished focus blocks add 25 minutes to your Focus time metric.</p>
+            <p class="timer-note">Finished focus blocks add their minutes to your Focus time metric.</p>
           </article>
         </div>
       </section>
@@ -469,6 +581,8 @@ logTraffic('index');
             <div class="focus-chart" id="focus-chart" role="img" aria-label="Focus minutes per day over the last 14 days"></div>
             <div class="chart-axis" id="focus-chart-axis" aria-hidden="true"></div>
             <p class="chart-note" id="focus-chart-note">Loading your focus history…</p>
+            <!-- streak + collaboration badges, claimed against the server -->
+            <div class="badge-shelf" id="badge-shelf" aria-label="Your badges" hidden></div>
           </article>
 
           <article class="panel week-review">
@@ -495,14 +609,33 @@ logTraffic('index');
       <section class="page" id="page-tasks" data-title="My Tasks">
         <div class="page-heading split"><div><p class="eyebrow">Workspace</p><h1>My Tasks</h1><p>Prioritize your work and keep every deadline visible.</p></div><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New task</button></div>
         <div class="toolbar"><div class="segmented"><button class="active" data-task-view="board">Board</button><button data-task-view="list">List</button></div><label class="small-search"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> <input id="task-search" placeholder="Search tasks"></label><select id="priority-filter" aria-label="Filter by priority"><option value="all">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select><select id="task-sort" aria-label="Sort tasks"><option value="smart" selected>Sort: due × priority</option><option value="due">Sort: due date</option><option value="priority">Sort: priority</option><option value="manual">Sort: manual</option></select></div>
+        <!-- shared lists: the study-group bar above the board (signed-in only) -->
+        <div class="shared-bar" id="shared-bar" hidden><span class="shared-label"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> Shared lists</span><div class="shared-chips" id="shared-chips"></div><button type="button" class="text-button shared-new" id="new-list-btn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New list</button></div>
         <div class="kanban" id="kanban"></div>
         <div class="kanban-delete" id="kanban-delete" hidden><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> Drag a task here to delete</div>
+
+        <!-- the shared three-dots menu: one popover serves every task card
+             and table row, positioned next to the button that opened it -->
+        <div class="task-menu" id="task-menu" hidden role="menu" aria-label="Task actions">
+          <button type="button" role="menuitem" data-tm="edit"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg> Edit</button>
+          <button type="button" role="menuitem" data-tm="complete"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> <span data-tm-label>Mark complete</span></button>
+          <button type="button" role="menuitem" data-tm="duplicate"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> Duplicate</button>
+          <button type="button" role="menuitem" data-tm="comments"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg> Comments <span class="tm-count" data-tm-comments hidden></span></button>
+          <span class="tm-group" role="presentation">Move to</span>
+          <div class="tm-move" role="group" aria-label="Move to column">
+            <button type="button" role="menuitemradio" data-tm="move" data-status="To do">To do</button>
+            <button type="button" role="menuitemradio" data-tm="move" data-status="In progress">In progress</button>
+            <button type="button" role="menuitemradio" data-tm="move" data-status="Completed">Done</button>
+          </div>
+          <hr>
+          <button type="button" role="menuitem" data-tm="delete" class="tm-danger"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> Delete</button>
+        </div>
         <div class="task-table-wrap" id="task-table-wrap" hidden><table class="task-table"><thead><tr><th>Task</th><th>Status</th><th>Priority</th><th>Deadline</th><th></th></tr></thead><tbody id="task-table-body"></tbody></table></div>
       </section>
 
       <!-- CALENDAR -->
       <section class="page" id="page-calendar" data-title="My Calendar">
-        <div class="page-heading split"><div><p class="eyebrow" id="cal-eyebrow">November 2026</p><h1>My Calendar</h1><p>Tasks and appointments, together in one view.</p></div><div class="heading-actions"><div class="segmented" id="cal-view"><button class="active" data-cal-view="month" aria-pressed="true">Month</button><button data-cal-view="week" aria-pressed="false">Week</button></div><button class="secondary-button" id="cal-today">Today</button><button class="secondary-button" id="cal-export"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Export</button><button class="secondary-button" id="cal-import"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Import</button><input type="file" id="ics-file" accept=".ics,text/calendar" hidden><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Add</button></div></div>
+        <div class="page-heading split"><div><p class="eyebrow" id="cal-eyebrow">November 2026</p><h1>My Calendar</h1><p>Tasks and appointments, together in one view.</p></div><div class="heading-actions"><div class="segmented" id="cal-view"><button class="active" data-cal-view="month" aria-pressed="true">Month</button><button data-cal-view="week" aria-pressed="false">Week</button></div><button class="secondary-button" id="cal-today">Today</button><button class="secondary-button" id="cal-export"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Export</button><button class="secondary-button" id="cal-import"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg> Import</button><button class="secondary-button" id="cal-subscribe"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg> Subscribe</button><input type="file" id="ics-file" accept=".ics,text/calendar" hidden><button class="primary-button" data-action="new-task"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Add</button></div></div>
         <div class="calendar-layout">
           <article class="panel calendar-panel"><div class="calendar-head"><button aria-label="Previous month" data-cal-nav="prev"><svg class="ico" aria-hidden="true"><use href="#i-arrow-l"/></svg></button><h2 id="cal-title">November 2026</h2><button aria-label="Next month" data-cal-nav="next"><svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div><div class="weekdays"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div><div class="month-grid" id="month-grid"></div></article>
           <aside class="panel day-agenda"><p class="eyebrow" id="agenda-weekday">Friday</p><h2 id="agenda-date">November 13</h2><div class="agenda-big-day" id="agenda-daynum">13</div><div class="agenda-events" id="agenda-events"></div></aside>
@@ -511,10 +644,11 @@ logTraffic('index');
       </section>
 
       <!-- BOOKING -->
-      <section class="page" id="page-booking" data-title="Book an Appointment">
-        <div class="page-heading"><p class="eyebrow">Connect & collaborate</p><h1>Book an Appointment</h1><p>Find the right person and choose a time that works for both of you.</p></div>
+      <section class="page" id="page-booking" data-title="Book A Meeting">
+        <div class="page-heading"><p class="eyebrow">Connect & collaborate</p><h1>Book A Meeting</h1><p>Find the right person and choose a time that works for both of you.</p></div>
         <div class="booking-search"><span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg></span><input id="provider-search" placeholder="Search by name, skill, or service"><button>Search</button></div>
-        <div class="chip-row" id="provider-chips"><button class="active" data-chip="all">All</button><button data-chip="study">Study partners</button><button data-chip="tutoring">Tutoring</button><button data-chip="project">Project help</button><button data-chip="career">Career advice</button></div>
+        <!-- real facets of the published offers: how fast a booking confirms -->
+        <div class="chip-row" id="provider-chips"><button class="active" data-chip="all">All offers</button><button data-chip="instant">Instant confirm</button><button data-chip="approval">On approval</button></div>
         <div class="provider-layout"><div class="provider-grid" id="provider-grid"></div><aside class="panel booking-summary" id="booking-summary"><div class="empty-booking"><div><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></div><h3>Select a provider</h3><p>Choose someone to see their available appointment slots.</p></div></aside></div>
       </section>
 
@@ -523,7 +657,7 @@ logTraffic('index');
         <div class="page-heading split"><div><p class="eyebrow">Provider workspace</p><h1>My Availability</h1><p>Publish times when other users can book an appointment with you.</p></div><button class="primary-button" data-action="new-slot"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Add time slot</button></div>
         <div class="availability-layout">
           <article class="panel weekly-availability"><div class="panel-head"><div><p class="eyebrow">Recurring schedule</p><h2>Weekly hours</h2></div><label class="switch-row"><input type="checkbox" id="weekly-active" name="weekly-active" checked><span></span>Active</label></div><div id="availability-days"></div></article>
-          <aside><article class="panel share-card"><div class="share-icon"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg></div><p class="eyebrow">Public booking page</p><h3>planify.ma/abderrahmane</h3><p>Share this link so people can book a meeting with you.</p><button class="secondary-button full" id="copy-link">Copy link</button></article><article class="panel booking-stats"><p class="eyebrow">This month</p><div><strong>8</strong><span>Bookings received</span></div><div><strong>12.5h</strong><span>Time scheduled</span></div><div><strong>2</strong><span>Slots remaining</span></div></article></aside>
+          <aside><article class="panel share-card"><div class="share-icon"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg></div><p class="eyebrow">Public booking page</p><h3 id="share-link-text">Sign in to get your link</h3><p>Share this link so people can book a meeting with you.</p><button class="secondary-button full" id="copy-link">Copy link</button></article><article class="panel booking-stats"><p class="eyebrow">This month</p><div><strong id="stat-bookings">0</strong><span>Bookings received</span></div><div><strong id="stat-hours">0h</strong><span>Time scheduled</span></div><div><strong id="stat-confirmed">0</strong><span>Confirmed</span></div></article></aside>
         </div>
         <article class="panel" id="unavailability-panel" style="margin-top:16px">
           <div class="panel-head">
@@ -588,6 +722,11 @@ logTraffic('index');
             <span class="chat-conn-pill" id="chat-conn-status" data-state="connecting" aria-live="polite"><i class="chat-conn-dot" aria-hidden="true"></i><span id="chat-conn-label">Connecting…</span></span>
             <button type="button" class="primary-button" id="chat-new-btn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New message</button>
           </div>
+        </div>
+        <!-- unread @mentions, one click each: opening the thread clears them -->
+        <div class="mention-wrap" id="mention-wrap" hidden>
+          <button type="button" class="mention-bar" id="mention-bar"><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg><span>Mentions</span><span class="cc-unread" id="mention-count">0</span></button>
+          <div class="mention-list" id="mention-list" hidden></div>
         </div>
         <div class="chat-layout" id="chat-layout">
           <aside class="panel chat-sidebar" id="chat-sidebar" aria-label="Conversations">
@@ -672,6 +811,7 @@ logTraffic('index');
               </div>
 
               <div class="chat-emoji-popover" id="chat-emoji-popover" role="dialog" aria-label="Emoji picker" hidden></div>
+              <div class="mention-menu" id="mention-menu" hidden role="listbox" aria-label="Mention someone"></div>
 
               <form class="chat-compose" id="chat-compose">
                 <input type="file" id="chat-file-input" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,.docx" hidden>
@@ -765,8 +905,13 @@ logTraffic('index');
                   <div class="avatar avatar-purple large" id="profile-avatar">P</div>
                   <div class="pp-photo-actions">
                     <input type="file" id="photo-input" accept="image/png,image/jpeg" hidden>
-                    <button type="button" class="secondary-button" id="change-photo">Change photo</button>
-                    <p>JPG or PNG, maximum 2 MB. You can crop and position it before it is saved.</p>
+                    <!-- one row, three verbs: swap it, re-crop what is there, or drop it -->
+                    <div class="tri-choice" role="group" aria-label="Profile photo">
+                      <button type="button" class="secondary-button" id="change-photo">Change</button>
+                      <button type="button" class="secondary-button" id="resize-photo" hidden>Resize</button>
+                      <button type="button" class="text-button tri-danger" id="delete-photo" hidden>Delete</button>
+                    </div>
+                    <p id="photo-hint">JPG or PNG, maximum 2 MB. You can crop and position it before it is saved.</p>
                   </div>
                   <div class="pp-banner-actions">
                     <p class="pp-subhead">Animated banner</p>
@@ -776,22 +921,28 @@ logTraffic('index');
                       <button type="button" class="banner-swatch" data-banner="ocean" style="--bs:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1)" aria-label="Ocean"></button>
                       <button type="button" class="banner-swatch" data-banner="violet" style="--bs:linear-gradient(120deg,#4A2F8F,#6C5CE7,#B5A0F9)" aria-label="Violet"></button>
                       <button type="button" class="banner-swatch" data-banner="mono" style="--bs:linear-gradient(120deg,#1B1B1B,#4A4A4A,#8A8A8A)" aria-label="Monochrome"></button>
+                      <button type="button" class="banner-swatch" data-banner="forest" style="--bs:linear-gradient(120deg,#123B2A,#1F6F50,#7FB69B)" aria-label="Forest"></button>
+                      <button type="button" class="banner-swatch" data-banner="rose" style="--bs:linear-gradient(120deg,#7A2540,#B8455F,#F0A9B8)" aria-label="Rose"></button>
                       <button type="button" class="banner-swatch" data-banner="none" style="--bs:linear-gradient(120deg,#D8D4CB,#D8D4CB)" aria-label="No banner"></button>
                     </div>
                     <p class="field-hint">The colour drifts slowly across your profile header.</p>
-                    <div class="banner-upload-controls">
+                    <div class="banner-cover">
                       <input type="file" id="banner-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
-                      <button type="button" class="secondary-button" id="upload-banner">Upload custom banner</button>
-                      <button type="button" class="secondary-button" id="remove-banner" hidden>Remove custom banner</button>
+                      <!-- the same three verbs as the photo, so the cover reads the same way -->
+                      <div class="tri-choice" role="group" aria-label="Cover image">
+                        <button type="button" class="secondary-button" id="banner-change">Change</button>
+                        <button type="button" class="secondary-button" id="banner-resize" hidden>Resize</button>
+                        <button type="button" class="text-button tri-danger" id="banner-delete" hidden>Delete</button>
+                      </div>
+                      <p class="field-hint" id="banner-upload-hint">Static JPG, PNG or WebP (600×150 to 3840×2160, max 3 MB), or animated GIF/WebP (600×150 to 1920×1080, max 5 MB) when supported by the server.</p>
                     </div>
-                    <p class="field-hint" id="banner-upload-hint">Static JPG, PNG or WebP (600×150 to 3840×2160, max 3 MB), or animated GIF/WebP (600×150 to 1920×1080, max 5 MB) when supported by the server.</p>
                   </div>
                 </aside>
               </div>
               <div class="form-actions"><button type="button" class="secondary-button" id="settings-cancel">Cancel</button><button class="primary-button">Save changes</button></div>
             </form>
 
-            <section class="panel settings-panel" data-settings-panel="appearance" hidden><div class="panel-head"><div><p class="eyebrow">Make it yours</p><h2>Appearance</h2></div></div><div class="appearance-list"><div class="appearance-row"><div><strong>Theme</strong><p>Light, dark, or follow your system setting.</p></div><div class="segmented" id="theme-segment" role="group" aria-label="Theme"><button data-theme-choice="light" class="active">Light</button><button data-theme-choice="dark">Dark</button><button data-theme-choice="system">System</button></div></div><div class="appearance-row version-row"><div><strong>Design version</strong><p>Restyle the whole dashboard — the paper original, frosted glass, the sage admin, lavender Fluenta, ink noir, blueprint, or citrus pop.</p></div><div class="segmented" id="version-segment" role="group" aria-label="Design version"><button data-version-choice="original" class="active">Original</button><button data-version-choice="glassy">Glassy</button><button data-version-choice="aiadmin">AI Admin</button><button data-version-choice="fluenta">Fluenta</button><button data-version-choice="noir">Noir</button><button data-version-choice="blueprint">Blueprint</button><button data-version-choice="citrus">Citrus</button></div></div><div class="appearance-row"><div><strong>Accent — light mode</strong><p>The paper palette, used for actions, links and focus rings in light mode.</p></div><div class="swatch-row" id="accent-swatches" role="group" aria-label="Light mode accent colour"><button class="swatch active" data-accent-choice="green" style="--sw:#1F6F50" aria-label="Forest"></button><button class="swatch" data-accent-choice="blue" style="--sw:#2B5F9E" aria-label="Ocean"></button><button class="swatch" data-accent-choice="violet" style="--sw:#6C5CE7" aria-label="Violet"></button><button class="swatch" data-accent-choice="rose" style="--sw:#B8455F" aria-label="Rose"></button><button class="swatch" data-accent-choice="amber" style="--sw:#96680F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Accent — dark mode</strong><p>A separate night palette for dark surfaces — each colour is tuned to read on night paper.</p></div><div class="swatch-row" id="accent-swatches-dark" role="group" aria-label="Dark mode accent colour"><button class="swatch active" data-accent-dark-choice="green" style="--sw:#70A38F" aria-label="Forest"></button><button class="swatch" data-accent-dark-choice="blue" style="--sw:#83ADE3" aria-label="Ocean"></button><button class="swatch" data-accent-dark-choice="violet" style="--sw:#B5A0F9" aria-label="Violet"></button><button class="swatch" data-accent-dark-choice="rose" style="--sw:#EB95A9" aria-label="Rose"></button><button class="swatch" data-accent-dark-choice="amber" style="--sw:#DCB46F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Density</strong><p>Comfortable spacing, or a tighter fit for big lists.</p></div><div class="segmented" id="density-segment" role="group" aria-label="Density"><button data-density-choice="comfortable" class="active">Comfortable</button><button data-density-choice="compact">Compact</button></div></div><div class="appearance-row"><div><strong>Text size</strong><p>Scale the interface text up or down.</p></div><div class="segmented" id="textsize-segment" role="group" aria-label="Text size"><button data-textsize-choice="default" class="active">Default</button><button data-textsize-choice="large">Large</button></div></div></div></section>
+            <section class="panel settings-panel" data-settings-panel="appearance" hidden><div class="panel-head"><div><p class="eyebrow">Make it yours</p><h2>Appearance</h2></div></div><div class="appearance-list"><div class="appearance-row"><div><strong>Theme</strong><p>Light, dark, or follow your system setting.</p></div><div class="segmented" id="theme-segment" role="group" aria-label="Theme"><button data-theme-choice="light" class="active">Light</button><button data-theme-choice="dark">Dark</button><button data-theme-choice="system">System</button></div></div><div class="appearance-row version-row"><div><strong>Design version</strong><p>Restyle the whole dashboard — the paper original, frosted glass, the sage admin, lavender Fluenta, ink noir, blueprint, or citrus pop.</p></div><div class="segmented" id="version-segment" role="group" aria-label="Design version"><button data-version-choice="original" class="active">Original</button><button data-version-choice="glassy">Glassy</button><button data-version-choice="aiadmin">AI Admin</button><button data-version-choice="fluenta">Fluenta</button><button data-version-choice="noir">Noir</button><button data-version-choice="blueprint">Blueprint</button><button data-version-choice="citrus">Citrus</button></div></div><div class="appearance-row"><div><strong>Accent — light mode</strong><p>The paper palette, used for actions, links and focus rings in light mode.</p></div><div class="swatch-row" id="accent-swatches" role="group" aria-label="Light mode accent colour"><button class="swatch active" data-accent-choice="green" style="--sw:#1F6F50" aria-label="Forest"></button><button class="swatch" data-accent-choice="blue" style="--sw:#2B5F9E" aria-label="Ocean"></button><button class="swatch" data-accent-choice="violet" style="--sw:#6C5CE7" aria-label="Violet"></button><button class="swatch" data-accent-choice="rose" style="--sw:#B8455F" aria-label="Rose"></button><button class="swatch" data-accent-choice="amber" style="--sw:#96680F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Accent — dark mode</strong><p>A separate night palette for dark surfaces — each colour is tuned to read on night paper.</p></div><div class="swatch-row" id="accent-swatches-dark" role="group" aria-label="Dark mode accent colour"><button class="swatch active" data-accent-dark-choice="green" style="--sw:#70A38F" aria-label="Forest"></button><button class="swatch" data-accent-dark-choice="blue" style="--sw:#83ADE3" aria-label="Ocean"></button><button class="swatch" data-accent-dark-choice="violet" style="--sw:#B5A0F9" aria-label="Violet"></button><button class="swatch" data-accent-dark-choice="rose" style="--sw:#EB95A9" aria-label="Rose"></button><button class="swatch" data-accent-dark-choice="amber" style="--sw:#DCB46F" aria-label="Amber"></button></div></div><div class="appearance-row"><div><strong>Density</strong><p>Comfortable spacing, or a tighter fit for big lists.</p></div><div class="segmented" id="density-segment" role="group" aria-label="Density"><button data-density-choice="comfortable" class="active">Comfortable</button><button data-density-choice="compact">Compact</button></div></div><div class="appearance-row"><div><strong>Text size</strong><p>Scale the interface text up or down.</p></div><div class="segmented" id="textsize-segment" role="group" aria-label="Text size"><button data-textsize-choice="default" class="active">Default</button><button data-textsize-choice="large">Large</button></div></div><div class="appearance-row"><div><strong>Stay on track message</strong><p>The sidebar card’s line. Use <code>{pct}</code> for the weekly percentage — leave it empty for the default sentence.</p></div><input type="text" class="appearance-input" id="sidebar-message-input" maxlength="120" placeholder="You completed 72% of your weekly plan." aria-label="Stay on track message"></div><div class="appearance-row"><div><strong>Dashboard banner</strong><p>A one-line banner above the dashboard greeting — message, colour, and a switch to hide it.</p></div><div class="dash-banner-controls"><label class="switch-row"><input type="checkbox" id="dash-banner-toggle"><span></span>Show banner</label><input type="text" class="appearance-input" id="dash-banner-message-input" maxlength="120" placeholder="Plan the day, protect the focus block, close the loop." aria-label="Dashboard banner message"><div class="banner-row" id="dash-banner-choices" role="group" aria-label="Dashboard banner style"><button type="button" class="banner-swatch active" data-db-style="forest" style="--bs:linear-gradient(120deg,#123B2A,#1F6F50,#7FB69B)" aria-label="Forest"></button><button type="button" class="banner-swatch" data-db-style="ocean" style="--bs:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1)" aria-label="Ocean"></button><button type="button" class="banner-swatch" data-db-style="sunset" style="--bs:linear-gradient(120deg,#B8455F,#E07A3F,#96680F)" aria-label="Sunset"></button><button type="button" class="banner-swatch" data-db-style="violet" style="--bs:linear-gradient(120deg,#4A2F8F,#6C5CE7,#B5A0F9)" aria-label="Violet"></button></div></div></div></div></section>
 
             <section class="panel settings-panel" data-settings-panel="sounds" hidden><div class="panel-head"><div><p class="eyebrow">Cues</p><h2>Sounds</h2></div><button type="button" class="secondary-button" id="sound-preview"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg> Preview</button></div><div class="segmented sound-target" id="sound-target" role="group" aria-label="Which event"><button class="active" data-sound-target="timer" aria-pressed="true">Timer finished</button><button data-sound-target="task" aria-pressed="false">Task completed</button></div><p class="sound-note">Pick the chime for each event — the grid below edits whichever one is selected. Every cue is synthesised in your browser: nothing to download, works offline.</p><div class="sound-controls"><label class="switch-row sound-enable"><input type="checkbox" id="sound-enabled" checked><span></span>Play a sound when a session finishes</label><div class="volume-control"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg><input type="range" id="sound-volume" min="0" max="100" step="5" value="70" aria-label="Sound volume"><span class="volume-value" id="sound-volume-value">70%</span></div></div><div class="quiet-row"><label class="switch-row quiet-enable"><input type="checkbox" id="quiet-enabled"><span></span>Quiet hours</label><div class="quiet-times"><input type="time" id="quiet-start" value="22:00" aria-label="Quiet hours start"><span>to</span><input type="time" id="quiet-end" value="07:00" aria-label="Quiet hours end"></div><small id="quiet-hint">No sounds between these times.</small></div><div class="sound-grid" id="sound-grid"></div></section>
 
@@ -806,7 +957,19 @@ logTraffic('index');
     </main>
   </div>
 
-  <div class="modal" id="task-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="task-modal-title"><div class="modal-head"><div><p class="eyebrow">Create</p><h2 id="task-modal-title">New task</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="task-form"><label>Task title<input id="new-task-title" required placeholder="What needs to be done?"></label><label>Description<textarea id="new-task-description" rows="3" placeholder="Add some context…"></textarea></label><div class="form-grid"><label>Deadline<input id="new-task-deadline" type="date" required></label><label>Priority<select id="new-task-priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label><label>Status<select id="new-task-status"><option>To do</option><option>In progress</option><option>Completed</option></select></label><label>Category<select id="new-task-category"><option>Study</option><option>Personal</option><option>Project</option></select></label></div><label class="switch-row task-repeat"><input type="checkbox" id="new-task-repeat"><span></span><svg class="ico" aria-hidden="true"><use href="#i-repeat"/></svg> Repeat weekly — completing it schedules next week’s copy</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Create task</button></div></form></section></div>
+  <div class="modal" id="task-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="task-modal-title"><div class="modal-head"><div><p class="eyebrow">Create</p><h2 id="task-modal-title">New task</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="task-form"><label>Task title<input id="new-task-title" required placeholder="What needs to be done?"></label><label>Description<textarea id="new-task-description" rows="3" placeholder="Add some context…"></textarea></label><div class="form-grid"><label>Deadline<input id="new-task-deadline" type="date" required></label><label>Priority<select id="new-task-priority"><option>High</option><option selected>Medium</option><option>Low</option></select></label><label>Status<select id="new-task-status"><option>To do</option><option>In progress</option><option>Completed</option></select></label><label>Category<select id="new-task-category"><option>Study</option><option>Personal</option><option>Project</option></select></label><label id="new-task-group-field" hidden>Shared list<select id="new-task-group"><option value="">Just me</option></select></label></div><label class="switch-row task-repeat"><input type="checkbox" id="new-task-repeat"><span></span><svg class="ico" aria-hidden="true"><use href="#i-repeat"/></svg> Repeat weekly — completing it schedules next week’s copy</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Create task</button></div></form></section></div>
+
+  <!-- shared list: create a study group, or manage one (members, invite, leave, disband) -->
+  <div class="modal" id="group-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="group-modal-title"><div class="modal-head"><div><p class="eyebrow" id="group-modal-eyebrow">Shared list</p><h2 id="group-modal-title">New list</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <form id="group-create-form"><label>List name<input id="group-name-input" required maxlength="80" placeholder="e.g. Database study group" autocomplete="off"></label><p class="field-hint">Everyone on the list sees its cards on their board and can move them between columns. Only you can edit or delete the cards.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Create list</button></div></form>
+    <div id="group-manage" hidden><p class="field-hint" id="group-manage-hint">Members share every card on this list.</p><ul class="group-members" id="group-members"></ul><form id="group-invite-form" class="group-invite"><input id="group-invite-input" placeholder="Username to invite" autocomplete="off" maxlength="20" aria-label="Username to invite"><button class="secondary-button" type="submit">Invite</button></form><div class="modal-actions"><button type="button" class="secondary-button" id="group-leave-btn">Leave list</button><button type="button" class="secondary-button modal-danger" id="group-disband-btn">Disband list</button></div></div>
+  </section></div>
+
+  <!-- the conversation attached to one task -->
+  <div class="modal" id="comments-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="comments-title"><div class="modal-head"><div><p class="eyebrow">Discussion</p><h2 id="comments-title">Comments</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="comments-list" id="comments-list"></div>
+    <form id="comment-form"><textarea id="comment-body" rows="2" maxlength="2000" placeholder="Add a comment… use @username to point at someone" aria-label="Add a comment"></textarea><div class="comment-compose-row"><button type="button" class="text-button" id="comment-attach-btn"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> Attach</button><span class="comment-file-chip" id="comment-file-chip" hidden></span><input type="file" id="comment-file-input" hidden accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.md"><button type="submit" class="primary-button">Post</button></div></form>
+  </section></div>
 
   <div class="modal" id="slot-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true"><div class="modal-head"><div><p class="eyebrow">Availability</p><h2>Add a time slot</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="slot-form"><label>Date<input id="slot-date" type="date" required></label><div class="form-grid"><label>Start time<input id="slot-start" type="time" required></label><label>End time<input id="slot-end" type="time" required></label></div><label>Meeting type<select name="meeting-type" autocomplete="off"><option>Study session</option><option>Project help</option><option>General meeting</option></select></label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button">Publish slot</button></div></form></section></div>
 
@@ -827,7 +990,7 @@ logTraffic('index');
 
   <div class="modal" id="focus-session-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="focus-session-title"><div class="modal-head"><div><p class="eyebrow">Focus session</p><h2 id="focus-session-title">Start a session</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="fs-block"><p class="fs-label">What are you working on?</p><div class="fs-choices" id="fs-task-list" role="radiogroup" aria-label="Task to focus on"></div></div>
-    <div class="fs-block"><p class="fs-label">How long do you need?</p><div class="fs-choices" id="fs-duration-list" role="radiogroup" aria-label="Focus duration"><button type="button" class="fs-choice" data-mins="15" role="radio" aria-checked="false">15 min</button><button type="button" class="fs-choice active" data-mins="25" role="radio" aria-checked="true">25 min</button><button type="button" class="fs-choice" data-mins="45" role="radio" aria-checked="false">45 min</button><button type="button" class="fs-choice" data-mins="60" role="radio" aria-checked="false">1 hour</button><label class="fs-custom">Custom<input type="number" id="fs-custom-mins" min="5" max="240" step="5" placeholder="min" aria-label="Custom minutes"></label></div></div>
+    <div class="fs-block"><p class="fs-label">How long do you need?</p><div class="fs-choices" id="fs-duration-list" role="radiogroup" aria-label="Focus duration"><button type="button" class="fs-choice" data-mins="15" role="radio" aria-checked="false" title="Warm-up — the just-start dose">15 min</button><button type="button" class="fs-choice active" data-mins="25" role="radio" aria-checked="true" title="Pomodoro — the standard unit">25 min</button><button type="button" class="fs-choice" data-mins="45" role="radio" aria-checked="false" title="Deep work — one substantive task">45 min</button><button type="button" class="fs-choice" data-mins="60" role="radio" aria-checked="false" title="A full round hour">1 hour</button><button type="button" class="fs-choice" data-mins="90" role="radio" aria-checked="false" title="Flow block — one ultradian cycle">90 min</button><label class="fs-custom">Custom<input type="number" id="fs-custom-mins" min="5" max="240" step="5" placeholder="min" aria-label="Custom minutes"></label></div></div>
     <p class="fs-note">Focus mode locks the screen until the timer runs out. Leave early and the task is marked <strong>In progress</strong>.</p>
     <div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button class="primary-button" id="fs-start">Enter focus mode <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
   </section></div>
@@ -835,15 +998,34 @@ logTraffic('index');
   <!-- ZEN FOCUS MODE — covers the whole app while a session runs -->
   <div class="zen" id="zen-overlay" hidden>
     <div class="zen-welcome" id="zen-welcome">
-      <span class="zen-mark"><i></i><i></i><i></i></span>
+      <div class="zen-loader" aria-hidden="true">
+        <svg viewBox="0 0 100 100" focusable="false">
+          <g class="zl-badge">
+            <circle class="zl-ring" cx="50" cy="50" r="45"/>
+            <g class="zl-glyph">
+              <path class="zl-rib" d="M24 23 H76 M24 77 H76 M24 30 L76 70 M76 23 C79 31 74 38 63 39 M24 77 C21 69 26 62 37 61"/>
+            </g>
+          </g>
+        </svg>
+      </div>
       <p class="eyebrow">Focus mode</p>
       <h2>Welcome to focus mode</h2>
       <p class="zen-sub" id="zen-welcome-sub">One task. One timer. Nothing else.</p>
       <button class="primary-button" id="zen-begin" type="button">Begin <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
     </div>
     <div class="zen-stage" id="zen-stage" hidden>
+      <div class="zen-ghost" aria-hidden="true">
+        <svg viewBox="0 0 100 100" focusable="false">
+          <g class="zl-badge">
+            <circle class="zl-ring" cx="50" cy="50" r="45"/>
+            <g class="zl-glyph">
+              <path class="zl-rib" d="M24 23 H76 M24 77 H76 M24 30 L76 70 M76 23 C79 31 74 38 63 39 M24 77 C21 69 26 62 37 61"/>
+            </g>
+          </g>
+        </svg>
+      </div>
       <p class="zen-eyebrow" id="zen-task-label">Free focus</p>
-      <div class="zen-clock tabular" id="zen-clock" role="timer" aria-label="Focus time remaining">25:00</div>
+      <div class="zen-clock tabular" id="zen-clock" role="timer" aria-label="Focus time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
       <div class="zen-bar"><i id="zen-bar-fill"></i></div>
       <p class="zen-sub" id="zen-hint">Stay with it until the timer runs out.</p>
       <button class="secondary-button zen-leave" id="zen-leave" type="button">Leave focus mode</button>
@@ -859,7 +1041,7 @@ logTraffic('index');
 
   <div class="modal" id="photo-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile photo</p><h2 id="photo-modal-title">Position your photo</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="photo-stage" id="photo-stage" role="img" aria-label="Photo positioning preview"></div><label class="photo-zoom">Zoom<input type="range" id="photo-zoom" min="100" max="300" step="5" value="100" aria-label="Zoom the photo"></label><p class="photo-hint">Drag the image to reposition it — it is cropped to a square when saved.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="photo-apply">Save photo</button></div></section></div>
 
-  <div class="modal" id="banner-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="banner-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile banner</p><h2 id="banner-modal-title">Preview custom banner</h2></div><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="banner-preview-stage"><img id="banner-preview-img" alt="Selected banner preview"><canvas class="banner-preview-still" id="banner-preview-still" aria-hidden="true" hidden></canvas><button type="button" class="pp-banner-motion-btn" id="banner-preview-motion-toggle" hidden>Pause preview</button></div><p class="field-hint" id="banner-preview-meta"></p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="banner-apply">Save banner</button></div></section></div>
+  <div class="modal" id="banner-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="banner-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile banner</p><h2 id="banner-modal-title">Position your banner</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="banner-preview-stage" id="banner-preview-block" hidden><img id="banner-preview-img" alt="Selected banner preview"><canvas class="banner-preview-still" id="banner-preview-still" aria-hidden="true" hidden></canvas><button type="button" class="pp-banner-motion-btn" id="banner-preview-motion-toggle" hidden>Pause preview</button></div><p class="field-hint" id="banner-preview-meta" hidden></p><div class="banner-stage" id="banner-stage" role="img" aria-label="Banner positioning preview" hidden></div><label class="photo-zoom" id="banner-zoom-wrap" hidden>Zoom<input type="range" id="banner-zoom" min="100" max="260" step="5" value="100" aria-label="Zoom the banner"></label><p class="photo-hint" id="banner-crop-hint" hidden>Drag to reposition — it is cropped to a wide cover when saved.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="banner-apply">Save banner</button></div></section></div>
 
   <div class="modal" id="role-modal" hidden><div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title"><div class="modal-head"><div><p class="eyebrow">Welcome to Planify</p><h2 id="role-modal-title">How will you use Planify?</h2></div></div><p class="role-lead">Pick the role that fits you — you can change it any time in Profile &amp; Settings.</p><div class="role-choices" id="role-choices"><button type="button" class="role-choice" data-role="Student"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg><strong>Student</strong><span>Track tasks, deadlines and your calendar.</span></button><button type="button" class="role-choice" data-role="Service provider"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><strong>Service provider</strong><span>Publish availability and take bookings.</span></button></div><p class="role-earned-note">Publish 3 offers rated 4.0+ and the combined “Student &amp; Service provider” role is added for you automatically.</p></section></div>
 
@@ -870,6 +1052,18 @@ logTraffic('index');
   <div class="modal" id="chat-lightbox-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card chat-lightbox-card" role="dialog" aria-modal="true" aria-labelledby="chat-lightbox-title"><div class="modal-head"><h2 id="chat-lightbox-title">Image preview</h2><div class="chat-lightbox-actions"><a class="secondary-button" id="chat-lightbox-download" download><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Download</a><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div></div><div class="chat-lightbox-stage"><img id="chat-lightbox-img" alt="Full size attachment preview"></div></section></div>
 
   <div class="mobile-overlay" id="mobile-overlay"></div>
+
+  <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
+  /* Installable + offline shell. Registration is best-effort: an unsupported
+     context (private mode, file://) must never log an error or block the app. */
+  (function () {
+    if (!('serviceWorker' in navigator)) return;
+    if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  })();
+  </script>
   <?php if ($oauthFlash): ?>
   <div id="oauth-flash-data" hidden data-type="<?= htmlspecialchars((string) $oauthFlash['type'], ENT_QUOTES, 'UTF-8') ?>" data-message="<?= htmlspecialchars((string) $oauthFlash['message'], ENT_QUOTES, 'UTF-8') ?>"></div>
   <?php endif; ?>

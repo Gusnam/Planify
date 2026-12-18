@@ -1,5 +1,10 @@
 <?php
 
+/* The shared error-card renderer: getCnx() needs it for the connection
+   card, and every endpoint that reaches this bootstrap inherits
+   methodNotAllowed() / notFoundPage() with it. */
+require_once __DIR__ . '/../controllers/ErrorPage.php';
+
 /**
  * Load optional key=value pairs from a local .env file without overriding
  * already-defined process/web-server environment variables.
@@ -120,6 +125,8 @@ function getCnx() {
         return $cnx;
     } catch (PDOException $e) {
         error_log("Database connection failed: " . $e->getMessage());
-        throw $e;
+        /* Never a raw stack trace: the browser lands on the connection
+           card, the app's fetches get JSON — both keep the 503. */
+        connectionLostResponse();
     }
 }

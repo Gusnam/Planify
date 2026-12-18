@@ -43,6 +43,14 @@ function migrationManifest(): array {
             },
         ],
         [
+            'name' => 'migration_2026_12_16_prefs_feed.sql',
+            'description' => 'Add users.email_prefs + users.ics_token and the email_log dedupe table',
+            'detect' => static function (PDO $cnx): bool {
+                return allColumnsExist($cnx, 'users', ['email_prefs', 'ics_token'])
+                    && allTablesExist($cnx, ['email_log']);
+            },
+        ],
+        [
             'name' => 'migration_2026_12_01_roles.sql',
             'description' => 'Role moderation columns (verified, banned, ban_reason, last_seen) + ratings, messages, creator_actions tables',
             'detect' => static function (PDO $cnx): bool {
@@ -133,6 +141,15 @@ SQL
             'description' => 'Add traffic_log table safely without mutating user accounts',
             'detect' => static function (PDO $cnx): bool {
                 return allTablesExist($cnx, ['traffic_log']);
+            },
+        ],
+        [
+            'name' => 'migration_2026_12_17_collab.sql',
+            'description' => 'Add shared task lists, task comments, message mentions and streak badges',
+            'detect' => static function (PDO $cnx): bool {
+                return allTablesExist($cnx, ['task_groups', 'task_group_members', 'task_comments',
+                    'message_mentions', 'user_badges'])
+                    && allColumnsExist($cnx, 'tasks', ['group_id']);
             },
         ],
         [

@@ -1,0 +1,5 @@
+# Keep the directory in git; attachment files themselves are untracked.
+*
+!.gitignore
+!.htaccess
+!.gitkeep

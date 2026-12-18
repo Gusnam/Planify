@@ -91,8 +91,8 @@ Plain PHP, CSS and JavaScript — no framework, no bundler, no dependencies at r
 ## Getting started
 
 ```bash
-git clone https://github.com/Gusnam/Planify.git
-cd Planify
+git clone https://github.com/Gusnam/Planify-Task-Appointment-Management-System.git
+cd Planify-Task-Appointment-Management-System
 composer install --no-dev
 cp .env.example .env
 ```
@@ -103,7 +103,7 @@ cp .env.example .env
    php database/migrate.php --baseline --yes
    ```
    (For upgrading an existing database, run `php database/migrate.php --status` first and see [database/MIGRATIONS.md](database/MIGRATIONS.md).)
-2. Serve via XAMPP/Apache or PHP's built-in server from the repository root (`php -S localhost:8000`) and open **`/public/index.php`**.
+2. Serve from the repository root with the dev router — `php -S localhost:8000 router.php` — and open **http://localhost:8000/public/index.php** — the intro plays once, then the workspace. `router.php` is the dev server's error router: a missing address lands on the styled **/public/404.php** card, a wrong HTTP method on **/public/405.php**, and a database outage renders the connection card instead of a stack trace (Apache does the same through the `ErrorDocument` lines in `.htaccess`). Auth is real: `/public/login.php` (one field — e-mail, phone or username) and `/public/register.php` (first and last name, username, e-mail, password + confirmation), validated server-side.
 3. For optional Google/Microsoft OAuth and custom profile banners setup, see [docs/OAUTH_AND_BANNERS.md](docs/OAUTH_AND_BANNERS.md). For production hardening, see [docs/PRODUCTION_DEPLOYMENT.md](docs/PRODUCTION_DEPLOYMENT.md).
 
 ## Testing

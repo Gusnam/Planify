@@ -180,7 +180,8 @@ button,a{-webkit-tap-highlight-color:transparent}
 a{color:var(--green)}
 :focus-visible{outline:2px solid var(--green);outline-offset:2px}
 ::selection{background:var(--ink);color:var(--card)}
-h1,h2,h3{font-family:var(--serif);letter-spacing:-.02em;line-height:1.15}
+h1,h2,h3{font-family:var(--serif);letter-spacing:-.02em;line-height:1.15;text-wrap:balance}
+p{text-wrap:pretty}
 time,.tabular,.priority-pill,.nav-count,.rating,.day-number,.stat strong,
 .metric-card>strong,.progress-row,.hours input,.month-day,.booking-stats strong{
   font-variant-numeric:tabular-nums;
@@ -193,7 +194,14 @@ time,.tabular,.priority-pill,.nav-count,.rating,.day-number,.stat strong,
   position:fixed;inset:0 auto 0 0;z-index:30;display:flex;width:260px;
   flex-direction:column;padding:24px 16px 16px;
   border-right:1px solid var(--rule);background:var(--paper-2);
+  /* the frame is exactly one viewport tall, so on a short window (or a
+     zoomed browser) the nav and the promo card used to clip with no way
+     to reach them — let the rail scroll instead of cutting itself off */
+  overflow-y:auto;overscroll-behavior:contain;
 }
+/* children keep their natural height so the rail scrolls rather than
+   squashing the nav; free space still lets the promo card sit at the bottom */
+.sidebar>*{flex:none}
 .brand{
   display:flex;align-items:center;gap:10px;margin:0 8px 28px;
   color:var(--ink);text-decoration:none;
@@ -235,7 +243,12 @@ nav{display:grid;gap:2px}
 .sidebar-card{
   margin:auto 4px 14px;padding:15px;
   border:1px solid var(--rule);border-radius:var(--r);background:var(--card);
+  transition:opacity .5s ease,transform .5s ease;
 }
+/* fades away after 40s of use (planify.js), then the element is removed */
+.sidebar-card.track-away{opacity:0;transform:translateY(8px);pointer-events:none}
+@media (prefers-reduced-motion:reduce){.sidebar-card{transition:none}}
+@media print{.sidebar-card{transition:none}}
 .mini-orbit{
   display:grid;width:28px;height:28px;place-items:center;margin-bottom:11px;
   border-radius:4px;color:var(--on-acc);background:var(--green);font-size:.8rem;
@@ -243,7 +256,9 @@ nav{display:grid;gap:2px}
 .sidebar-card strong{font-family:var(--serif);font-size:.95rem}
 .sidebar-card p{margin:6px 0 11px;color:var(--muted);font-size:.7rem;line-height:1.5}
 .tiny-progress{height:5px;overflow:hidden;border-radius:1px;background:var(--rule)}
-.tiny-progress i{display:block;height:100%;background:var(--green)}
+.tiny-progress i{display:block;height:100%;background:var(--green);transition:width .7s cubic-bezier(.22,1,.36,1)}
+@media (prefers-reduced-motion:reduce){.tiny-progress i{transition:none}}
+@media print{.tiny-progress i{transition:none}}
 
 .user-mini{
   display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;
@@ -817,9 +832,12 @@ textarea{resize:vertical}
   background:var(--glass-sheen),var(--glass-base);
   box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 0 0 .5px var(--glass-edge);
   color:var(--green);font-size:.74rem;font-weight:700;letter-spacing:.04em;
+  display:flex;flex-direction:column;align-items:center;gap:1px;
   -webkit-backdrop-filter:blur(14px) saturate(1.6);
   backdrop-filter:blur(14px) saturate(1.6);
 }
+/* the reader's own clock, when it differs from the provider's */
+.slot small{font-size:.56rem;font-weight:600;letter-spacing:.01em;opacity:.72}
 .slot:hover{border-color:var(--ink);color:var(--ink)}
 .slot:hover:not(:disabled){
   transform:translateY(-2px);
@@ -828,6 +846,11 @@ textarea{resize:vertical}
 }
 .slot.selected{color:var(--card);border-color:var(--ink);background:var(--ink)}
 .slot:disabled{opacity:.4;cursor:not-allowed}
+/* conflict-aware picker: an hour that clashes with a meeting or booking is
+   greyed out and says what is sitting there */
+.slot.busy{opacity:.6;cursor:not-allowed}
+.slot.busy small{color:var(--red-t);opacity:1}
+.slot-note{margin:8px 0 0;color:var(--muted);font-size:.7rem;font-weight:600}
 .booking-confirm{margin-top:16px}
 /* booking keeps a scrollable flex row; the dashboard strip stays a 5-column grid */
 #booking-summary .date-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
@@ -835,12 +858,15 @@ textarea{resize:vertical}
   display:grid;gap:1px;min-width:52px;padding:8px 6px;
   border:1px solid var(--rule);border-radius:4px;
   background:var(--card);color:var(--muted);text-align:center;cursor:pointer;transition:.15s;
+  position:relative;
 }
 .date-day span{font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .date-day strong{font-size:.95rem;color:var(--ink);font-family:var(--serif)}
 .date-day:hover{border-color:var(--ink)}
 .date-day.selected{background:var(--ink);border-color:var(--ink)}
 .date-day.selected span,.date-day.selected strong{color:var(--card)}
+/* a day that already holds a meeting, booking or deadline */
+.day-dot{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--acc)}
 
 /* ---------------- Availability ---------------- */
 .availability-layout{display:grid;grid-template-columns:1fr 300px;gap:16px}
@@ -937,6 +963,14 @@ textarea{resize:vertical}
 .appearance-row strong{font-size:.85rem}
 .appearance-row p{margin:4px 0 0;color:var(--muted);font-size:.72rem;line-height:1.5}
 .appearance-row .segmented,.appearance-row .swatch-row{flex-shrink:0}
+.appearance-input{
+  width:340px;max-width:52vw;padding:9px 12px;flex:none;
+  border:1px solid var(--rule);border-radius:8px;background:var(--card);
+  color:var(--ink);font:500 .8rem var(--sans);
+}
+.appearance-input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc),transparent 82%)}
+.dash-banner-controls{display:flex;flex-direction:column;align-items:flex-end;gap:10px;flex:none}
+.dash-banner-controls .banner-row{margin:0;justify-content:flex-end}
 .swatch-row{display:flex;gap:10px}
 .swatch{
   width:30px;height:30px;border-radius:50%;cursor:pointer;
@@ -1134,6 +1168,13 @@ textarea{resize:vertical}
 }
 .timer-side{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 .timer-state{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.82rem}
+/* marks the break's count-up readout: a quiet outlined pill, no display
+   rule so the [hidden] attribute still collapses it outside a break */
+.timer-chrono{
+  padding:2px 7px;border:1px solid var(--rule-2);border-radius:var(--r);
+  color:var(--acc);font-size:.62rem;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;
+}
 .timer-dots{display:flex;gap:5px}
 .timer-dots i{
   width:9px;height:9px;border-radius:50%;
@@ -1290,6 +1331,22 @@ body.intro-active{overflow:hidden}
   scroll-behavior:smooth;
   transition:opacity .55s ease,transform .55s ease;
 }
+/* Paper grain over the landing — one warm texture, blended per theme so it
+   reads as material on cream and as film grain on noir.
+   Asset: "Vintage Paper Texture Aged Parchment Background" (pack: 50 Web &
+   Desktop Backgrounds) from craftwork.design — Craftwork Commercial License. */
+.intro::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:url("../img/paper-grain.jpg") center/cover no-repeat;
+  opacity:.24;mix-blend-mode:multiply;
+}
+/* Cool-tinted designs (frosted/sage/lavender/blueprint) get the same grain
+   as film instead of ink — multiply would wash them into muddy khaki. */
+html[data-version="glassy"] .intro::before,
+html[data-version="aiadmin"] .intro::before,
+html[data-version="fluenta"] .intro::before,
+html[data-version="blueprint"] .intro::before{mix-blend-mode:soft-light;opacity:.5}
+[data-theme="dark"] .intro::before{mix-blend-mode:soft-light;opacity:.45}
 body.intro-done .intro{opacity:0;transform:scale(.98);pointer-events:none}
 body.intro-done .app-shell{animation:pageIn .5s ease}
 
@@ -1377,9 +1434,12 @@ a.primary-button,a.secondary-button{text-decoration:none}
 .preview-window{
   max-width:860px;margin:0 auto;border:1px solid var(--ink);border-radius:var(--r);
   background:var(--card);box-shadow:14px 14px 0 color-mix(in srgb,var(--ink),transparent 90%);
-  transform-origin:50% 100%;will-change:transform;
+  transform-origin:50% 100%;
   transition:opacity .85s ease var(--d,0s);overflow:hidden;text-align:left;
 }
+/* the tilt only runs while the landing is alive — keep the compositor layer
+   for the scroll animation, not for the app session that follows */
+body.intro-active .preview-window{will-change:transform}
 .pw-top{
   display:flex;align-items:center;gap:7px;padding:12px 16px;
   border-bottom:1px solid var(--rule);background:var(--paper-2);
@@ -1699,6 +1759,21 @@ a.primary-button,a.secondary-button{text-decoration:none}
 .auth-switch{margin:20px 0 0;text-align:center;color:var(--muted);font-size:.82rem}
 .auth-switch a{font-weight:600}
 
+/* Connection lost — the card planify.js raises when the network drops or
+   the server stops answering. Same auth-card shell as the error pages,
+   parked above zen (100) and the intro (90) so it reads over anything. */
+.connection-lost{
+  position:fixed;inset:0;z-index:110;display:grid;place-items:center;
+  padding:24px;overflow-y:auto;background:var(--overlay);
+  animation:zenIn .3s ease;
+}
+.connection-lost[hidden]{display:none}
+.connection-lost .auth-card{animation:connRise .3s ease}
+@keyframes connRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .connection-lost,.connection-lost .auth-card{animation:none}
+}
+
 /* ---------------- Responsive ---------------- */
 @media(max-width:1100px){
   .metrics-grid{grid-template-columns:repeat(2,1fr)}
@@ -1721,7 +1796,10 @@ a.primary-button,a.secondary-button{text-decoration:none}
   .calendar-panel{overflow:auto}
   .weekdays,.month-grid{min-width:700px}
   .settings-layout{grid-template-columns:1fr}
-  .settings-nav{flex-direction:row;overflow:auto}
+  .settings-nav{flex-direction:row;overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+  .settings-nav::-webkit-scrollbar{height:5px}
+  .settings-nav::-webkit-scrollbar-track{background:transparent}
+  .settings-nav::-webkit-scrollbar-thumb{background:var(--rule);border-radius:99px}
   .availability-layout aside{grid-template-columns:1fr}
   .intro-links a[href="#intro-features"],.intro-links a[href="#intro-preview"]{display:none}
   .preview-frame{height:440px}
@@ -1787,7 +1865,7 @@ a.primary-button,a.secondary-button{text-decoration:none}
   .intro,.sidebar,.topbar,.toast,.mobile-overlay,.modal,
   .heading-actions,.toolbar,.scroll-cue,.sidebar-card,.user-mini,
   .notification-dot,.agenda-big-day,.timer-controls,.timer-note,
-  .notif-panel,.zen,
+  .notif-panel,.zen,.connection-lost,
   .text-button,.round-button,.card-menu,.kanban-delete{display:none!important}
   .app-shell{display:block}
   .main{margin:0;min-height:0}
@@ -1820,6 +1898,8 @@ a.primary-button,a.secondary-button{text-decoration:none}
   display:block;margin-top:5px;color:var(--muted);
   font-size:.64rem;font-weight:500;letter-spacing:.01em;text-transform:none;
 }
+/* live clash warning under the offer dialog's hint */
+.clash-hint{color:var(--red-t);font-weight:600}
 .ico.solid{fill:currentColor;stroke:none}
 
 /* ---------------- Notifications dropdown ---------------- */
@@ -1917,14 +1997,40 @@ body.zen-on{overflow:hidden}
 .zen .eyebrow{margin:0}
 .zen h2{margin:0;font:700 clamp(1.7rem,4.4vw,2.6rem) var(--serif);letter-spacing:-.01em}
 .zen-sub{margin:0;color:var(--muted);font-size:.9rem;line-height:1.6}
-.zen-mark{display:flex;gap:7px}
-.zen-mark i{
-  width:11px;height:11px;border-radius:50%;background:var(--green);
-  animation:zenPulse 1.2s ease-in-out infinite;
+/* the loading badge — a ring around a point-symmetric hourglass that
+   squash-stretches: the circle breathes wide, then tall, while the glyph
+   flattens to a line at each extreme, rebounds mirrored (the hourglass
+   turning over) and swells a touch past rest. Pure transform/opacity, so
+   the compositor carries it and the clock never stutters. */
+.zen-loader{display:grid;place-items:center;width:76px;height:76px}
+.zen-loader svg{display:block;width:100%;height:100%;overflow:visible}
+.zl-badge,.zl-glyph{transform-box:view-box;transform-origin:50% 50%;will-change:transform}
+.zl-badge{animation:zlSquash 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.zl-glyph{animation:zlFlip 2.4s cubic-bezier(.45,0,.55,1) infinite}
+.zl-ring{fill:none;stroke:var(--green);stroke-width:8.5}
+.zl-rib{fill:none;stroke:var(--green);stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+@keyframes zlSquash{
+  0%,100%{transform:scale(1,1)}
+  22%{transform:scale(1.16,.74)}
+  50%{transform:scale(1,1)}
+  72%{transform:scale(.74,1.16)}
 }
-.zen-mark i:nth-child(2){animation-delay:.18s;opacity:.65}
-.zen-mark i:nth-child(3){animation-delay:.36s;opacity:.4}
-@keyframes zenPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.5);opacity:.45}}
+@keyframes zlFlip{
+  0%,14%{transform:scale(1,1)}
+  22%{transform:scale(1,-.1)}
+  32%{transform:scale(1.1,-1.1)}
+  44%,64%{transform:scale(1,-1)}
+  72%{transform:scale(1,.1)}
+  82%{transform:scale(1.1,1.1)}
+  94%,100%{transform:scale(1,1)}
+}
+/* the same badge keeps loading behind the running clock — huge, faint,
+   out of the way: it paints under the digits and ignores the pointer */
+.zen-ghost{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(72vw,380px);opacity:.07;pointer-events:none;z-index:-1;
+}
+.zen-ghost svg{display:block;width:100%;height:auto;overflow:visible}
 .zen-eyebrow{
   margin:0;color:var(--muted);font-size:.72rem;font-weight:700;
   letter-spacing:.14em;text-transform:uppercase;
@@ -1939,7 +2045,7 @@ body.zen-on{overflow:hidden}
 }
 .zen-bar i{
   display:block;height:100%;width:0;border-radius:99px;
-  background:var(--green);transition:width .9s linear;
+  background:var(--green);transition:width .25s cubic-bezier(.4,0,.2,1);
 }
 .zen-leave{margin-top:4px}
 .zen-leave.danger{
@@ -1996,14 +2102,12 @@ body.zen-on{overflow:hidden}
 
 
 /* ============================================================
-   AUTH STATE — the intro top bar adapts to the session:
-   guests lose the whole Sign in / Get started pair (the sidebar
-   user menu offers it instead), signed-in users lose the now
-   meaningless "Sign in" link
+   AUTH STATE — the intro top bar adapts to the session: a guest is
+   offered the two real doors in (Sign up / Log in), while a member is
+   already past both and keeps only the section links.
    ============================================================ */
-html[data-auth="guest"] .intro-links a[href="login.php"],
-html[data-auth="guest"] .intro-links button[data-enter-app]{display:none}
-html[data-auth="user"] .intro-links a[href="login.php"]{display:none}
+html[data-auth="user"] .intro-links a[href="login.php"],
+html[data-auth="user"] .intro-links a[href="register.php"]{display:none}
 
 /* ---------------- Sidebar: three-dots user menu ---------------- */
 .user-mini{position:relative}
@@ -2019,6 +2123,66 @@ html[data-auth="user"] .intro-links a[href="login.php"]{display:none}
 }
 .user-menu button:hover{background:var(--ghost)}
 .user-menu button .ico{width:15px;height:15px;color:var(--muted);flex-shrink:0}
+
+/* ---------------- Tasks: shared three-dots action menu ---------------- */
+.task-menu{
+  position:fixed;z-index:80;min-width:212px;max-width:264px;padding:6px;
+  border:1px solid var(--rule);border-radius:var(--r);background:var(--card);
+  box-shadow:var(--shadow);transform-origin:top right;
+  animation:tmIn .14s ease-out;
+}
+.task-menu [role^="menuitem"]{
+  display:flex;align-items:center;gap:9px;width:100%;padding:9px 10px;
+  border:0;border-radius:6px;background:none;color:var(--ink);
+  font:600 .78rem var(--sans);text-align:left;cursor:pointer;
+  transition:background .15s ease;
+  animation:tmItem .18s ease-out both;
+}
+.task-menu [role^="menuitem"]:nth-of-type(1){animation-delay:.02s}
+.task-menu [role^="menuitem"]:nth-of-type(2){animation-delay:.05s}
+.task-menu [role^="menuitem"]:nth-of-type(3){animation-delay:.08s}
+.task-menu [role^="menuitem"]:nth-of-type(4){animation-delay:.16s}
+.task-menu [role^="menuitem"]:hover,
+.task-menu [role^="menuitem"]:focus-visible{background:var(--ghost);outline:none}
+.task-menu [role^="menuitem"]:focus-visible{box-shadow:inset 0 0 0 2px var(--acc)}
+.task-menu [role^="menuitem"][disabled]{opacity:.42;pointer-events:none}
+.task-menu .ico{width:15px;height:15px;color:var(--muted);flex-shrink:0}
+.task-menu .tm-danger{color:var(--red,#C24B4B)}
+.task-menu .tm-danger .ico{color:currentColor}
+.task-menu hr{border:0;border-top:1px solid var(--rule);margin:5px 4px}
+.task-menu .tm-group{
+  display:block;padding:7px 10px 3px;
+  font:700 .6rem var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);
+}
+.task-menu .tm-move{display:flex;gap:5px;padding:1px 8px 8px}
+.task-menu .tm-move button{
+  flex:1;padding:6px 3px;border:1px solid var(--rule);border-radius:999px;
+  background:none;color:var(--muted);font:600 .66rem var(--sans);cursor:pointer;
+  transition:background .15s ease,color .15s ease,border-color .15s ease;
+  animation:tmItem .18s ease-out both;
+}
+.task-menu .tm-move button:nth-of-type(1){animation-delay:.11s}
+.task-menu .tm-move button:nth-of-type(2){animation-delay:.13s}
+.task-menu .tm-move button:nth-of-type(3){animation-delay:.15s}
+.task-menu .tm-move button:hover:not([disabled]){background:var(--ghost);color:var(--ink);border-color:var(--rule-2)}
+.task-menu .tm-move button[disabled]{opacity:.45;pointer-events:none}
+.task-menu .tm-move button[aria-checked="true"]{background:var(--ghost);color:var(--ink);border-color:var(--acc)}
+@keyframes tmIn{from{opacity:0;transform:translateY(-6px) scale(.97)}}
+@keyframes tmItem{from{opacity:0;transform:translateY(-4px)}}
+
+/* the dots button on a card / row: quiet until the card is pointed at */
+.task-dots{display:flex;align-items:center;opacity:.6;transition:opacity .15s ease}
+.kanban-card:hover .task-dots,.task-dots:focus-visible{opacity:1}
+/* the column's plus opens the new-task form with that status preset */
+.card-menu-add{display:flex;align-items:center;opacity:.7;transition:opacity .15s ease,transform .2s ease}
+.card-menu-add:hover{opacity:1;transform:rotate(90deg);text-decoration:none}
+
+@media (prefers-reduced-motion:reduce){
+  .task-menu,.task-menu [role^="menuitem"],.task-menu .tm-move button{animation:none}
+  .task-menu [role^="menuitem"],.task-menu .tm-move button,.task-dots,.card-menu-add{transition:none}
+  .card-menu-add:hover{transform:none}
+}
+@media print{.task-menu{display:none!important}}
 
 /* ---------------- Settings nav: GitHub-style icon rail ---------------- */
 .settings-nav button{display:flex;align-items:center;gap:9px}
@@ -2048,6 +2212,7 @@ html[data-auth="user"] .intro-links a[href="login.php"]{display:none}
   .pp-banner{height:110px}
   .pp-banner-actions{flex:1 1 240px;text-align:left}
   .pp-photo-actions p{text-align:left}
+  .tri-choice{justify-content:flex-start}
 }
 
 /* ---------------- Photo positioning modal ---------------- */
@@ -2060,6 +2225,21 @@ html[data-auth="user"] .intro-links a[href="login.php"]{display:none}
 .photo-zoom{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--muted);font-size:.74rem;font-weight:600}
 .photo-zoom input{flex:1;accent-color:var(--green)}
 .photo-hint{margin:8px 0 0;color:var(--muted);font-size:.7rem;text-align:center}
+
+/* ---- Change / Resize / Delete: the same three verbs for photo and cover ---- */
+.tri-choice{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.tri-choice .secondary-button,.tri-choice .text-button{font-size:.76rem;padding:8px 14px}
+.tri-danger{color:var(--red,#B8455F)}
+.tri-danger:hover{color:var(--red,#B8455F);text-decoration:underline;text-underline-offset:3px}
+
+/* the cover's crop stage — same drag + zoom model as the avatar's square,
+   just proportioned like the header it ends up in */
+.banner-stage{
+  width:100%;aspect-ratio:4/1;
+  border:1px solid var(--rule);border-radius:12px;background:var(--ghost);
+  background-repeat:no-repeat;overflow:hidden;cursor:grab;touch-action:none;
+}
+.banner-stage:active{cursor:grabbing}
 
 /* ---------------- Role-selection popup (after sign in) ---------------- */
 .role-lead{margin:-6px 0 16px;color:var(--muted);font-size:.82rem;line-height:1.55}
@@ -2533,8 +2713,25 @@ html[data-role="guest"] .nav-count{display:none}
 .appt-status.confirmed{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
 .appt-status.completed{background:var(--rule-2);color:var(--muted)}
 .appt-status.cancelled{background:color-mix(in srgb,var(--red,#B8455F) 14%,transparent);color:var(--red,#B8455F)}
-.appt-actions{display:flex;gap:6px;flex:none}
+.appt-actions{display:flex;gap:6px;flex:none;align-items:center}
 .appt-actions button{font-size:.74rem;padding:6px 11px}
+/* the review flow: a posted rating reads back as a quiet pill */
+.appt-rated{
+  font-size:.68rem;font-weight:800;letter-spacing:.04em;white-space:nowrap;
+  padding:4px 10px;border-radius:999px;
+  background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green);
+}
+/* the review dialog's star row */
+.star-row{display:flex;gap:4px}
+.star-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:3px;border:0;background:none;cursor:pointer;
+  color:var(--muted);border-radius:6px;
+}
+.star-btn .ico{width:18px;height:18px}
+.star-btn:hover,.star-btn.on{color:var(--orange-t)}
+.star-btn:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+#review-comment{margin-top:8px}
 .appt-empty{color:var(--muted);font-size:.84rem;margin:6px 0 0}
 .table-empty{color:var(--muted);font-size:.85rem;text-align:center;padding:26px 12px}
 
@@ -2567,8 +2764,18 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
 .pp-banner[data-style="ocean"] .pp-banner-layer{background:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1,#0F3D5E)}
 .pp-banner[data-style="violet"] .pp-banner-layer{background:linear-gradient(120deg,#4A2F8F,#6C5CE7,#B5A0F9,#4A2F8F)}
 .pp-banner[data-style="mono"] .pp-banner-layer{background:linear-gradient(120deg,#1B1B1B,#4A4A4A,#8A8A8A,#1B1B1B)}
+.pp-banner[data-style="forest"] .pp-banner-layer{background:linear-gradient(120deg,#123B2A,#1F6F50,#7FB69B,#123B2A)}
+.pp-banner[data-style="rose"] .pp-banner-layer{background:linear-gradient(120deg,#7A2540,#B8455F,#F0A9B8,#7A2540)}
 .pp-banner[data-style="none"] .pp-banner-layer{animation:none;background:var(--rule-2);opacity:1}
 .pp-banner[data-style="none"]{background:var(--rule-2)}
+/* an uploaded cover photo plays instead of the gradient until it is removed —
+   declared after every style rule so it wins over all of them */
+.pp-banner[data-image="on"] .pp-banner-layer{
+  inset:0;background-image:var(--banner-img);background-size:cover;background-position:center;
+  background-repeat:no-repeat;animation:none;opacity:1;
+}
+.banner-cover{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.banner-cover .field-hint{flex:1 1 100%;margin:0}
 
 .banner-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 6px}
 .banner-swatch{
@@ -2608,6 +2815,29 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
 .oauth-link-row strong{display:block;font-size:.84rem;margin-bottom:2px}
 .oauth-link-row small{color:var(--muted);font-size:.74rem}
 #security-form .form-actions{flex-wrap:wrap}
+
+/* ---------------- Dashboard top banner ---------------- */
+.dash-banner{
+  display:flex;align-items:center;gap:12px;margin:0 0 18px;
+  padding:13px 17px;border:1px solid var(--rule);border-radius:var(--r);
+  background:var(--card);overflow:hidden;
+}
+.dash-banner[hidden]{display:none}
+.dash-banner p{margin:0;font:600 .8rem var(--sans);color:var(--ink)}
+.dash-banner .db-mark{
+  width:9px;height:9px;flex-shrink:0;border-radius:50%;
+  background:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc),transparent 84%);
+}
+.dash-banner[data-style="forest"]{background:linear-gradient(120deg,#123B2A,#1F6F50);border-color:transparent}
+.dash-banner[data-style="ocean"]{background:linear-gradient(120deg,#0F3D5E,#2B5F9E,#4FA3D1);border-color:transparent}
+.dash-banner[data-style="sunset"]{background:linear-gradient(120deg,#B8455F,#E07A3F,#96680F);border-color:transparent}
+.dash-banner[data-style="violet"]{background:linear-gradient(120deg,#4A2F8F,#6C5CE7);border-color:transparent}
+.dash-banner[data-style="forest"] p,.dash-banner[data-style="ocean"] p,
+.dash-banner[data-style="sunset"] p,.dash-banner[data-style="violet"] p{color:#F7F4ED}
+.dash-banner[data-style="forest"] .db-mark{background:#A9D9C1;box-shadow:0 0 0 4px rgba(169,217,193,.28)}
+.dash-banner[data-style="ocean"] .db-mark{background:#9BD4EE;box-shadow:0 0 0 4px rgba(155,212,238,.28)}
+.dash-banner[data-style="sunset"] .db-mark{background:#FFD9A8;box-shadow:0 0 0 4px rgba(255,217,168,.28)}
+.dash-banner[data-style="violet"] .db-mark{background:#D9CBFF;box-shadow:0 0 0 4px rgba(217,203,255,.28)}
 
 @media (prefers-reduced-motion:reduce){
   .pp-banner-layer{animation:none}
@@ -2932,6 +3162,175 @@ html[data-version="blueprint"][data-accent="green"]{--acc:#1554BE}
 html[data-version="blueprint"][data-theme="dark"][data-accent="green"]{--acc:#2F6FE0}
 html[data-version="citrus"][data-accent="green"]{--acc:#F5B301;--on-acc:#1A1405}
 html[data-version="citrus"][data-theme="dark"][data-accent="green"]{--acc:#FFC93C;--on-acc:#1A1405}
+
+/* ============================================================
+   DATE-RESERVED HOLIDAY THEMES — one palette per observance,
+   applied by assets/js/holidays.js while its date window holds
+   (html[data-holiday] rides over data-version). Cascade:
+   - the pin re-derives every surface token from the holiday
+     colours, so a chosen design take keeps its type and radius
+     but never wins over the reserved surfaces;
+   - each palette sets --paper/--card/--ink/--muted/--rule and
+     --h-acc (light and dark are separately tuned); --paper-2,
+     --rule-2 and --green re-derive automatically;
+   - one late rule funnels --h-acc into --acc, outranking every
+     accent signature (an accent picked in Appearance still wins
+     outside the window — it loses only while the holiday holds).
+   No motion here: static palettes need no reduce/print guards.
+   ============================================================ */
+html[data-holiday][data-theme]{
+  --vbg:var(--paper);
+  --v-card-bg:var(--card);
+  --v-card-line:var(--rule);
+  --v-card-shadow:none;
+  --v-card-blur:none;
+  --v-side:var(--paper-2);
+  --v-side-line:var(--rule);
+  --v-top:var(--paper);
+  --v-top-line:var(--rule);
+  --v-active:var(--ink);
+  --v-active-fg:var(--card);
+  --v-metric-dark:var(--ink);
+  --v-search-r:4px;
+  --v-search-shadow:none;
+  --v-hard:var(--ink);
+}
+html[data-holiday][data-theme][data-accent]{--acc:var(--h-acc)}
+
+/* New Year — champagne paper, midnight ink, antique gold */
+html[data-holiday="newyear"]:not([data-theme="dark"]){--paper:#F5F3EB;--card:#FFFDF6;--ink:#1E1B12;--muted:#6E674F;--rule:#E5E1D2;--h-acc:#8A6E16}
+html[data-holiday="newyear"][data-theme="dark"]{--paper:#141209;--card:#221F14;--ink:#F7F1DE;--muted:#ADA586;--rule:#39341F;--h-acc:#E0BC4F}
+/* Epiphany — starlight blue on frozen paper */
+html[data-holiday="epiphany"]:not([data-theme="dark"]){--paper:#EFF3F8;--card:#FEFEFF;--ink:#16202C;--muted:#5D6A79;--rule:#D9E1EB;--h-acc:#2C5D8E}
+html[data-holiday="epiphany"][data-theme="dark"]{--paper:#0E131A;--card:#19212B;--ink:#EAF1F8;--muted:#93A3B4;--rule:#28323F;--h-acc:#74A9DA}
+/* Orthodox Christmas (Jan 7) — deep red on snow */
+html[data-holiday="orthodox_christmas"]:not([data-theme="dark"]){--paper:#F6EFE9;--card:#FFFBF8;--ink:#241714;--muted:#74625A;--rule:#E9DAD1;--h-acc:#9C2B24}
+html[data-holiday="orthodox_christmas"][data-theme="dark"]{--paper:#17100D;--card:#241A16;--ink:#F8EBE5;--muted:#AC968E;--rule:#3B2B25;--h-acc:#E0685C}
+/* Navruz — sabzeh green, spring renewal */
+html[data-holiday="navruz"]:not([data-theme="dark"]){--paper:#F0F5EA;--card:#FEFFFB;--ink:#18251B;--muted:#60705F;--rule:#DCE6D4;--h-acc:#2E7A4C}
+html[data-holiday="navruz"][data-theme="dark"]{--paper:#101510;--card:#1B231B;--ink:#EDF5E9;--muted:#97A692;--rule:#2B362A;--h-acc:#74C28C}
+/* Holi — rangoli magenta */
+html[data-holiday="holi"]:not([data-theme="dark"]){--paper:#F7EFF5;--card:#FFFBFE;--ink:#291626;--muted:#7A6174;--rule:#EBD9E6;--h-acc:#A82E88}
+html[data-holiday="holi"][data-theme="dark"]{--paper:#160F15;--card:#241A23;--ink:#F9EDF6;--muted:#B29BAC;--rule:#3C2B39;--h-acc:#E876C8}
+/* Rama Navami — peacock blue */
+html[data-holiday="rama_navami"]:not([data-theme="dark"]){--paper:#EDF2FA;--card:#FCFDFF;--ink:#132039;--muted:#5C6985;--rule:#D7DFEE;--h-acc:#2D5CA6}
+html[data-holiday="rama_navami"][data-theme="dark"]{--paper:#0E131D;--card:#191F2C;--ink:#E9EFF9;--muted:#94A1B8;--rule:#293246;--h-acc:#79A8E8}
+/* Vaisakhi — harvest marigold */
+html[data-holiday="vaisakhi"]:not([data-theme="dark"]){--paper:#FAF2E0;--card:#FFFDF6;--ink:#2A1E0C;--muted:#7A6A46;--rule:#F0E1BD;--h-acc:#9E610C}
+html[data-holiday="vaisakhi"][data-theme="dark"]{--paper:#171208;--card:#241C10;--ink:#F9F0DA;--muted:#B0A17D;--rule:#3B3019;--h-acc:#F0AE4E}
+/* Easter — paschal lilac */
+html[data-holiday="easter"]:not([data-theme="dark"]){--paper:#F3F0FA;--card:#FDFCFF;--ink:#201B33;--muted:#6B6487;--rule:#E0DAF0;--h-acc:#6B5BC4}
+html[data-holiday="easter"][data-theme="dark"]{--paper:#131120;--card:#1E1B2E;--ink:#F0EDFA;--muted:#A49EC4;--rule:#2F2A45;--h-acc:#A79AEA}
+/* Orthodox Easter — paschal cream and red */
+html[data-holiday="orthodox_easter"]:not([data-theme="dark"]){--paper:#F7F2EA;--card:#FFFDF9;--ink:#26181A;--muted:#77646A;--rule:#EBDDD7;--h-acc:#A32B36}
+html[data-holiday="orthodox_easter"][data-theme="dark"]{--paper:#161010;--card:#231A1B;--ink:#F9ECEC;--muted:#AE9A9C;--rule:#3C2C2E;--h-acc:#E2707A}
+/* Vesak — saffron lotus */
+html[data-holiday="vesak"]:not([data-theme="dark"]){--paper:#FAF3E1;--card:#FFFDF6;--ink:#292110;--muted:#7C7050;--rule:#F0E5C5;--h-acc:#96680E}
+html[data-holiday="vesak"][data-theme="dark"]{--paper:#161209;--card:#231D10;--ink:#F8F1DC;--muted:#B3A57F;--rule:#3A3119;--h-acc:#EFB93F}
+/* Qingming — willow rain green */
+html[data-holiday="qingming"]:not([data-theme="dark"]){--paper:#EFF4EC;--card:#FCFEFA;--ink:#16241A;--muted:#5D6E60;--rule:#DAE5D4;--h-acc:#39784E}
+html[data-holiday="qingming"][data-theme="dark"]{--paper:#0F1511;--card:#1A231C;--ink:#EBF4ED;--muted:#93A798;--rule:#293630;--h-acc:#79C295}
+/* Songkran — splash blue */
+html[data-holiday="songkran"]:not([data-theme="dark"]){--paper:#ECF4F8;--card:#FDFFFF;--ink:#0E2230;--muted:#56707E;--rule:#D4E4ED;--h-acc:#1673A4}
+html[data-holiday="songkran"][data-theme="dark"]{--paper:#0B141A;--card:#16222A;--ink:#E8F3F8;--muted:#8FA6B2;--rule:#253540;--h-acc:#5FB6E0}
+/* Chinese New Year — vermillion and gold */
+html[data-holiday="cny"]:not([data-theme="dark"]){--paper:#FAEFE6;--card:#FFFCF9;--ink:#2B1512;--muted:#7E635B;--rule:#EEDBD2;--h-acc:#B0271E}
+html[data-holiday="cny"][data-theme="dark"]{--paper:#170F0C;--card:#251A15;--ink:#FAEDE6;--muted:#B39C93;--rule:#3E2C24;--h-acc:#F0645A}
+/* Lantern Festival — lantern glow */
+html[data-holiday="lantern"]:not([data-theme="dark"]){--paper:#FBF1E5;--card:#FFFDFA;--ink:#2A1A10;--muted:#7D6A57;--rule:#F1E0CC;--h-acc:#AD4E14}
+html[data-holiday="lantern"][data-theme="dark"]{--paper:#17110B;--card:#241B12;--ink:#FAF0E4;--muted:#B4A48F;--rule:#3E301F;--h-acc:#F58B45}
+/* Raksha Bandhan — rani pink thread */
+html[data-holiday="raksha_bandhan"]:not([data-theme="dark"]){--paper:#FAF0F3;--card:#FFFDFE;--ink:#2B1620;--muted:#7D6271;--rule:#EFDCE4;--h-acc:#B8355A}
+html[data-holiday="raksha_bandhan"][data-theme="dark"]{--paper:#160F13;--card:#241A20;--ink:#F9EDF2;--muted:#B29BA6;--rule:#3C2B34;--h-acc:#EC7195}
+/* Krishna Janmashtami — peacock indigo */
+html[data-holiday="janmashtami"]:not([data-theme="dark"]){--paper:#EEF1FA;--card:#FEFEFF;--ink:#151A38;--muted:#5E6487;--rule:#D9DCF0;--h-acc:#2F4FAE}
+html[data-holiday="janmashtami"][data-theme="dark"]{--paper:#101124;--card:#1B1C33;--ink:#ECEDF9;--muted:#9A9DC2;--rule:#2C2E4D;--h-acc:#7FA0F0}
+/* Ganesh Chaturthi — sankashti orange */
+html[data-holiday="ganesh_chaturthi"]:not([data-theme="dark"]){--paper:#FCF1E9;--card:#FFFDFA;--ink:#2C1A0E;--muted:#7F6A55;--rule:#F1DFD0;--h-acc:#A55A0D}
+html[data-holiday="ganesh_chaturthi"][data-theme="dark"]{--paper:#171109;--card:#241B11;--ink:#FAF1E5;--muted:#B4A48B;--rule:#3D301D;--h-acc:#F59B3C}
+/* Mid-Autumn — indigo night and moon gold */
+html[data-holiday="mid_autumn"]:not([data-theme="dark"]){--paper:#F6F2E5;--card:#FFFDFA;--ink:#232015;--muted:#6F6A55;--rule:#E7E0CA;--h-acc:#8A6E14}
+html[data-holiday="mid_autumn"][data-theme="dark"]{--paper:#10131F;--card:#1B1E2E;--ink:#F2F0E4;--muted:#9E9EB2;--rule:#2B2F45;--h-acc:#E8C34A}
+/* Navratri — festive red */
+html[data-holiday="navratri"]:not([data-theme="dark"]){--paper:#F9F0EC;--card:#FFFCFE;--ink:#2B1516;--muted:#7D6360;--rule:#EFDBD7;--h-acc:#C22B33}
+html[data-holiday="navratri"][data-theme="dark"]{--paper:#16100F;--card:#241A18;--ink:#F9EDEA;--muted:#B29B96;--rule:#3C2C28;--h-acc:#F06A66}
+/* Diwali — lamp glow on indigo night */
+html[data-holiday="diwali"]:not([data-theme="dark"]){--paper:#F7F1E4;--card:#FFFDF8;--ink:#241B10;--muted:#726453;--rule:#EAE0CC;--h-acc:#9E6610}
+html[data-holiday="diwali"][data-theme="dark"]{--paper:#0F1219;--card:#1A1E29;--ink:#F7F1E3;--muted:#A5A3B0;--rule:#2A2F3D;--h-acc:#F2A93B}
+/* Obon — indigo lantern violet */
+html[data-holiday="obon"]:not([data-theme="dark"]){--paper:#F1F0F6;--card:#FDFDFF;--ink:#1C1B2C;--muted:#64627C;--rule:#DEDEE8;--h-acc:#5752A0}
+html[data-holiday="obon"][data-theme="dark"]{--paper:#101019;--card:#1C1B26;--ink:#EEEDEF;--muted:#9C9AB0;--rule:#2B2A3A;--h-acc:#9C97E8}
+/* Maha Shivaratri — midnight indigo */
+html[data-holiday="shivaratri"]:not([data-theme="dark"]){--paper:#EEEFF7;--card:#FCFDFF;--ink:#16172B;--muted:#5E6076;--rule:#D8D9E9;--h-acc:#3A3D94}
+html[data-holiday="shivaratri"][data-theme="dark"]{--paper:#0D0E17;--card:#181926;--ink:#EDEEF7;--muted:#9799AF;--rule:#27283A;--h-acc:#8B8EE0}
+/* Guru Nanak Gurpurab — saffron */
+html[data-holiday="guru_nanak"]:not([data-theme="dark"]){--paper:#FAF2E6;--card:#FFFDF8;--ink:#2A1F10;--muted:#7B6E52;--rule:#F0E3CC;--h-acc:#A85A10}
+html[data-holiday="guru_nanak"][data-theme="dark"]{--paper:#161109;--card:#241C11;--ink:#F8F1E1;--muted:#B2A487;--rule:#3A301C;--h-acc:#F5A44A}
+/* Islamic New Year — crescent emerald */
+html[data-holiday="islamic_new_year"]:not([data-theme="dark"]){--paper:#EFF4EF;--card:#FDFFFC;--ink:#142520;--muted:#5A6E68;--rule:#D8E4DD;--h-acc:#16785C}
+html[data-holiday="islamic_new_year"][data-theme="dark"]{--paper:#0C1512;--card:#17211D;--ink:#E9F4F0;--muted:#8FA69F;--rule:#243330;--h-acc:#5FC2A4}
+/* Ashura — solemn slate teal */
+html[data-holiday="ashura"]:not([data-theme="dark"]){--paper:#F0F2F2;--card:#FCFEFE;--ink:#152225;--muted:#5C6C6F;--rule:#D9E1E2;--h-acc:#26666B}
+html[data-holiday="ashura"][data-theme="dark"]{--paper:#0C1315;--card:#151F21;--ink:#EAF2F3;--muted:#93A5A7;--rule:#243133;--h-acc:#5FA6AB}
+/* Mawlid — mihrab green */
+html[data-holiday="mawlid"]:not([data-theme="dark"]){--paper:#F0F4EC;--card:#FDFFFB;--ink:#16251C;--muted:#5C6E60;--rule:#DBE5D8;--h-acc:#22784A}
+html[data-holiday="mawlid"][data-theme="dark"]{--paper:#0E1510;--card:#182219;--ink:#EBF5EC;--muted:#93A796;--rule:#26342A;--h-acc:#6FBE8B}
+/* Ramadan — night navy */
+html[data-holiday="ramadan"]:not([data-theme="dark"]){--paper:#EDEFF7;--card:#FCFDFF;--ink:#151A2E;--muted:#5C627E;--rule:#D7DBEA;--h-acc:#2C4A96}
+html[data-holiday="ramadan"][data-theme="dark"]{--paper:#0C1020;--card:#171B2E;--ink:#ECEDF8;--muted:#979CBB;--rule:#262B45;--h-acc:#7E9BE0}
+/* Eid al-Fitr — feast green */
+html[data-holiday="eid_fitr"]:not([data-theme="dark"]){--paper:#EEF5F0;--card:#FDFFFC;--ink:#14251C;--muted:#596E60;--rule:#D6E6D9;--h-acc:#17805A}
+html[data-holiday="eid_fitr"][data-theme="dark"]{--paper:#0D1512;--card:#172220;--ink:#EAF5EF;--muted:#8FA89B;--rule:#233330;--h-acc:#5EC49B}
+/* Arafah Day — ihram white and sand */
+html[data-holiday="arafah"]:not([data-theme="dark"]){--paper:#F5F3EC;--card:#FFFDFB;--ink:#232119;--muted:#6C6959;--rule:#E5E1D3;--h-acc:#6B7A4E}
+html[data-holiday="arafah"][data-theme="dark"]{--paper:#12120F;--card:#1E1E19;--ink:#F2F1EA;--muted:#A5A494;--rule:#302F27;--h-acc:#A9BC8C}
+/* Eid al-Adha — pasture green */
+html[data-holiday="eid_adha"]:not([data-theme="dark"]){--paper:#F0F3EA;--card:#FDFFFA;--ink:#16241A;--muted:#5C6C58;--rule:#DCE5D5;--h-acc:#256B3E}
+html[data-holiday="eid_adha"][data-theme="dark"]{--paper:#0E1410;--card:#182119;--ink:#ECF4EA;--muted:#92A58F;--rule:#253227;--h-acc:#68B985}
+/* Rosh Hashana — apple and honey */
+html[data-holiday="rosh_hashana"]:not([data-theme="dark"]){--paper:#FAF4E2;--card:#FFFEF9;--ink:#282210;--muted:#7B7250;--rule:#EFE7C7;--h-acc:#8F6E10}
+html[data-holiday="rosh_hashana"][data-theme="dark"]{--paper:#16130A;--card:#232013;--ink:#F8F3E0;--muted:#B3A97F;--rule:#3A341C;--h-acc:#F0C75E}
+/* Yom Kippur — atonement white, slate */
+html[data-holiday="yom_kippur"]:not([data-theme="dark"]){--paper:#F4F4F2;--card:#FFFFFF;--ink:#1D1D1B;--muted:#6B6B66;--rule:#E3E3DF;--h-acc:#46536A}
+html[data-holiday="yom_kippur"][data-theme="dark"]{--paper:#121211;--card:#1C1C1A;--ink:#F4F4F1;--muted:#A3A39C;--rule:#2D2D2A;--h-acc:#94A3B8}
+/* Sukkot — etrog fronds */
+html[data-holiday="sukkot"]:not([data-theme="dark"]){--paper:#F1F5E9;--card:#FDFFFA;--ink:#1A2616;--muted:#607056;--rule:#DEE7D1;--h-acc:#4A7C2E}
+html[data-holiday="sukkot"][data-theme="dark"]{--paper:#10150D;--card:#1B2318;--ink:#EEF5E9;--muted:#9AAA92;--rule:#2A3626;--h-acc:#8FC46E}
+/* Chanukah — candle blue */
+html[data-holiday="chanukah"]:not([data-theme="dark"]){--paper:#EDF1F8;--card:#FCFDFF;--ink:#131C33;--muted:#596483;--rule:#D6DDEF;--h-acc:#2B57B8}
+html[data-holiday="chanukah"][data-theme="dark"]{--paper:#0C1120;--card:#161D31;--ink:#EBEFFA;--muted:#96A0BE;--rule:#242C47;--h-acc:#7FA3EE}
+/* Purim — masked purple */
+html[data-holiday="purim"]:not([data-theme="dark"]){--paper:#F4EFF8;--card:#FDFCFF;--ink:#221A32;--muted:#6A6184;--rule:#DFD8EE;--h-acc:#7C3FA8}
+html[data-holiday="purim"][data-theme="dark"]{--paper:#131020;--card:#1E1A2C;--ink:#F1EDF9;--muted:#A49DC0;--rule:#2E2743;--h-acc:#B692EC}
+/* Pesach — matzah and blue */
+html[data-holiday="pesach"]:not([data-theme="dark"]){--paper:#F5F2EA;--card:#FFFDF7;--ink:#262114;--muted:#746D55;--rule:#E9E2CE;--h-acc:#2F5FA8}
+html[data-holiday="pesach"][data-theme="dark"]{--paper:#101420;--card:#1A1E2B;--ink:#EFF1F7;--muted:#9BA1B2;--rule:#262C3D;--h-acc:#7FA5E4}
+/* Shavuot — Sinai green */
+html[data-holiday="shavuot"]:not([data-theme="dark"]){--paper:#EEF4EB;--card:#FDFFFA;--ink:#17251B;--muted:#5D6E5F;--rule:#DBE5D6;--h-acc:#2E7D4F}
+html[data-holiday="shavuot"][data-theme="dark"]{--paper:#0E1410;--card:#182119;--ink:#ECF4EB;--muted:#93A694;--rule:#243126;--h-acc:#74C28E}
+/* Halloween — pumpkin night */
+html[data-holiday="halloween"]:not([data-theme="dark"]){--paper:#FBF1E5;--card:#FFFDFA;--ink:#241610;--muted:#7B6653;--rule:#F1DEC9;--h-acc:#B04E0C}
+html[data-holiday="halloween"][data-theme="dark"]{--paper:#12100C;--card:#1E1A14;--ink:#F9F1E6;--muted:#B0A491;--rule:#342C1F;--h-acc:#F5822F}
+/* Christmas — pine and berry */
+html[data-holiday="christmas"]:not([data-theme="dark"]){--paper:#F1F4EE;--card:#FDFEFC;--ink:#17221A;--muted:#5E6E61;--rule:#DBE3D9;--h-acc:#A8231C}
+html[data-holiday="christmas"][data-theme="dark"]{--paper:#0F1511;--card:#1A231C;--ink:#F3F0E8;--muted:#A2A79A;--rule:#29332B;--h-acc:#E86A61}
+/* Kwanzaa — pan-African red and green */
+html[data-holiday="kwanzaa"]:not([data-theme="dark"]){--paper:#F8F1E9;--card:#FFFCFA;--ink:#241713;--muted:#75655B;--rule:#EBDCD3;--h-acc:#A3282A}
+html[data-holiday="kwanzaa"][data-theme="dark"]{--paper:#141110;--card:#201B18;--ink:#F7EFE9;--muted:#AC9E95;--rule:#382E28;--h-acc:#E0655C}
+
+/* the locked Design-version chip — planify.js injects it into the
+   version row only while a holiday window holds; clicking reads out
+   the reserved dates (and notes when today's window is paused) */
+html[data-holiday] .version-row .segmented{flex-wrap:wrap;max-width:100%}
+html[data-holiday] .version-row .segmented .holiday-chip{
+  flex:1 1 100%;display:flex;align-items:center;justify-content:center;gap:6px;
+  padding:7px 15px;font-size:.78rem;
+  color:var(--ink);background:color-mix(in srgb,var(--acc),transparent 88%);
+}
+html[data-holiday] .version-row .segmented .holiday-chip:hover{
+  background:color-mix(in srgb,var(--acc),transparent 76%);color:var(--ink);
+}
+html[data-holiday] .version-row .segmented .holiday-chip .ico{width:13px;height:13px;color:var(--acc)}
 
 /* type: each take picks its own display family (see the @import above) */
 html[data-version="fluenta"] h1,html[data-version="fluenta"] h2,html[data-version="fluenta"] h3{font-weight:800;letter-spacing:-.035em}
@@ -3418,6 +3817,8 @@ html[data-version] .panel:hover{box-shadow:var(--v-card-shadow),0 14px 26px -16p
   .nav-item.active,.task-check.checked::after,.segmented button.active,
   .modal-backdrop,.notification-dot,
   #notification-button:has(.notification-dot:not([hidden]))::before{animation:none}
+  /* the zen badge rests as the plain ring-and-hourglass mark it starts from */
+  .zl-badge,.zl-glyph{animation:none}
   .metric-card::after,.panel::after,.kanban-card::after{content:none}
   .panel:hover{transform:none}
   .slot:hover:not(:disabled),.toast-undo:hover,.toast-undo:active{transform:none}
@@ -3558,3 +3959,299 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 @media (max-width:980px){.creator-grid{grid-template-columns:1fr}}
 /* the bars grow only for people who allow motion */
 @media(prefers-reduced-motion:reduce){.traffic-bar{animation:none}}
+
+/* ---------- Flip-digit clocks (split-flap) ----------
+   The readable value stays in .sr-only; these are the visible flaps. */
+.flip-digits{display:inline-flex;gap:.06em;align-items:center}
+.flip-colon{display:flex;align-items:center;justify-content:center;width:.32em;height:1em}
+.flip-digit{
+  position:relative;display:inline-block;
+  width:.6em;height:1em;line-height:1;
+  perspective:8em;
+  font-variant-numeric:tabular-nums;
+}
+.flip-digit::after{ /* the board's centre seam */
+  content:'';position:absolute;left:0;right:0;top:50%;height:1px;z-index:2;
+  background:color-mix(in srgb,var(--ink),transparent 86%);pointer-events:none;
+}
+.fd-row,.fd-leaf{position:absolute;left:0;width:100%;height:50%;overflow:hidden;backface-visibility:hidden}
+.fd-row i,.fd-leaf i{
+  position:absolute;left:0;width:100%;height:200%;
+  font-style:normal;display:flex;align-items:center;justify-content:center;
+}
+.fd-top,.fd-leaf-top{top:0}
+.fd-top i,.fd-leaf-top i{top:0}
+.fd-bot,.fd-leaf-bot{bottom:0}
+.fd-bot i,.fd-leaf-bot i{top:-100%}
+.fd-leaf{opacity:0;pointer-events:none;will-change:transform}
+.fd-leaf-top{transform-origin:bottom center}
+.fd-leaf-bot{transform-origin:top center}
+.flip-digit.flipping .fd-leaf-top{opacity:1;animation:fdLeafTop .16s cubic-bezier(.55,0,.85,.5) forwards}
+.flip-digit.flipping .fd-leaf-bot{opacity:1;animation:fdLeafBot .16s cubic-bezier(.15,.5,.45,1) .16s both}
+/* one continuous fall: gravity speeds the top half up, the landing eases the
+   bottom half down at the matching speed, so the halves never jerk apart */
+@keyframes fdLeafTop{from{transform:rotateX(0deg)}to{transform:rotateX(-90deg)}}
+@keyframes fdLeafBot{from{transform:rotateX(90deg)}to{transform:rotateX(0deg)}}
+
+/* ---------- Hourglass (every theme) ----------
+   An 8-bit hourglass: full-width end caps, stepped glass walls drawn as
+   one stroke (miter joins, so every corner stays a pixel corner) and a
+   checker-dithered grain. --hg-sm (0..1, rAF-eased) drops the top surface
+   through the fixed drain clip while --hg-fill (1-hg-sm) grows the pile
+   in the bottom chamber up from the floor as a scaled mound, so focus
+   sand only ever moves top-to-bottom; --hg-sr lights the falling stream
+   only while sand is actually moving, and four staggered 2x2 grains ride
+   the neck so the stream reads as sand, not a bar. A break rests the glass full at the
+   top (the chronometer's sand is not its business). Every colour rides
+   --ink / --acc / --card, so all seven versions and every accent (and
+   the egg's gold) fit without a single override. */
+.timer-hourglass{display:block}
+.timer-hourglass svg{display:block;width:42px;height:68px}
+.hg-outline{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
+.hg-bar{fill:var(--ink)}
+.hg-sand-top,.hg-sand-bot{fill:url(#hg-dither)}
+.hg-dith-on{fill:var(--acc)}
+#hg-top-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(var(--hg-sm,1))}
+#hg-bot-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scale(var(--hg-fill,0))}
+.hg-stream-line{fill:var(--acc);opacity:var(--hg-sr,0)}
+.timer-hourglass.is-flowing .hg-stream-line{animation:hgFlow .7s ease-in-out infinite}
+@keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.35}}
+/* the falling grains: four 2x2 pixels ride the neck in sequence, so the
+   stream reads as sand in motion; only a running focus block animates
+   them (the pill and the pile carry the rest of the story) */
+.hg-grain{fill:var(--acc);opacity:0}
+.timer-hourglass.is-flowing .hg-grain{animation:hgGrain .72s linear infinite}
+.timer-hourglass.is-flowing .hg-grain:nth-child(2){animation-delay:.18s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(3){animation-delay:.36s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(4){animation-delay:.54s}
+@keyframes hgGrain{
+  0%{transform:translateY(0);opacity:0}
+  14%{opacity:1}
+  92%{opacity:1}
+  100%{transform:translateY(7px);opacity:0}
+}
+html.egg-found .timer-hourglass{--acc:#C9962B} /* the egg's gold, scoped to the timer */
+html.egg-found .timer-hourglass svg{filter:drop-shadow(0 0 5px rgba(201,150,43,.55))}
+
+/* motion off and paper on — the same bargain the rest of the app makes */
+@media(prefers-reduced-motion:reduce){
+  .flip-digit.flipping .fd-leaf-top,.flip-digit.flipping .fd-leaf-bot{animation:none;opacity:0}
+  .timer-hourglass.is-flowing .hg-stream-line{animation:none}
+  .timer-hourglass.is-flowing .hg-grain{animation:none} /* base opacity 0 keeps them hidden */
+}
+/* ---------- Smoothness on phones ----------
+   The sticky topbar is the one surface the page scrolls *behind*, so its
+   backdrop blur re-rasters on every scroll frame — the single most
+   expensive effect on a small screen. On phones and touch-first devices
+   drop the blur and stand the bar on solid paper; the version tint still
+   paints over that paper, so each design keeps its colour. */
+@media(max-width:768px),(hover:none){
+  .topbar,html[data-version] .topbar{backdrop-filter:none;-webkit-backdrop-filter:none}
+  .topbar::before{content:"";position:absolute;inset:0;background:var(--paper);z-index:-1}
+}
+@media print{
+  .flip-digits,.timer-hourglass{display:none!important}
+  .timer-clock .sr-only,.zen-clock .sr-only{
+    position:static;width:auto;height:auto;margin:0;
+    overflow:visible;clip:auto;white-space:normal;
+  }
+}
+
+/* ============================================================
+   COLLABORATION — shared lists, task comments, mentions, badges
+   ============================================================ */
+
+/* ---- the shared-list bar above the board ---- */
+.shared-bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin-top:14px;padding:9px 12px;
+  border:1px solid var(--rule);border-radius:var(--r);background:var(--card);
+}
+.shared-label{
+  display:inline-flex;align-items:center;gap:7px;
+  font:700 .68rem var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);
+}
+.shared-label .ico{width:14px;height:14px}
+.shared-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:1;min-width:0}
+.shared-chip{
+  display:inline-flex;align-items:stretch;overflow:hidden;
+  border:1px solid var(--rule);border-radius:999px;background:var(--paper);
+  transition:border-color .15s ease,background .15s ease;
+}
+.shared-chip:hover{border-color:var(--rule-2)}
+.shared-chip.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.shared-chip [data-group-chip]{
+  display:inline-flex;align-items:center;gap:7px;padding:5px 8px 5px 12px;
+  border:0;background:none;color:var(--ink);font:700 .76rem var(--sans);cursor:pointer;
+}
+.shared-chip [data-group-chip] small{
+  min-width:17px;padding:1px 5px;border-radius:999px;background:var(--rule);
+  color:var(--muted);font:700 .62rem var(--sans);text-align:center;
+}
+.shared-chip.on [data-group-chip] small{background:var(--acc);color:var(--on-acc)}
+.chip-gear{
+  display:grid;place-items:center;padding:0 9px;border:0;border-left:1px solid var(--rule);
+  background:none;color:var(--muted);cursor:pointer;
+  transition:color .15s ease,background .15s ease;
+}
+.chip-gear:hover{color:var(--ink);background:var(--ghost)}
+.chip-gear .ico{width:13px;height:13px}
+.shared-new{display:inline-flex;align-items:center;gap:5px;font-size:.78rem}
+.shared-new .ico{width:13px;height:13px}
+
+/* ---- shared-list modal: members, invite, leave, disband ---- */
+.group-members{
+  list-style:none;margin:12px 0 0;padding:0;
+  display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto;
+}
+.group-members li{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;
+  border:1px solid var(--rule);border-radius:8px;background:var(--paper);
+}
+.group-members .avatar{width:28px;height:28px;font-size:.68rem;flex:none}
+.gm-body{min-width:0;flex:1;display:flex;flex-direction:column;line-height:1.3}
+.gm-body strong{font-size:.83rem}
+.gm-body small{color:var(--muted);font-size:.72rem}
+.gm-owner{
+  flex:none;padding:2px 7px;border-radius:999px;
+  background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc);
+  font:700 .58rem var(--sans);letter-spacing:.06em;text-transform:uppercase;
+}
+.group-invite{display:flex;gap:8px;margin:10px 0 0}
+.group-invite input{
+  flex:1;min-width:0;padding:9px 12px;
+  border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);font-size:.86rem;
+}
+
+/* ---- the discussion attached to a task ---- */
+.comments-list{
+  display:flex;flex-direction:column;gap:12px;
+  max-height:min(46vh,430px);overflow-y:auto;
+  margin-top:14px;padding:2px 2px 6px;
+}
+.comments-empty{margin:0;padding:26px 12px;color:var(--muted);font-size:.86rem;text-align:center}
+.comment-item{
+  display:flex;gap:10px;align-items:flex-start;padding:10px 12px;
+  border:1px solid var(--rule);border-radius:10px;background:var(--paper);
+}
+.comment-item.mine{border-color:color-mix(in srgb,var(--acc) 42%,var(--rule))}
+.comment-item .avatar{width:28px;height:28px;font-size:.68rem;flex:none}
+.comment-body{min-width:0;flex:1}
+.comment-meta{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin:0 0 3px}
+.comment-meta strong{font-size:.84rem}
+.comment-meta span,.comment-meta time{color:var(--muted);font-size:.72rem}
+.comment-text{margin:0;font-size:.87rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.comment-attach{
+  display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:4px 9px;
+  border:1px solid var(--rule);border-radius:6px;background:var(--card);
+  color:var(--acc);font:700 .72rem var(--sans);text-decoration:none;max-width:100%;
+}
+.comment-attach .ico{width:13px;height:13px;flex:none}
+.comment-attach:hover{text-decoration:underline;text-underline-offset:3px}
+.comment-del{
+  flex:none;display:grid;place-items:center;width:26px;height:26px;
+  border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer;
+  transition:background .15s ease,color .15s ease;
+}
+.comment-del:hover{background:var(--ghost);color:var(--red,#C24B4B)}
+.comment-del .ico{width:14px;height:14px}
+#comment-form{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.comment-compose-row{display:flex;align-items:center;gap:8px}
+.comment-compose-row .primary-button{margin-left:auto}
+.comment-file-chip{
+  display:inline-flex;align-items:center;gap:6px;max-width:190px;
+  padding:4px 9px;border:1px solid var(--rule);border-radius:999px;
+  background:var(--paper);font:700 .7rem var(--sans);cursor:pointer;
+  transition:border-color .15s ease;
+}
+.comment-file-chip:hover{border-color:var(--rule-2)}
+.comment-file-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.comment-file-chip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:.95rem;line-height:1;padding:0}
+
+/* ---- @mentions: the bar in the flow, the list as an overlay ---- */
+.mention-wrap{position:relative;margin-top:18px}
+.mention-bar{
+  display:inline-flex;align-items:center;gap:8px;padding:8px 14px;
+  border:1px solid var(--rule);border-radius:999px;background:var(--card);
+  color:var(--ink);font:700 .8rem var(--sans);cursor:pointer;
+  transition:border-color .15s ease,background .15s ease;
+}
+.mention-bar:hover{border-color:var(--acc);background:var(--ghost)}
+.mention-bar .ico{width:15px;height:15px;color:var(--acc)}
+.mention-bar .cc-unread{
+  min-width:18px;height:18px;padding:0 5px;border-radius:999px;
+  background:var(--acc);color:var(--on-acc);font-size:.66rem;font-weight:800;
+  display:grid;place-items:center;
+}
+.mention-list{
+  position:absolute;top:calc(100% + 8px);left:0;z-index:60;
+  width:min(440px,100%);max-height:330px;overflow-y:auto;padding:6px;
+  background:var(--card);border:1px solid var(--rule);border-radius:var(--r);
+  box-shadow:var(--shadow);
+}
+.mention-empty{margin:0;padding:16px 12px;color:var(--muted);font-size:.84rem;text-align:center}
+.mention-item{
+  display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;
+  padding:9px 10px;border:0;border-radius:8px;background:none;cursor:pointer;
+  transition:background .15s ease;
+}
+.mention-item:hover{background:var(--ghost)}
+.mention-item .avatar{width:28px;height:28px;font-size:.68rem;flex:none}
+.mi-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.mi-name{font-size:.82rem;font-weight:700}
+.mi-name small{color:var(--muted);font-weight:600}
+.mi-text{
+  color:var(--muted);font-size:.78rem;word-break:break-word;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+
+/* ---- the @-picker above the message composer ---- */
+.mention-menu{
+  display:flex;flex-direction:column;gap:2px;
+  margin:0 12px 6px;padding:5px;
+  border:1px solid var(--rule);border-radius:10px;background:var(--card);
+  box-shadow:var(--shadow);
+}
+.mention-menu button{
+  display:flex;align-items:baseline;gap:8px;padding:7px 9px;
+  border:0;border-radius:6px;background:none;cursor:pointer;text-align:left;
+  transition:background .15s ease;
+}
+.mention-menu button:hover,.mention-menu button:focus-visible{background:var(--ghost);outline:none}
+.mention-menu strong{font-size:.8rem}
+.mention-menu small{color:var(--muted);font-size:.74rem}
+
+/* ---- badge shelf on the Insights focus card ---- */
+.badge-shelf{
+  display:flex;flex-wrap:wrap;gap:7px;
+  margin-top:14px;padding-top:14px;border-top:1px dashed var(--rule);
+}
+.badge-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 11px;
+  border:1px solid var(--rule);border-radius:999px;background:var(--paper);
+  color:var(--muted);font:700 .7rem var(--sans);opacity:.62;
+  transition:opacity .15s ease,border-color .15s ease;
+}
+.badge-chip .ico{width:13px;height:13px}
+.badge-chip.earned{
+  opacity:1;border-color:color-mix(in srgb,var(--acc) 55%,var(--rule));
+  background:color-mix(in srgb,var(--acc) 9%,transparent);color:var(--acc);
+}
+.badge-chip.earned .ico{color:var(--acc)}
+
+/* ---- the Comments item wears its thread size ---- */
+.task-menu .tm-count{
+  margin-left:auto;min-width:18px;height:18px;padding:0 5px;
+  border-radius:999px;background:var(--acc);color:var(--on-acc);
+  font:800 .62rem var(--sans);display:grid;place-items:center;
+}
+
+/* the collaboration surfaces are all state changes, not motion:
+   reduce strips the hovers, print drops the overlay and the chrome */
+@media(prefers-reduced-motion:reduce){
+  .shared-chip,.chip-gear,.mention-bar,.mention-item,.comment-del,
+  .badge-chip,.mention-menu button,.comment-file-chip,.task-menu .tm-count{transition:none}
+}
+@media print{
+  .mention-wrap,.mention-list,.shared-bar,.task-menu .tm-count{display:none!important}
+}

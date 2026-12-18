@@ -38,6 +38,92 @@ function chatDirectKey(int $userA, int $userB): string {
 }
 
 /**
+ * Check whether the collaboration message_mentions table exists in the current DB.
+ */
+function chatMentionsTableExists(PDO $cnx): bool {
+    static $cache = [];
+    $key = spl_object_id($cnx);
+    if (!array_key_exists($key, $cache)) {
+        try {
+            $stmt = $cnx->query(
+                "SELECT COUNT(*) FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'message_mentions'"
+            );
+            $cache[$key] = ($stmt && (int) $stmt->fetchColumn() === 1);
+        } catch (PDOException $e) {
+            $cache[$key] = false;
+        }
+    }
+    return $cache[$key];
+}
+
+/**
+ * Count unread @username mentions addressed to the user.
+ */
+function chatUnreadMentionCount(PDO $cnx, int $userId): int {
+    if (!chatMentionsTableExists($cnx)) {
+        return 0;
+    }
+    $stmt = $cnx->prepare(
+        "SELECT COUNT(*) FROM message_mentions mm
+         JOIN messages msg ON msg.id = mm.message_id
+         WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
+           AND msg.recipient_id = ?
+           AND msg.deleted_for_everyone_at IS NULL"
+    );
+    $stmt->execute([$userId, $userId]);
+    return (int) $stmt->fetchColumn();
+}
+
+/**
+ * Persist resolved @username mentions for a sent message (from collaboration feature).
+ */
+function chatRecordMessageMentions(PDO $cnx, int $messageId, int $senderId, string $body): void {
+    if ($body === '' || !chatMentionsTableExists($cnx)) {
+        return;
+    }
+    if (!preg_match_all('/@([A-Za-z0-9_]{5,20})/', $body, $hits)) {
+        return;
+    }
+    $handles = array_values(array_unique($hits[1]));
+    if (empty($handles)) {
+        return;
+    }
+    $ph = implode(',', array_fill(0, count($handles), '?'));
+    $find = $cnx->prepare("SELECT id FROM users WHERE username IN ({$ph}) AND id <> ? AND banned = 0");
+    $find->execute(array_merge($handles, [$senderId]));
+    $ins = $cnx->prepare(
+        "INSERT IGNORE INTO message_mentions (message_id, mentioned_id, sender_id) VALUES (?, ?, ?)"
+    );
+    foreach ($find->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        $ins->execute([$messageId, (int) $u['id'], $senderId]);
+    }
+}
+
+/**
+ * Clear unread @mentions for incoming messages in a conversation once read.
+ */
+function chatClearConversationMentions(PDO $cnx, int $conversationId, int $userId, ?int $upToMessageId = null): void {
+    if (!chatMentionsTableExists($cnx)) {
+        return;
+    }
+    $params = [$userId, $conversationId, $userId];
+    $boundSql = '';
+    if ($upToMessageId !== null && $upToMessageId > 0) {
+        $boundSql = 'AND msg.id <= ?';
+        $params[] = $upToMessageId;
+    }
+    $stmt = $cnx->prepare(
+        "UPDATE message_mentions mm
+         JOIN messages msg ON msg.id = mm.message_id
+         SET mm.read_at = NOW()
+         WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
+           AND msg.conversation_id = ? AND msg.recipient_id = ? {$boundSql}"
+    );
+    $stmt->execute($params);
+}
+
+/**
  * Compute message delivery status string from timestamps.
  */
 function chatDeliveryStatus(?string $deliveredAt, ?string $readAt): string {
@@ -859,6 +945,9 @@ function chatSendMessage(
         );
         $unhide->execute([$conversationId]);
 
+        // Record resolved @username mentions if the collaboration table exists
+        chatRecordMessageMentions($cnx, $msgId, $userId, $body);
+
         // Update sender's last_seen opportunistically
         $cnx->prepare("UPDATE users SET last_seen = NOW() WHERE id = ?")->execute([$userId]);
 
@@ -1108,7 +1197,11 @@ function chatMarkConversationRead(PDO $cnx, int $userId, int $conversationId, ?i
         $cpUpd->execute([$maxId, $maxId, $conversationId, $userId]);
     }
 
+    // Clear unread @mentions for this conversation even if messages were already read
+    chatClearConversationMentions($cnx, $conversationId, $userId, $upToMessageId);
+
     $totalUnread = chatTotalUnreadCount($cnx, $userId);
+    $mentionCount = chatUnreadMentionCount($cnx, $userId);
 
     if (!empty($readIds)) {
         foreach (array_keys($senderIds) as $sid) {
@@ -1134,6 +1227,7 @@ function chatMarkConversationRead(PDO $cnx, int $userId, int $conversationId, ?i
         'messageIds' => $readIds,
         'readAt' => $now,
         'totalUnread' => $totalUnread,
+        'mentions' => $mentionCount,
     ];
 }
 

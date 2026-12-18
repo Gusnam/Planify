@@ -422,6 +422,9 @@
         renderConversationList();
       }
       updateGlobalUnreadBadge(data.totalUnread);
+      if (typeof data.mentions === 'number' && app() && typeof app().renderMentionBar === 'function') {
+        app().renderMentionBar(data.mentions);
+      }
       if (cid && Array.isArray(data.newMessages) && data.newMessages.length) {
         let addedIncoming = false;
         const wasNearBottom = isNearBottom();
@@ -638,6 +641,9 @@
     state.conversations = data.conversations || [];
     renderConversationList();
     updateGlobalUnreadBadge(data.totalUnread);
+    if (typeof data.mentions === 'number' && app() && typeof app().renderMentionBar === 'function') {
+      app().renderMentionBar(data.mentions);
+    }
   }
 
   async function openConversation(conversationId, opts = {}) {
@@ -734,6 +740,9 @@
       if (conv) conv.unread = 0;
       renderConversationList();
       updateGlobalUnreadBadge(typeof data.totalUnread === 'number' ? data.totalUnread : undefined);
+      if (typeof data.mentions === 'number' && app() && typeof app().renderMentionBar === 'function') {
+        app().renderMentionBar(data.mentions);
+      }
     }
   }
 
