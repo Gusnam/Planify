@@ -29,6 +29,11 @@ function handleOAuthCallback(array $query, ?callable $httpTransport = null, ?arr
     $provider = strtolower(trim((string) ($query['provider'] ?? '')));
     $pending = $_SESSION['oauth_state'] ?? null;
 
+    // Allow query-free callback URLs by reading the provider bound in server-side session state.
+    if ($provider === '' && is_array($pending) && is_string($pending['provider'] ?? null)) {
+        $provider = strtolower(trim($pending['provider']));
+    }
+
     // Immediately consume the single-use OAuth state so a callback can never be replayed.
     unset($_SESSION['oauth_state']);
 

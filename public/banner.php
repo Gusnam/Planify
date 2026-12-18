@@ -60,7 +60,7 @@ try {
 
     $finfo = new finfo(FILEINFO_MIME_TYPE);
     $mime = strtolower(trim((string) $finfo->file($filePath)));
-    if (!isset(BANNER_ALLOWED_STATIC_MIMES[$mime])) {
+    if (!isset(BANNER_ALLOWED_SERVE_MIMES[$mime]) || !bannerVerifyMagicBytes($filePath, $mime)) {
         planifySendSecurityHeaders(false);
         http_response_code(404);
         exit;
@@ -74,6 +74,7 @@ try {
     header('Content-Disposition: inline');
     header('X-Content-Type-Options: nosniff');
     header('Cross-Origin-Resource-Policy: same-origin');
+    header("Content-Security-Policy: default-src 'none'; sandbox");
     header('Cache-Control: private, max-age=3600');
 
     if ($method === 'GET') {

@@ -3,7 +3,8 @@
  * Planify Custom Profile Banner Upload & Removal Controller
  *
  * Endpoints:
- *   POST   (multipart/form-data `banner` file) -> validate & store custom static banner for current user
+ *   GET                                        -> report server banner upload capabilities & limits
+ *   POST   (multipart/form-data `banner` file) -> validate, sanitize & store custom static/animated banner
  *   POST   (action=remove) / DELETE            -> clear current user's custom banner & delete file
  *
  * Enforces authentication, active/unbanned account check, CSRF protection, and strict self-only ownership.
@@ -29,8 +30,20 @@ if (!isset($_SESSION['user_id'])) {
 $userId = (int) $_SESSION['user_id'];
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+if ($method === 'GET') {
+    try {
+        $cnx = getCnx();
+        planifyAssertActiveAccountJson($cnx, $userId);
+        $caps = bannerCapabilities($cnx);
+        bannerRespond(200, array_merge(['success' => true], $caps));
+    } catch (PDOException $e) {
+        error_log('BannerController GET capabilities failed: ' . $e->getMessage());
+        bannerRespond(500, ['success' => false, 'message' => 'Could not load banner capabilities.']);
+    }
+}
+
 if (!in_array($method, ['POST', 'DELETE'], true)) {
-    header('Allow: POST, DELETE');
+    header('Allow: GET, POST, DELETE');
     bannerRespond(405, ['success' => false, 'message' => 'Method not allowed.']);
 }
 
@@ -107,11 +120,13 @@ try {
 
     bannerRespond(200, [
         'success' => true,
-        'message' => 'Custom banner saved.',
+        'message' => !empty($stored['animated']) ? 'Animated banner saved.' : 'Custom banner saved.',
         'banner_path' => $newFilename,
         'bannerUrl' => 'banner.php?u=' . $userId . '&v=' . rawurlencode($newFilename),
         'width' => $stored['width'],
         'height' => $stored['height'],
+        'frames' => (int) ($stored['frames'] ?? 1),
+        'animated' => !empty($stored['animated']),
     ]);
 } catch (PDOException $e) {
     error_log('BannerController failed: ' . $e->getMessage());

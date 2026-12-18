@@ -439,7 +439,7 @@ function rolePermissions($role) {
             ROLE_PROVIDER => 'provider',
             ROLE_BOTH => 'both',
             ROLE_CREATOR => 'creator',
-        ][$role] ?? 'guest',
+        ][$role ?? ''] ?? 'guest',
     ];
 }
 
