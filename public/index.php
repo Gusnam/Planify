@@ -163,8 +163,8 @@ try {
       <nav class="intro-links" aria-label="Introduction navigation">
         <a href="#intro-features">Features</a>
         <a href="#intro-preview">Preview</a>
-        <a class="secondary-button" href="login.php">Sign in</a>
-        <button class="primary-button" data-enter-app>Get started</button>
+        <a class="secondary-button" href="login.php">Log in</a>
+        <a class="primary-button" href="register.php">Sign up</a>
       </nav>
     </header>
 
@@ -259,7 +259,7 @@ try {
         </a>
         <a class="browse-card reveal" href="#booking" data-goto="booking" data-cat="booking" style="--d:.18s">
           <span class="browse-tag">Booking</span>
-          <h3>Book a meeting</h3>
+          <h3>Book A Meeting</h3>
           <p>See who is free this week and grab a slot that works for both sides — no back-and-forth messages.</p>
           <span class="browse-go">Open <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span>
         </a>
@@ -381,7 +381,7 @@ try {
         <a class="nav-item" href="#tasks" data-page="tasks"><svg class="icon" aria-hidden="true"><use href="#i-check-square"/></svg><span>My Tasks</span><span class="nav-count" id="task-count">6</span></a>
         <a class="nav-item" href="#calendar" data-page="calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span>My Calendar</span></a>
         <p class="nav-label">Appointments</p>
-        <a class="nav-item" href="#booking" data-page="booking"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Book a meeting</span></a>
+        <a class="nav-item" href="#booking" data-page="booking"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span>Book A Meeting</span></a>
         <a class="nav-item nav-provider" href="#availability" data-page="availability"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg><span>My Availability</span></a>
         <a class="nav-item" href="#offers" data-page="offers"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><span>Offers</span><span class="nav-count" id="offer-count" hidden></span></a>
         <a class="nav-item" href="#messages" data-page="messages"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Messages</span><span class="nav-count" id="message-count" hidden></span></a>
@@ -460,27 +460,25 @@ try {
         </aside>
 
         <div class="metrics-grid">
-          <article class="metric-card dark"><span class="metric-icon"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span><p>Tasks completed</p><strong><span id="completed-metric">12</span><small id="completed-total"> / 18</small></strong><div class="metric-foot"><span>↑ 18% this week</span><div class="avatars"><i>YK</i><i>SA</i><i>+2</i></div></div></article>
-          <article class="metric-card"><span class="metric-icon violet"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span><p>Focus time</p><strong><span id="focus-metric">14.5</span><small> hrs</small></strong><div class="spark-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
-          <article class="metric-card"><span class="metric-icon green"><svg class="ico" aria-hidden="true"><use href="#i-trending"/></svg></span><p>Productivity</p><strong><span id="productivity-metric">82</span><small>%</small></strong><div class="ring"><span id="productivity-ring">82</span></div></article>
-          <article class="metric-card"><span class="metric-icon orange"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg></span><p>Appointments</p><strong><span id="appointments-metric">4</span><small> upcoming</small></strong><div class="metric-foot"><span id="appointments-next">Next in 45 min</span></div></article>
+          <article class="metric-card dark"><span class="metric-icon"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span><p>Tasks completed</p><strong><span id="completed-metric">0</span><small id="completed-total"> / 0</small></strong><div class="metric-foot"><span id="completed-note">From your board</span></div></article>
+          <article class="metric-card"><span class="metric-icon violet"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span><p>Focus time</p><strong><span id="focus-metric">0.0</span><small> hrs</small></strong><div class="spark-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+          <article class="metric-card"><span class="metric-icon green"><svg class="ico" aria-hidden="true"><use href="#i-trending"/></svg></span><p>Productivity</p><strong><span id="productivity-metric">0</span><small>%</small></strong><div class="ring"><span id="productivity-ring">0</span></div></article>
+          <article class="metric-card"><span class="metric-icon orange"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg></span><p>Appointments</p><strong><span id="appointments-metric">0</span><small> upcoming</small></strong><div class="metric-foot"><span id="appointments-next">Nothing booked yet</span></div></article>
         </div>
 
         <div class="dashboard-grid">
           <article class="panel task-panel">
             <div class="panel-head"><div><p class="eyebrow">Priority queue</p><h2>Today’s tasks</h2></div><button class="text-button" data-page-link="tasks">View all <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
-            <div class="progress-row"><span id="progress-label">1 of 6 completed</span><div class="progress"><i id="progress-bar" style="width:17%"></i></div><strong id="progress-pct">17%</strong></div>
+            <div class="progress-row"><span id="progress-label">0 of 0 completed</span><div class="progress"><i id="progress-bar" style="width:0%"></i></div><strong id="progress-pct">0%</strong></div>
             <div class="task-list" id="dashboard-task-list"></div>
           </article>
 
           <article class="panel schedule-panel">
             <div class="panel-head"><div><p class="eyebrow">Your agenda</p><h2>Upcoming</h2></div><button class="round-button" data-page-link="calendar" aria-label="Open calendar"><svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></button></div>
-            <div class="date-strip" id="dash-date-strip"><button type="button"><small>MON</small><strong>10</strong></button><button type="button" class="selected"><small>TUE</small><strong>11</strong></button><button type="button"><small>WED</small><strong>12</strong></button><button type="button"><small>THU</small><strong>13</strong></button><button type="button"><small>FRI</small><strong>14</strong></button></div>
-            <div class="timeline" id="dash-timeline">
-              <div class="time-row"><time>09:00</time><div class="event violet-event"><small>09:00 — 09:45</small><strong>Project sync</strong><span><i class="avatar tiny">SA</i> Sara Amrani</span></div></div>
-              <div class="time-row"><time>11:30</time><div class="event green-event"><small>11:30 — 12:00</small><strong>PHP office hours</strong><span><i class="avatar tiny">MY</i> Mehdi Yassine</span></div></div>
-              <div class="time-row"><time>14:00</time><div class="event orange-event"><small>14:00 — 15:30</small><strong>Unix lab session</strong><span><i class="avatar tiny">YK</i> Yasmine Karim</span></div></div>
-            </div>
+            <!-- both filled by renderDashboardAgenda(): five real days from
+                 today, then that day's meetings and deadlines — no canned rows -->
+            <div class="date-strip" id="dash-date-strip"></div>
+            <div class="timeline" id="dash-timeline"></div>
           </article>
 
           <article class="panel focus-timer" id="focus-timer">
@@ -636,10 +634,11 @@ try {
       </section>
 
       <!-- BOOKING -->
-      <section class="page" id="page-booking" data-title="Book an Appointment">
-        <div class="page-heading"><p class="eyebrow">Connect & collaborate</p><h1>Book an Appointment</h1><p>Find the right person and choose a time that works for both of you.</p></div>
+      <section class="page" id="page-booking" data-title="Book A Meeting">
+        <div class="page-heading"><p class="eyebrow">Connect & collaborate</p><h1>Book A Meeting</h1><p>Find the right person and choose a time that works for both of you.</p></div>
         <div class="booking-search"><span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg></span><input id="provider-search" placeholder="Search by name, skill, or service"><button>Search</button></div>
-        <div class="chip-row" id="provider-chips"><button class="active" data-chip="all">All</button><button data-chip="study">Study partners</button><button data-chip="tutoring">Tutoring</button><button data-chip="project">Project help</button><button data-chip="career">Career advice</button></div>
+        <!-- real facets of the published offers: how fast a booking confirms -->
+        <div class="chip-row" id="provider-chips"><button class="active" data-chip="all">All offers</button><button data-chip="instant">Instant confirm</button><button data-chip="approval">On approval</button></div>
         <div class="provider-layout"><div class="provider-grid" id="provider-grid"></div><aside class="panel booking-summary" id="booking-summary"><div class="empty-booking"><div><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></div><h3>Select a provider</h3><p>Choose someone to see their available appointment slots.</p></div></aside></div>
       </section>
 
@@ -648,7 +647,7 @@ try {
         <div class="page-heading split"><div><p class="eyebrow">Provider workspace</p><h1>My Availability</h1><p>Publish times when other users can book an appointment with you.</p></div><button class="primary-button" data-action="new-slot"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Add time slot</button></div>
         <div class="availability-layout">
           <article class="panel weekly-availability"><div class="panel-head"><div><p class="eyebrow">Recurring schedule</p><h2>Weekly hours</h2></div><label class="switch-row"><input type="checkbox" id="weekly-active" name="weekly-active" checked><span></span>Active</label></div><div id="availability-days"></div></article>
-          <aside><article class="panel share-card"><div class="share-icon"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg></div><p class="eyebrow">Public booking page</p><h3>planify.ma/abderrahmane</h3><p>Share this link so people can book a meeting with you.</p><button class="secondary-button full" id="copy-link">Copy link</button></article><article class="panel booking-stats"><p class="eyebrow">This month</p><div><strong>8</strong><span>Bookings received</span></div><div><strong>12.5h</strong><span>Time scheduled</span></div><div><strong>2</strong><span>Slots remaining</span></div></article></aside>
+          <aside><article class="panel share-card"><div class="share-icon"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg></div><p class="eyebrow">Public booking page</p><h3 id="share-link-text">Sign in to get your link</h3><p>Share this link so people can book a meeting with you.</p><button class="secondary-button full" id="copy-link">Copy link</button></article><article class="panel booking-stats"><p class="eyebrow">This month</p><div><strong id="stat-bookings">0</strong><span>Bookings received</span></div><div><strong id="stat-hours">0h</strong><span>Time scheduled</span></div><div><strong id="stat-confirmed">0</strong><span>Confirmed</span></div></article></aside>
         </div>
         <article class="panel" id="unavailability-panel" style="margin-top:16px">
           <div class="panel-head">
@@ -704,10 +703,14 @@ try {
       <!-- MESSAGES: direct chat -->
       <section class="page" id="page-messages" data-title="Messages">
         <div class="page-heading"><p class="eyebrow">Conversations</p><h1>Messages</h1><p>Talk to the people you book with — offers, times and details.</p></div>
-        <div class="chat-layout">
-          <!-- unread @mentions, one click each: opening the thread clears them -->
-          <button type="button" class="mention-bar" id="mention-bar" hidden><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg><span>Mentions</span><span class="cc-unread" id="mention-count">0</span></button>
+        <!-- unread @mentions, one click each: opening the thread clears them.
+             The wrap lives outside the two-pane grid below: the bar sits in
+             the page flow and the list drops over the panes as an overlay -->
+        <div class="mention-wrap" id="mention-wrap" hidden>
+          <button type="button" class="mention-bar" id="mention-bar"><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg><span>Mentions</span><span class="cc-unread" id="mention-count">0</span></button>
           <div class="mention-list" id="mention-list" hidden></div>
+        </div>
+        <div class="chat-layout">
           <aside class="panel chat-list" id="chat-list"><div class="chat-list-empty">No conversations yet.</div></aside>
           <section class="panel chat-thread" id="chat-thread">
             <div class="chat-empty" id="chat-empty"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><h3>Pick a conversation</h3><p>Choose someone from the list, or start one from an offer.</p></div>
@@ -798,8 +801,13 @@ try {
                   <div class="avatar avatar-purple large" id="profile-avatar">P</div>
                   <div class="pp-photo-actions">
                     <input type="file" id="photo-input" accept="image/png,image/jpeg" hidden>
-                    <button type="button" class="secondary-button" id="change-photo">Change photo</button>
-                    <p>JPG or PNG, maximum 2 MB. You can crop and position it before it is saved.</p>
+                    <!-- one row, three verbs: swap it, re-crop what is there, or drop it -->
+                    <div class="tri-choice" role="group" aria-label="Profile photo">
+                      <button type="button" class="secondary-button" id="change-photo">Change</button>
+                      <button type="button" class="secondary-button" id="resize-photo" hidden>Resize</button>
+                      <button type="button" class="text-button tri-danger" id="delete-photo" hidden>Delete</button>
+                    </div>
+                    <p id="photo-hint">JPG or PNG, maximum 2 MB. You can crop and position it before it is saved.</p>
                   </div>
                   <div class="pp-banner-actions">
                     <p class="pp-subhead">Animated banner</p>
@@ -815,17 +823,15 @@ try {
                     </div>
                     <p class="field-hint">The colour drifts slowly across your profile header.</p>
                     <div class="banner-cover">
-                      <button type="button" class="secondary-button" id="banner-image-pick">Upload cover image</button>
-                      <button type="button" class="text-button" id="banner-image-clear" hidden>Remove</button>
                       <input type="file" id="banner-image-input" accept="image/png,image/jpeg" hidden>
+                      <!-- the same three verbs as the photo, so the cover reads the same way -->
+                      <div class="tri-choice" role="group" aria-label="Cover image">
+                        <button type="button" class="secondary-button" id="banner-change">Change</button>
+                        <button type="button" class="secondary-button" id="banner-resize" hidden>Resize</button>
+                        <button type="button" class="text-button tri-danger" id="banner-delete" hidden>Delete</button>
+                      </div>
                       <p class="field-hint" id="banner-cover-hint">A JPG or PNG up to 4 MB sits on top of the gradient.</p>
                     </div>
-                    <div class="banner-upload-controls">
-                      <input type="file" id="banner-input" accept="image/jpeg,image/png,image/webp" hidden>
-                      <button type="button" class="secondary-button" id="upload-banner">Upload custom banner</button>
-                      <button type="button" class="secondary-button" id="remove-banner" hidden>Remove custom banner</button>
-                    </div>
-                    <p class="field-hint">Static JPG, PNG or WebP (600×150 to 3840×2160, max 3 MB). Animated GIF/WebP banners are not yet enabled on this server.</p>
                   </div>
                 </aside>
               </div>
@@ -931,7 +937,7 @@ try {
 
   <div class="modal" id="photo-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile photo</p><h2 id="photo-modal-title">Position your photo</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="photo-stage" id="photo-stage" role="img" aria-label="Photo positioning preview"></div><label class="photo-zoom">Zoom<input type="range" id="photo-zoom" min="100" max="300" step="5" value="100" aria-label="Zoom the photo"></label><p class="photo-hint">Drag the image to reposition it — it is cropped to a square when saved.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="photo-apply">Save photo</button></div></section></div>
 
-  <div class="modal" id="banner-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="banner-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile banner</p><h2 id="banner-modal-title">Preview custom banner</h2></div><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="banner-preview-stage"><img id="banner-preview-img" alt="Selected banner preview"></div><p class="field-hint" id="banner-preview-meta"></p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="banner-apply">Save banner</button></div></section></div>
+  <div class="modal" id="banner-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="banner-modal-title"><div class="modal-head"><div><p class="eyebrow">Profile banner</p><h2 id="banner-modal-title">Position your banner</h2></div><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><div class="banner-stage" id="banner-stage" role="img" aria-label="Banner positioning preview"></div><label class="photo-zoom">Zoom<input type="range" id="banner-zoom" min="100" max="260" step="5" value="100" aria-label="Zoom the banner"></label><p class="photo-hint">Drag to reposition — it is cropped to a wide cover when saved.</p><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="button" class="primary-button" id="banner-apply">Save banner</button></div></section></div>
 
   <div class="modal" id="role-modal" hidden><div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title"><div class="modal-head"><div><p class="eyebrow">Welcome to Planify</p><h2 id="role-modal-title">How will you use Planify?</h2></div></div><p class="role-lead">Pick the role that fits you — you can change it any time in Profile &amp; Settings.</p><div class="role-choices" id="role-choices"><button type="button" class="role-choice" data-role="Student"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg><strong>Student</strong><span>Track tasks, deadlines and your calendar.</span></button><button type="button" class="role-choice" data-role="Service provider"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><strong>Service provider</strong><span>Publish availability and take bookings.</span></button></div><p class="role-earned-note">Publish 3 offers rated 4.0+ and the combined “Student &amp; Service provider” role is added for you automatically.</p></section></div>
 

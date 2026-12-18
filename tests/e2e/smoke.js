@@ -30,7 +30,12 @@ async function send(method, path, opts = {}) {
   // opts.jar lets a check drive a second signed-in account alongside the
   // main session (shared lists need an owner AND a member).
   const j = opts.jar || jar;
-  const headers = Object.assign({ accept: '*/*' }, opts.headers || {});
+  // Ask for the plain bytes. The dev server gzips large static files and
+  // closes the socket after each response; Node's HTTP client can then hit
+  // an internal assertion while finalizing a compressed close-delimited
+  // stream (it kills the whole test process mid-run). Browsers and the
+  // production server are unaffected — they keep the gzip path.
+  const headers = Object.assign({ accept: '*/*', 'accept-encoding': 'identity' }, opts.headers || {});
   if (j.cookie) headers.cookie = j.cookie;
   if (opts.form) headers['content-type'] = 'application/x-www-form-urlencoded';
   if (opts.json) headers['content-type'] = 'application/json';

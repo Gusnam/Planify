@@ -24,6 +24,20 @@ const tasks = [
 
 const TASK_API = '../controllers/TaskController.php';
 
+/* ---- collaboration state (shared lists, comments, mentions, badges).
+   Declared up here, ahead of the first synchronous render pass, so no
+   early call can ever trip over the temporal dead zone. ---- */
+let GROUPS = [];               // study groups the account sits on
+let sharedFilter = null;       // board filtered to this list id, or null
+let groupManageId = null;      // list whose manage modal is open
+let commentsTask = null;       // task whose discussion modal is open
+let pendingCommentFile = null; // attachment staged on the comment form
+let BADGES = [];               // last badge catalogue from badges.php
+let lastBadgeSync = 0;         // badge claims sweep at most once / 30 s
+let MENTION_PEOPLE = null;     // lazy people directory behind @-mentions
+let OFFERS = [];               // published offers — the booking grid reads these
+let providerAvailability = null; // weekly hours of the offer picked on Book A Meeting
+
 let CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 function setCsrfToken(token) {
   if (typeof token === 'string' && token.trim() !== '') {
@@ -145,12 +159,38 @@ async function loadTasksFromDatabase() {
   return true;
 }
 
-const providers = [
-  {id:1,name:'M3',initials:'MAEA',role:'Frontend developer',rating:'5.0',color:'#1f6f50 ',skills:['JavaScript','UI review'],tags:['admin', 'study'],bio:'Available for frontend mentoring and collaborative study sessions.',slots:['09:30','11:00','14:30','16:00']},
-  {id:2,name:'Paramos',initials:'MHZ',role:'Database builder',rating:'5.0',color:'#6c5ce7',skills:['PHP','MySQL','PDO'],tags:['admin','tutoring'],bio:'I can help with database construction, schema design and study sessions.',slots:['10:00','13:00','15:30']},
-  {id:3,name:'EL Mehdi GUERMAJE',initials:'MG',role:'Project mentor',rating:'2.3',color:'#A8501F',skills:['Agile','Presentations'],tags:['project','career'],bio:'I can help plan projects, rehearse presentations and keep deadlines on track.',slots:['09:00','12:30','17:00']},
-  {id:4,name:'Gusnam',initials:'AE',role:'Backend developer',rating:'5.0',color:'#4b728c',skills:['PHP','Backend'],tags:['admin', 'study','tutoring'],bio:'I can show how to structure a PHP backend and debug it properly.',slots:['11:30','14:00','18:00']}
-];
+// The booking page shows real published offers — there is no canned cast of
+// providers. `providersFromOffers()` below shapes services.php rows for the
+// cards, and confirming books through appointments.php like everywhere else.
+
+function providersFromOffers(){
+  return OFFERS.filter(o=>o.status==='published').map(o=>{
+    const who=o.provider&&o.provider.name?o.provider.name:(o.provider&&o.provider.username)||'Provider';
+    const whoKey=(o.provider&&o.provider.username)||who;
+    return {
+      id:o.id,
+      providerId:Number(o.providerId)||null,   // the account behind the offer — availability is keyed by this, not by the offer id
+      name:who,
+      initials:(o.provider&&o.provider.initials)||who.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase(),
+      role:o.title||'Meeting',
+      rating:o.avgScore!==null&&o.avgScore!==undefined?Number(o.avgScore).toFixed(1):'—',
+      color:avatarHue(whoKey),
+      bio:o.description||'',
+      skills:[o.bookingMode==='Auto-confirm'?'Instant booking':'On approval',money(o.price)],
+      mode:o.bookingMode||'Auto-confirm',
+      price:o.price,
+      slots:[]
+    };
+  });
+}
+
+/* one stable tint per account, so a person keeps the same colour across
+   the booking grid, the calendar and the chat list */
+function avatarHue(seed){
+  let h=0;
+  for(const ch of String(seed))h=(h*31+ch.charCodeAt(0))>>>0;
+  return `hsl(${h%360} 34% 42%)`;
+}
 
 // Weekly hours shown on My Availability. `dow` is provider_availability's
 // day_of_week: 0 = Sunday .. 6 = Saturday (JavaScript Date.getDay()).
@@ -164,15 +204,27 @@ const availability = [
   {day:'Sunday',dow:0,id:null,enabled:false,start:'09:00',end:'12:00',defaultStart:'09:00',defaultEnd:'12:00',multiBlock:false,blockCount:0,blocks:[]}
 ];
 
-// Booked appointments — seeded demo meetings plus anything confirmed on the booking page.
-// These render on the calendar alongside task deadlines.
-const meetings = [
-  {id:'m1',date:seedDate(1),time:'11:00',title:'Project sync',with:'Meryem Alaoui',tone:'violet'},
-  {id:'m2',date:seedDate(2),time:'10:00',title:'Design review',with:'Sara Amrani',tone:'violet'},
-  {id:'m3',date:seedDate(2),time:'14:00',title:'PHP study session',with:'Yassine El Mansouri',tone:'orange'},
-  {id:'m4',date:seedDate(4),time:'16:00',title:'Team meeting',with:'Omar Bennis',tone:'violet'},
-  {id:'m5',date:seedDate(9),time:'15:00',title:'Study session',with:'Sara Amrani',tone:'orange'}
-];
+// Booked appointments, rebuilt from appointments.php whenever the bookings
+// panel loads — the demo ships no invented meetings, so the agenda, the
+// calendar and the reminders only ever show meetings that really exist.
+const meetings = [];
+
+function syncMeetingsFromAppointments(rows){
+  meetings.length = 0;
+  for(const a of rows||[]){
+    const when=String(a.when||'');
+    const date=when.slice(0,10), time=when.slice(11,16);
+    if(!date||!time||a.status==='cancelled')continue;
+    meetings.push({
+      id:'ap'+a.id,
+      date,
+      time,
+      title:a.title||'Appointment',
+      with:(a.other&&a.other.name)||'Booked meeting',
+      tone:'violet'
+    });
+  }
+}
 
 function isoDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 const TODAY = isoDate(new Date());
@@ -487,14 +539,18 @@ function renderDashboardTasks(){
 }
 
 /* ================= Dashboard: live metrics, greeting, agenda, notifications ================= */
-const FOCUS_MINS_KEY='planify.focus.mins';
-const FOCUS_MINS_BASE=870; // seeded demo total → 14.5 hrs
-const FOCUS_DAYS_KEY='planify.focus.days';
-const FOCUS_SESSIONS_KEY='planify.focus.sessions';
-const FOCUS_SESSIONS_BASE=34;
-/* seeded 14-day history (sums to the 870 min total above) so the
-   Insights chart, streaks and week review have real data on first run */
-const FOCUS_DAYS_SEED=[45,90,0,60,75,50,0,80,65,95,40,70,55,145];
+const FOCUS_MINS_KEY='planify.focus.mins.v2';
+/* No seeded totals: focus time starts at zero and only ever grows from
+   sessions this account actually ran, so the metric and the Insights
+   chart can never show minutes nobody sat down for. The .v2 suffix drops
+   the legacy keys — the old build persisted its 14-day demo seed into
+   localStorage, and renaming is the only way to retire that history for
+   browsers that already carry it. */
+const FOCUS_MINS_BASE=0;
+const FOCUS_DAYS_KEY='planify.focus.days.v2';
+const FOCUS_SESSIONS_KEY='planify.focus.sessions.v2';
+const FOCUS_SESSIONS_BASE=0;
+const FOCUS_DAYS_SEED=[];
 
 function focusMinutes(){
   const stored=Number(localStorage.getItem(FOCUS_MINS_KEY));
@@ -557,8 +613,10 @@ function nextAppointmentLabel(upcoming){
 
 function renderDashboardStats(){
   const done=tasks.filter(t=>t.status==='Completed').length;
-  const completed=11+done;      // 11 seeded completions + the live board
-  const total=12+tasks.length;  // 12 seeded tasks + the live board
+  /* the board is the only source: no seeded offsets, so the pair always
+     reads as "this account, this board" rather than demo arithmetic */
+  const completed=done;
+  const total=tasks.length;
   const setText=(sel,value)=>{const el=document.querySelector(sel);if(el)el.textContent=value;};
   setText('#completed-metric',completed);
   setText('#completed-total',` / ${total}`);
@@ -747,7 +805,7 @@ document.querySelector('#insights-refresh')?.addEventListener('click',()=>{
 
 /* ---- Your agenda: next 5 days from today + that day's timeline ---- */
 let dashSelectedDate=null;
-function dayHasEvents(day){return tasks.some(t=>t.deadline===day)||meetings.some(m=>m.date===day);}
+function dayHasEvents(day){return tasks.some(t=>t.deadline===day&&t.status!=='Completed')||meetings.some(m=>m.date===day);}
 function renderDashboardAgenda(){
   const strip=document.querySelector('#dash-date-strip');
   const timeline=document.querySelector('#dash-timeline');
@@ -992,7 +1050,7 @@ function filteredTasks(){
   const search=(document.querySelector('#task-search')?.value||'').toLowerCase();
   const priority=document.querySelector('#priority-filter')?.value||'all';
   const sort=document.querySelector('#task-sort')?.value||'smart';
-  const list=tasks.filter(t=>(t.title.toLowerCase().includes(search)||t.description.toLowerCase().includes(search))&&(priority==='all'||t.priority===priority));
+  const list=tasks.filter(t=>(t.title.toLowerCase().includes(search)||t.description.toLowerCase().includes(search))&&(priority==='all'||t.priority===priority)&&(sharedFilter===null||Number(t.groupId)===sharedFilter));
   return CORE.sortTasks(list,sort);
 }
 
@@ -1148,6 +1206,10 @@ function transitionTask(task, nextStatus, message) {
       unspawnRecurring(spawned);
       refreshTaskViews();
       showToast('Could not save task status: ' + error.message);
+    }).then(() => {
+      /* the board-cleared badge re-derives server-side, so a claim that
+         lands after the save can only confirm what is already true */
+      if (!undone && nextStatus === 'Completed') syncBadges();
     });
   }
 
@@ -1260,6 +1322,7 @@ document.addEventListener('click',e=>{
       return;
     }
     if(kind==='duplicate'){duplicateTask(task);return;}
+    if(kind==='comments'){openComments(task);return;}
     if(kind==='move'){
       const status=tmItem.dataset.status;
       if(status&&status!==task.status){
@@ -1386,6 +1449,14 @@ function openTaskMenu(btn){
     b.disabled=on;
     b.setAttribute('aria-checked',on?'true':'false');
   });
+  /* the Comments item wears the thread's size, so the count is known
+     before the drawer even opens */
+  const countBadge=taskMenuEl.querySelector('[data-tm-comments]');
+  if(countBadge){
+    const n=Number(task.comments||0);
+    countBadge.hidden=!n;
+    countBadge.textContent=n||'';
+  }
   taskMenuEl.hidden=false;
   /* measure collapsed at the origin, then place: below the button unless
      the viewport has no room, clamped to stay fully on screen */
@@ -1510,6 +1581,9 @@ function resetTaskModal(){
   editingTaskId=null;
   const form=document.querySelector('#task-form');
   if(form)form.reset();
+  /* back to create mode: the shared-list select is a members-only control */
+  const groupField=document.querySelector('#new-task-group-field');
+  if(groupField)groupField.hidden=!AUTH.authenticated;
   const eyebrow=document.querySelector('#task-modal .modal-head .eyebrow');
   if(eyebrow)eyebrow.textContent='Create';
   const heading=document.querySelector('#task-modal-title');
@@ -1534,6 +1608,9 @@ function openEditTaskModal(id){
   if(catEl)catEl.value=task.category||'Study';
   const repEl=document.querySelector('#new-task-repeat');
   if(repEl)repEl.checked=Boolean(task.repeat);
+  /* a card's list is chosen when it is created — editing keeps it where it is */
+  const editGroupField=document.querySelector('#new-task-group-field');
+  if(editGroupField)editGroupField.hidden=true;
   const eyebrow=document.querySelector('#task-modal .modal-head .eyebrow');
   if(eyebrow)eyebrow.textContent='Edit';
   const heading=document.querySelector('#task-modal-title');
@@ -1677,6 +1754,7 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
   const status = document.querySelector('#new-task-status').value;
   const category = document.querySelector('#new-task-category')?.value || 'Study';
   const repeat = document.querySelector('#new-task-repeat')?.checked ? 1 : 0;
+  const groupId = document.querySelector('#new-task-group')?.value || '';
 
 
   try {
@@ -1773,7 +1851,8 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
       priority: toDatabasePriority(priority),
       status: toDatabaseStatus(status),
       category,
-      repeat: String(repeat)
+      repeat: String(repeat),
+      group_id: groupId
     });
 
 
@@ -1791,7 +1870,49 @@ document.querySelector('#task-form').addEventListener('submit', async e => {
 });
 
 
-document.querySelector('#slot-form').addEventListener('submit',e=>{e.preventDefault();const date=document.querySelector('#slot-date').value;const start=document.querySelector('#slot-start').value;const end=document.querySelector('#slot-end').value;if(end<=start){showToast('End time must be after the start time');return}e.target.reset();closeModals();showToast(`Availability published for ${formatDate(date)}, ${start}–${end}`);});
+/* "Add time slot" writes real weekly hours. provider_availability is keyed
+   by day of week, not by calendar date, so the day you pick sets the hours
+   for that weekday — and when the weekday already has hours they move
+   instead of stacking a second row, which would drop the day into the
+   protected multi-block state and lock it out of single-row edits. */
+document.querySelector('#slot-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const dateEl=document.querySelector('#slot-date');
+  const startEl=document.querySelector('#slot-start');
+  const endEl=document.querySelector('#slot-end');
+  const date=dateEl?dateEl.value:'';
+  const start=startEl?startEl.value:'';
+  const end=endEl?endEl.value:'';
+  if(!date||!start||!end){showToast('Pick a day and a start and end time');return;}
+  if(end<=start){showToast('End time must be after the start time');return;}
+  if(!canManageAvailability()){showToast('Only providers can publish hours');return;}
+  const when=new Date(`${date}T12:00:00`);
+  if(isNaN(when)){showToast('That date could not be read');return;}
+  const dow=when.getDay();
+  const dayLabel=when.toLocaleDateString('en-GB',{weekday:'long'});
+  const existing=availability.find(a=>a.dow===dow);
+  if(existing&&existing.multiBlock){
+    showToast(`${dayLabel} has multiple saved blocks — edit them under Weekly hours`);
+    return;
+  }
+  const payload=existing&&existing.id!==null
+    ? {action:'update_availability',id:existing.id,day_of_week:dow,start_time:start,end_time:end,is_active:true}
+    : {action:'create_availability',day_of_week:dow,start_time:start,end_time:end,is_active:true};
+  const btn=e.target.querySelector('.primary-button');
+  if(btn)btn.disabled=true;
+  try{
+    const {ok,data}=await availabilityApi('POST',payload);
+    if(!ok){showToast(data.message||'Could not save those hours');return;}
+    e.target.reset();
+    closeModals();
+    showToast(data.message||`${dayLabel} hours saved — ${start}–${end}`);
+    await loadAvailability({silentError:true});
+  }catch(err){
+    showToast('Could not reach the server');
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+});
 
 function buildCalendar(){
   const grid=document.querySelector('#month-grid');
@@ -1799,9 +1920,11 @@ function buildCalendar(){
   document.querySelector('#cal-title').textContent=monthLabel;
   document.querySelector('#cal-eyebrow').textContent=monthLabel;
 
-  // events keyed by ISO date: task deadlines + booked meetings
+  // events keyed by ISO date: task deadlines + booked meetings.
+  // A finished card is done — the calendar stops offering it as something
+  // still ahead, exactly like the agenda, the reminders and the dashboard.
   const events={};
-  tasks.forEach(t=>{(events[t.deadline]=events[t.deadline]||[]).push({kind:'task',label:t.title,time:'',sub:`${t.priority} priority · ${t.category}`})});
+  tasks.filter(t=>t.status!=='Completed').forEach(t=>{(events[t.deadline]=events[t.deadline]||[]).push({kind:'task',label:t.title,time:'',sub:`${t.priority} priority · ${t.category}`})});
   meetings.forEach(m=>{(events[m.date]=events[m.date]||[]).push({kind:'meeting',label:m.title,time:m.time,sub:`with ${m.with}`,tone:m.tone})});
 
   const first=new Date(calYear,calMonth,1);
@@ -1834,7 +1957,7 @@ function renderAgenda(){
   document.querySelector('#agenda-date').textContent=d.toLocaleDateString('en-GB',{month:'long',day:'numeric'});
   document.querySelector('#agenda-daynum').textContent=d.getDate();
 
-  const dayTasks=tasks.filter(t=>t.deadline===calSelected).map(t=>({kind:'task',label:t.title,time:t.deadline===calSelected?'All day':'',sub:`${t.priority} priority · ${t.category}`}));
+  const dayTasks=tasks.filter(t=>t.deadline===calSelected&&t.status!=='Completed').map(t=>({kind:'task',label:t.title,time:t.deadline===calSelected?'All day':'',sub:`${t.priority} priority · ${t.category}`}));
   const dayMeetings=meetings.filter(m=>m.date===calSelected).map(m=>({kind:'meeting',label:m.title,time:m.time,sub:`with ${m.with}`,tone:m.tone}));
   const items=[...dayMeetings.sort((a,b)=>a.time.localeCompare(b.time)),...dayTasks];
 
@@ -1912,7 +2035,7 @@ function renderWeek(){
 
   // events keyed by ISO date: task deadlines (all day) + meetings (timed)
   const byDate={};
-  tasks.forEach(t=>{(byDate[t.deadline]=byDate[t.deadline]||[]).push({kind:'task',label:t.title})});
+  tasks.filter(t=>t.status!=='Completed').forEach(t=>{(byDate[t.deadline]=byDate[t.deadline]||[]).push({kind:'task',label:t.title})});
   meetings.forEach(m=>{(byDate[m.date]=byDate[m.date]||[]).push({kind:'meeting',label:m.title,time:m.time,tone:m.tone,with:m.with})});
 
   const H0=8,H1=21,HRS=46; // visible hours 08:00–20:00
@@ -1973,7 +2096,7 @@ function buildICS(){
       `DTSTART:${fmtLocal(start)}`,`DTEND:${fmtLocal(end)}`,
       `SUMMARY:${icsEscape(m.title)}`,`DESCRIPTION:${icsEscape('with '+m.with)}`,'END:VEVENT');
   });
-  tasks.forEach(t=>{
+  tasks.filter(t=>t.status!=='Completed').forEach(t=>{
     const start=new Date(`${t.deadline}T12:00:00`);
     const end=new Date(start);end.setDate(end.getDate()+1);
     lines.push('BEGIN:VEVENT',`UID:planify-task-${t.id}@planify`,`DTSTAMP:${stamp}`,
@@ -2119,19 +2242,32 @@ window.addEventListener('drop',e=>{
   importIcsFile(file);
 });
 
-function renderProviders(list=providers){
+function renderProviders(list){
   const grid=document.querySelector('#provider-grid');
-  if(!list.length){
-    grid.innerHTML=`<div class="provider-empty"><strong>No providers match your search</strong>Try a different name, role or skill — or clear the search to see everyone.</div>`;
+  if(!grid)return;
+  const shown=list||filteredProviders();
+  const signedIn=AUTH.authenticated;
+  if(!shown.length){
+    /* three different absences: nothing published at all, nothing that
+       survives the current search/chip, and no session to see with */
+    if(!signedIn){
+      grid.innerHTML=`<div class="provider-empty"><strong>Sign in to see who’s bookable</strong>Published offers, real ratings and open hours all live behind a session.</div>`;
+    }else if(!providersFromOffers().length){
+      grid.innerHTML=`<div class="provider-empty"><strong>Nothing published yet</strong>Offers appear here the moment a provider publishes one — check back soon, or publish your own from the Offers page.</div>`;
+    }else{
+      grid.innerHTML=`<div class="provider-empty"><strong>No offers match</strong>Try a different search, or switch the filter back to All offers.</div>`;
+    }
     return;
   }
-  grid.innerHTML=list.map(p=>`<article class="provider-card ${selectedProvider?.id===p.id?'selected':''}" data-provider="${p.id}"><div class="provider-top"><div class="avatar" style="background:${p.color}">${p.initials}</div><div><h3>${p.name}</h3><p>${p.role}</p></div><span class="rating"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> ${p.rating}</span></div><p>${p.bio}</p><div class="skill-row">${p.skills.map(s=>`<span>${s}</span>`).join('')}</div><div class="provider-foot"><span class="available-now">● Available this week</span><span>${p.slots.length} slots <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span></div></article>`).join('');
+  grid.innerHTML=shown.map(p=>`<article class="provider-card ${selectedProvider&&selectedProvider.id===p.id?'selected':''}" data-provider="${p.id}"><div class="provider-top"><div class="avatar" style="background:${p.color}">${escapeHTML(p.initials)}</div><div><h3>${escapeHTML(p.name)}</h3><p>${escapeHTML(p.role)}</p></div><span class="rating"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> ${escapeHTML(p.rating)}</span></div><p>${escapeHTML(p.bio)}</p><div class="skill-row">${p.skills.map(s=>`<span>${escapeHTML(s)}</span>`).join('')}</div><div class="provider-foot"><span class="available-now">● ${p.mode==='Auto-confirm'?'Instant confirm':'On approval'}</span><span>Pick a time <svg class="ico" aria-hidden="true"><use href="#i-arrow-r"/></svg></span></div></article>`).join('');
 }
 
 function filteredProviders(){
-  const q=document.querySelector('#provider-search').value.toLowerCase();
-  return providers.filter(p=>{
-    const chipOK=selectedChip==='all'||p.tags.includes(selectedChip);
+  const search=document.querySelector('#provider-search');
+  const q=(search?search.value:'').toLowerCase().trim();
+  return providersFromOffers().filter(p=>{
+    const chipOK=selectedChip==='all'
+      || (selectedChip==='instant'?p.mode==='Auto-confirm':p.mode!=='Auto-confirm');
     const textOK=`${p.name} ${p.role} ${p.skills.join(' ')}`.toLowerCase().includes(q);
     return chipOK&&textOK;
   });
@@ -2271,36 +2407,90 @@ function renderBookingSummary(){
   if(selectedSlot&&slotClashOn(bookDate,selectedSlot))selectedSlot=null;
   const dateLabel=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   const due=dueTasksOn(bookDate);
-  const slots=selectedProvider.slots.map(s=>{
+  const daySlots=slotsForDate(bookDate);
+  if(selectedSlot&&!daySlots.includes(selectedSlot))selectedSlot=null;
+  const slots=daySlots.length?daySlots.map(s=>{
     const clash=slotClashOn(bookDate,s);
     const local=slotInViewerTz(s,bookDate);
     const note=clash
       ? `<small>${escapeHTML(clash.short)}</small>`
       : (local?`<small>${local} your time</small>`:'');
     return `<button class="slot ${clash?'busy':''} ${selectedSlot===s?'selected':''}" data-slot="${s}"${clash?` disabled title="${escapeHTML('Taken — '+clash.label)}"`:''}>${s}${note}</button>`;
-  }).join('');
+  }).join(''):`<p class="slot-note">${providerAvailability===null?'Checking this provider’s open hours…':'No open hours on this day — try another date.'}</p>`;
   const dueNote=due.length?`<p class="slot-note">You have ${due.length} task${due.length>1?'s':''} due this day.</p>`:'';
-  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}">${dayIsBusy(d)?'<i class="day-dot" aria-hidden="true"></i>':''}<span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${slots}</div>${dueNote}<p class="slot-date">Meeting details</p><label class="settings-form"><textarea id="booking-note" rows="3" placeholder="What would you like to discuss?"></textarea></label><button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>Confirm appointment</button>`;
+  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}">${dayIsBusy(d)?'<i class="day-dot" aria-hidden="true"></i>':''}<span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${slots}</div>${dueNote}<button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>${selectedSlot?`Book ${selectedSlot} on ${dateLabel}`:'Pick a time to book'}</button>`;
 }
 
-document.querySelector('#provider-grid').addEventListener('click',e=>{const card=e.target.closest('[data-provider]');if(!card)return;selectedProvider=providers.find(p=>p.id===Number(card.dataset.provider));selectedSlot=null;renderProviders(filteredProviders());renderBookingSummary();});
-document.querySelector('#booking-summary').addEventListener('click',e=>{
+document.querySelector('#provider-grid').addEventListener('click',e=>{
+  const card=e.target.closest('[data-provider]');
+  if(!card)return;
+  selectedProvider=providersFromOffers().find(p=>p.id===Number(card.dataset.provider))||null;
+  selectedSlot=null;
+  providerAvailability=null;
+  renderProviders(filteredProviders());
+  renderBookingSummary();
+  if(selectedProvider)loadProviderAvailability(selectedProvider.providerId);
+});
+
+/* the picked offer's real weekly hours — everything on the summary's
+   date strip and slot row is derived from this, never from a canned list */
+async function loadProviderAvailability(providerId){
+  providerAvailability=null;
+  if(!providerId){providerAvailability=[];renderBookingSummary();return;}
+  if(!AUTH.authenticated){providerAvailability=[];renderBookingSummary();return;}
+  try{
+    const {ok,status,data}=await availabilityApi('GET',null,`?provider_id=${encodeURIComponent(providerId)}`);
+    if(status===401)return;
+    if(ok&&Array.isArray(data.availability))providerAvailability=data.availability;
+  }catch(err){/* the summary still works: the server verifies the slot on submit */}
+  if(selectedProvider&&selectedProvider.providerId===providerId)renderBookingSummary();
+}
+
+/* hourly slots inside the provider's published window for this date */
+function slotsForDate(dateIso){
+  const dow=new Date(`${dateIso}T12:00:00`).getDay();
+  const rows=(providerAvailability||[]).filter(r=>Number(r.day_of_week)===dow&&r.is_active!==0&&r.is_active!==false);
+  const out=[];
+  for(const r of rows){
+    const start=normalizeAvailabilityTime(r.start_time,'');
+    const end=normalizeAvailabilityTime(r.end_time,'');
+    if(!start||!end)continue;
+    let [h,m]=start.split(':').map(Number);
+    const [eh,em]=end.split(':').map(Number);
+    let guard=0;
+    while((h<eh||(h===eh&&m<em))&&guard++<48){
+      out.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`);
+      m+=60;h+=Math.floor(m/60);m%=60;
+    }
+  }
+  return [...new Set(out)].sort();
+}
+document.querySelector('#booking-summary').addEventListener('click',async e=>{
   const day=e.target.closest('[data-book-date]');
   if(day){bookDate=day.dataset.bookDate;selectedSlot=null;renderBookingSummary();return;}
   const slot=e.target.closest('[data-slot]');
   if(slot){selectedSlot=slot.dataset.slot;renderBookingSummary();return;}
-  if(e.target.id==='confirm-booking'&&selectedSlot){
-    const note=document.querySelector('#booking-note').value.trim();
-    meetings.push({id:'m'+Date.now(),date:bookDate,time:selectedSlot,title:note?note.slice(0,40):`Meeting with ${selectedProvider.name}`,with:selectedProvider.name,tone:'violet'});
+  if(e.target.id==='confirm-booking'&&selectedSlot&&!bookingInFlight){
+    const offerId=selectedProvider.id;
+    const who=selectedProvider.name;
     const label=new Date(`${bookDate}T12:00:00`).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
     const localSlot=slotInViewerTz(selectedSlot,bookDate);
-    showToast(`Appointment booked with ${selectedProvider.name} — ${label} at ${selectedSlot}`);
+    const btn=e.target;
+    btn.disabled=true;
+    /* one real row through appointments.php — the receipt only prints
+       once the server has actually accepted the booking */
+    const booked=await bookOffer(offerId,`${bookDate} ${selectedSlot}`);
+    btn.disabled=false;
+    if(!booked)return;
     showReceipt('Appointment booked',[
-      ['With',selectedProvider.name],
+      ['With',who],
+      ['Offer',selectedProvider.role],
       ['Day',label],
       ['Time',localSlot?`${selectedSlot} · ${localSlot} your time`:selectedSlot]
     ],'Confirmed');
     selectedSlot=null;
+    await loadBookings();          // pulls the real row back in, and with it
+                                   // syncMeetingsFromAppointments() for the agenda
     buildCalendar();
     renderDashboardStats();
     renderDashboardAgenda();
@@ -2899,7 +3089,36 @@ if(unavailListEl){
     }
   });
 }
-document.querySelector('#copy-link').addEventListener('click',async()=>{try{await navigator.clipboard.writeText('https://planify.ma/abderrahmane')}catch{}showToast('Booking link copied');});
+/* The public booking link is this account's own handle — never a placeholder
+   name left over from an earlier draft. */
+function bookingHandle(){
+  return (AUTH.user&&AUTH.user.username)||(AUTH.profile&&AUTH.profile.username)||'';
+}
+function bookingUrl(){
+  const who=bookingHandle();
+  return who?`https://planify.ma/${encodeURIComponent(who)}`:'https://planify.ma/';
+}
+
+/* share card + month stats, all read from appointments this account really has */
+function renderShareCard(){
+  const link=document.querySelector('#share-link-text');
+  const who=bookingHandle();
+  if(link)link.textContent=who?`planify.ma/${who}`:'Sign in to get your link';
+  const month=TODAY.slice(0,7);
+  const mine=MY_APPOINTMENTS.filter(a=>String(a.date||'').slice(0,7)===month&&a.status!=='cancelled');
+  const confirmed=mine.filter(a=>a.status==='confirmed').length;
+  const set=(sel,v)=>{const el=document.querySelector(sel);if(el)el.textContent=v;};
+  set('#stat-bookings',mine.length);
+  set('#stat-hours',`${mine.length}h`);   // one appointment = one hour slot
+  set('#stat-confirmed',confirmed);
+}
+
+document.querySelector('#copy-link').addEventListener('click',async()=>{
+  const who=bookingHandle();
+  if(!who){showToast('Sign in to get your booking link');return;}
+  try{await navigator.clipboard.writeText(bookingUrl());}catch{}
+  showToast('Booking link copied');
+});
 
 // ---- Settings: tab switching ----
 document.querySelector('.settings-nav').addEventListener('click',e=>{
@@ -3013,10 +3232,12 @@ function profileFormData(){
   if(roleField&&roleField.disabled)fd.delete('role');
   return fd;
 }
+let currentAvatarUrl='';   // the photo currently on the profile, for Resize
 function setAvatarImage(dataUrl){
   const avatar=document.querySelector('#profile-avatar');
   if(!avatar)return;
   const safeUrl=typeof dataUrl==='string'&&/^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)?dataUrl:'';
+  currentAvatarUrl=safeUrl;
   if(safeUrl){
     avatar.style.backgroundImage=`url("${safeUrl}")`;
     avatar.textContent='';
@@ -3025,6 +3246,15 @@ function setAvatarImage(dataUrl){
     const fn=(settingsForm.elements.namedItem('first_name').value||'P').trim();
     avatar.textContent=(fn[0]||'P').toUpperCase();
   }
+  syncPhotoChoices();
+}
+/* Resize and Delete only mean something once there is a photo to act on */
+function syncPhotoChoices(){
+  const resize=document.querySelector('#resize-photo');
+  const del=document.querySelector('#delete-photo');
+  const has=Boolean(currentAvatarUrl);
+  if(resize)resize.hidden=!has;
+  if(del)del.hidden=!has;
 }
 function applyProfileToForm(p){
   if(!p)return;
@@ -3196,6 +3426,40 @@ function bakeAvatar(){
   return canvas.toDataURL('image/jpeg',.86);
 }
 document.querySelector('#change-photo').addEventListener('click',()=>photoInput.click());
+
+/* Resize re-opens the same positioning stage on the photo already in use,
+   so a crop can be corrected without hunting down the original file. */
+document.querySelector('#resize-photo')?.addEventListener('click',()=>{
+  if(!currentAvatarUrl)return;
+  const img=new Image();
+  img.onload=()=>{
+    photoImage=img;
+    photoPos={x:.5,y:.5};
+    photoZoom.value='100';
+    applyStagePreview();
+    openModal('#photo-modal');
+  };
+  img.onerror=()=>showToast('That photo could not be loaded');
+  img.src=currentAvatarUrl;
+});
+
+/* Delete drops back to the initial and clears the stored image — an empty
+   avatar field is what UserController reads as "no photo". */
+document.querySelector('#delete-photo')?.addEventListener('click',async()=>{
+  setAvatarImage(null);
+  if(!AUTH.authenticated){showToast('Photo removed');return;}
+  try{
+    const fd=new FormData();
+    fd.append('avatar','');
+    const res=await fetch('../controllers/UserController.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders(),body:fd});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok){showToast(data.message||'Photo could not be removed');return;}
+    if(data.user)AUTH.profile=data.user;
+    showToast('Photo removed');
+  }catch(err){
+    showToast('Photo cleared — could not reach the server');
+  }
+});
 photoInput.addEventListener('change',()=>{
   const file=photoInput.files[0];
   if(!file)return;
@@ -3392,11 +3656,12 @@ checkSessionStatus().then(state=>{
     loadOAuthLinks();
     loadOffers();
     loadBookings();
+    renderShareCard(); // the share card carries this account's own handle
     loadConversations();
     loadTasksFromDatabase().catch(error => {
       console.error('Task loading failed:', error);
       showToast('Could not load your tasks. Please refresh.');
-    });
+    }).then(()=>loadGroups()).then(()=>syncBadges(true));
     loadAvailability();
     if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
   }else{
@@ -3407,6 +3672,7 @@ checkSessionStatus().then(state=>{
     syncUserMenu();
     syncRoleUI();
     loadOffers();
+    loadGroups(); // hides the shared bar and the task modal's list select
   }
   /* data-auth starts as "guest" in the markup, so data-session is what tells
      other scripts the session check has actually settled */
@@ -4659,7 +4925,7 @@ const PAGE_META=[
   {name:'Insights',hash:'insights',icon:'#i-trending'},
   {name:'My Tasks',hash:'tasks',icon:'#i-check-square'},
   {name:'My Calendar',hash:'calendar',icon:'#i-calendar'},
-  {name:'Book a meeting',hash:'booking',icon:'#i-search'},
+  {name:'Book A Meeting',hash:'booking',icon:'#i-search'},
   {name:'My Availability',hash:'availability',icon:'#i-clock'},
   {name:'Profile & Settings',hash:'settings',icon:'#i-settings'}
 ];
@@ -4945,12 +5211,13 @@ initIntro();
   });
 })();
 
-renderTasks();buildCalendar();renderProviders();renderAvailability();renderUnavailability();renderGreeting();renderInsights();route();
+renderTasks();buildCalendar();renderProviders();renderAvailability();renderUnavailability();renderGreeting();renderInsights();renderShareCard();route();
 
 /* ============================================================
    OFFERS — browse, publish, book (wired to services.php)
+   `OFFERS` itself is declared at the top of the file: the boot pass at the
+   end of this module renders the booking grid before this section runs.
    ============================================================ */
-let OFFERS=[];
 let offerChip='all';
 
 function money(n){return `${Number(n).toFixed(2).replace(/\.00$/,'')} MAD`;}
@@ -4968,6 +5235,8 @@ async function loadOffers(){
     if(!data.success){showToast(data.message||'Could not load the offers');return;}
     OFFERS=data.offers||[];
     renderOffers();
+    // the Book A Meeting grid reads the same published rows as the Offers page
+    renderProviders(filteredProviders());
   }catch(err){
     if(grid&&!grid.children.length){grid.innerHTML='';empty.hidden=false;}
   }
@@ -5226,8 +5495,10 @@ function appointmentFromApi(row,side){
 }
 
 let bookingInFlight=false;
+/* Books one offer through appointments.php. Returns true only when the
+   server accepted it, so a caller can gate a receipt on real success. */
 async function bookOffer(serviceId,when){
-  if(bookingInFlight)return;
+  if(bookingInFlight)return false;
   bookingInFlight=true;
   try{
     const {ok,status,data}=await appointmentApi('POST',{
@@ -5235,13 +5506,15 @@ async function bookOffer(serviceId,when){
       service_id:Number(serviceId),
       appointment_datetime:when
     });
-    if(status===401){showToast(data.message||'Please sign in to book an appointment');return;}
-    if(!ok){showToast(data.message||'Could not book that');return;}
+    if(status===401){showToast(data.message||'Please sign in to book an appointment');return false;}
+    if(!ok){showToast(data.message||'Could not book that');return false;}
     showToast(data.status==='pending'?'Booking requested — the provider will confirm':'Appointment booked');
     loadOffers();
     loadBookings();
+    return true;
   }catch(err){
     showToast('Could not reach the server');
+    return false;
   }finally{
     bookingInFlight=false;
   }
@@ -5305,6 +5578,9 @@ async function loadBookings(){
     });
     // a confirmed meeting in the past can be reviewed — learn which were
     if((data.asClient||[]).some(r=>r.status==='confirmed'))await loadMyRatings();
+    // the agenda, calendar and reminders read these — real bookings only
+    syncMeetingsFromAppointments([...mine,...theirs]);
+    renderShareCard();
     panel.hidden=!(mine.length||theirs.length);
     const fill=(id,list,emptyText)=>{
       const box=document.querySelector(id);
@@ -5448,7 +5724,7 @@ async function submitRating(serviceId,score,comment=''){
 let CONVERSATIONS=[];
 let activeThread=null;
 
-async function loadConversations(){
+async function loadConversations(refreshThread=true){
   const list=document.querySelector('#chat-list');
   if(!list||!AUTH.authenticated)return;
   try{
@@ -5461,7 +5737,8 @@ async function loadConversations(){
     const total=CONVERSATIONS.reduce((n,c)=>n+(c.unread||0),0);
     const badge=document.querySelector('#message-count');
     if(badge){badge.textContent=total||'';badge.hidden=!total;}
-    if(activeThread)loadThread(activeThread);
+    renderMentionBar(Number(data.mentions||0));
+    if(refreshThread&&activeThread)loadThread(activeThread);
   }catch(err){/* offline — leave the last known list */}
 }
 
@@ -5548,10 +5825,487 @@ if(chatCompose){
     try{
       const res=await fetch('messages.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({to:activeThread,body})});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok){showToast(data.message||'Could not send');return;}
-      loadThread(activeThread);
+      if(!res.ok||!data.success){showToast(data.message||'Could not send');input.value=body;return;}
+      /* land the sent message from the response itself — the thread updates
+         in place, then only the conversation previews refresh behind it */
+      appendChatMessage({mine:true,body,at:data.at||''});
+      loadConversations(false);
     }catch(err){showToast('Could not reach the server');input.value=body;}
   });
+}
+
+/* ============================================================
+   COLLABORATION — shared lists, task comments, mentions, badges
+   (groups.php · task-comments.php · messages.php · badges.php)
+   ============================================================ */
+
+/* ---- shared lists: the bar above the board + the task modal's select ---- */
+async function loadGroups(){
+  /* never rejects: boot and handlers fire it without a catch */
+  try{
+    const bar=document.querySelector('#shared-bar');
+    if(!AUTH.authenticated){if(bar)bar.hidden=true;populateGroupSelect();return;}
+    const res=await fetch('groups.php',{credentials:'same-origin'});
+    if(res.status===401){if(bar)bar.hidden=true;return;}
+    const data=await res.json().catch(()=>({}));
+    if(!data.success)return;
+    GROUPS=data.groups||[];
+    if(sharedFilter!==null&&!GROUPS.some(g=>g.id===sharedFilter))sharedFilter=null;
+    renderSharedBar();
+    populateGroupSelect();
+  }catch(err){/* offline — the bar keeps its last known state */}
+}
+
+function renderSharedBar(){
+  const bar=document.querySelector('#shared-bar');
+  const chips=document.querySelector('#shared-chips');
+  if(!bar||!chips)return;
+  bar.hidden=!AUTH.authenticated;
+  chips.innerHTML=GROUPS.map(g=>{
+    const on=sharedFilter===g.id;
+    return `<span class="shared-chip${on?' on':''}"><button type="button" data-group-chip="${g.id}" aria-pressed="${on}">${escapeHTML(g.name)}<small>${g.members.length}</small></button><button type="button" class="chip-gear" data-group-manage="${g.id}" aria-label="Manage ${escapeHTML(g.name)}"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></button></span>`;
+  }).join('');
+}
+
+function populateGroupSelect(){
+  const field=document.querySelector('#new-task-group-field');
+  const sel=document.querySelector('#new-task-group');
+  if(!field||!sel)return;
+  field.hidden=!AUTH.authenticated;
+  if(!AUTH.authenticated)return;
+  const keep=sel.value;
+  sel.innerHTML='<option value="">Just me</option>'+GROUPS.map(g=>`<option value="${g.id}">${escapeHTML(g.name)}</option>`).join('');
+  if([...sel.options].some(o=>o.value===keep))sel.value=keep;
+}
+
+const sharedChipsEl=document.querySelector('#shared-chips');
+if(sharedChipsEl){
+  sharedChipsEl.addEventListener('click',e=>{
+    const gear=e.target.closest('[data-group-manage]');
+    if(gear){
+      const g=GROUPS.find(x=>x.id===Number(gear.dataset.groupManage));
+      if(g)openGroupManage(g);
+      return;
+    }
+    const chip=e.target.closest('[data-group-chip]');
+    if(chip){
+      const id=Number(chip.dataset.groupChip);
+      sharedFilter=sharedFilter===id?null:id;
+      renderSharedBar();
+      renderTasks();
+      const g=GROUPS.find(x=>x.id===sharedFilter);
+      showToast(g?`Board filtered to “${g.name}”`:'Showing every task');
+    }
+  });
+}
+
+const newListBtn=document.querySelector('#new-list-btn');
+if(newListBtn){
+  newListBtn.addEventListener('click',()=>{
+    const form=document.querySelector('#group-create-form');
+    const manage=document.querySelector('#group-manage');
+    if(form)form.hidden=false;
+    if(manage)manage.hidden=true;
+    const eyebrow=document.querySelector('#group-modal-eyebrow');
+    if(eyebrow)eyebrow.textContent='Shared list';
+    const title=document.querySelector('#group-modal-title');
+    if(title)title.textContent='New list';
+    const input=document.querySelector('#group-name-input');
+    if(input)input.value='';
+    openModal('#group-modal');
+    if(input)input.focus();
+  });
+}
+
+const groupCreateForm=document.querySelector('#group-create-form');
+if(groupCreateForm){
+  groupCreateForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const input=document.querySelector('#group-name-input');
+    const name=((input&&input.value)||'').trim();
+    if(!name)return;
+    try{
+      const res=await fetch('groups.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({action:'create',name})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not create the list');return;}
+      closeModals();
+      showToast(data.message||'List created');
+      await loadGroups();
+      syncBadges(true);
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+function openGroupManage(g){
+  groupManageId=g.id;
+  const form=document.querySelector('#group-create-form');
+  const manage=document.querySelector('#group-manage');
+  if(form)form.hidden=true;
+  if(manage)manage.hidden=false;
+  const eyebrow=document.querySelector('#group-modal-eyebrow');
+  if(eyebrow)eyebrow.textContent=g.mine?'Your list':'Shared list';
+  const title=document.querySelector('#group-modal-title');
+  if(title)title.textContent=g.name;
+  const hint=document.querySelector('#group-manage-hint');
+  if(hint)hint.textContent=g.mine?'You own this list — invite classmates, or disband it when the term ends.':'Members share every card on this list. Leave it any time.';
+  renderGroupMembers(g);
+  const leave=document.querySelector('#group-leave-btn');
+  if(leave)leave.hidden=g.mine;
+  const disband=document.querySelector('#group-disband-btn');
+  if(disband)disband.hidden=!g.mine;
+  const inviteForm=document.querySelector('#group-invite-form');
+  if(inviteForm)inviteForm.hidden=false;
+  const inviteInput=document.querySelector('#group-invite-input');
+  if(inviteInput)inviteInput.value='';
+  openModal('#group-modal');
+}
+
+function renderGroupMembers(g){
+  const ul=document.querySelector('#group-members');
+  if(!ul)return;
+  ul.innerHTML=g.members.map(m=>{
+    const name=m.name||m.username||'Member';
+    const initials=name.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    return `<li><span class="avatar">${escapeHTML(initials)}</span><span class="gm-body"><strong>${escapeHTML(name)}</strong>${m.username?`<small>@${escapeHTML(m.username)}</small>`:''}</span>${m.id===g.ownerId?'<span class="gm-owner">Owner</span>':''}</li>`;
+  }).join('');
+}
+
+const groupInviteForm=document.querySelector('#group-invite-form');
+if(groupInviteForm){
+  groupInviteForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const input=document.querySelector('#group-invite-input');
+    const username=((input&&input.value)||'').trim();
+    if(!username||!groupManageId)return;
+    try{
+      const res=await fetch('groups.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({action:'invite',groupId:groupManageId,username})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not invite that account');return;}
+      showToast(data.message||'Invited');
+      if(input)input.value='';
+      await loadGroups();
+      const g=GROUPS.find(x=>x.id===groupManageId);
+      if(g)renderGroupMembers(g);
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+/* leave and disband both rebuild the bar and re-pull the board, because
+   the cards on that list stop being visible the moment membership ends */
+async function groupAction(action,failLabel){
+  if(!groupManageId)return;
+  const target=groupManageId;
+  try{
+    const res=await fetch('groups.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({action,groupId:target})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){showToast(data.message||failLabel);return;}
+    closeModals();
+    showToast(data.message||'Done');
+    if(sharedFilter===target)sharedFilter=null;
+    groupManageId=null;
+    await loadGroups();
+    await loadTasksFromDatabase();
+  }catch(err){showToast('Could not reach the server');}
+}
+document.querySelector('#group-leave-btn')?.addEventListener('click',()=>groupAction('leave','Could not leave the list'));
+document.querySelector('#group-disband-btn')?.addEventListener('click',()=>groupAction('disband','Could not disband the list'));
+
+/* ---- the discussion attached to one task (task-comments.php) ---- */
+function openComments(task){
+  commentsTask=task;
+  const title=document.querySelector('#comments-title');
+  if(title)title.textContent=task.title||'Comments';
+  clearPendingCommentFile();
+  const bodyEl=document.querySelector('#comment-body');
+  if(bodyEl)bodyEl.value='';
+  const form=document.querySelector('#comment-form');
+  if(form)form.hidden=!AUTH.authenticated;
+  const list=document.querySelector('#comments-list');
+  if(list)list.innerHTML=AUTH.authenticated?'<p class="comments-empty">Loading the discussion…</p>':'<p class="comments-empty">Sign in to read and join the discussion.</p>';
+  openModal('#comments-modal');
+  if(AUTH.authenticated)loadComments();
+}
+
+async function loadComments(){
+  if(!commentsTask||!AUTH.authenticated)return;
+  const list=document.querySelector('#comments-list');
+  if(!list)return;
+  try{
+    const res=await fetch(`task-comments.php?taskId=${commentsTask.id}`,{credentials:'same-origin'});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||!data.success){list.innerHTML=`<p class="comments-empty">${escapeHTML(data.message||'Could not load the discussion.')}</p>`;return;}
+    renderComments(data.comments||[]);
+  }catch(err){list.innerHTML='<p class="comments-empty">Could not reach the server.</p>';}
+}
+
+function commentTime(at){
+  const t=new Date(String(at||'').replace(' ','T'));
+  if(isNaN(t))return '';
+  const now=new Date();
+  return t.toDateString()===now.toDateString()
+    ? t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})
+    : t.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+}
+
+function renderComments(comments){
+  const list=document.querySelector('#comments-list');
+  if(!list)return;
+  if(!comments.length){list.innerHTML='<p class="comments-empty">No comments yet — start the discussion.</p>';return;}
+  list.innerHTML=comments.map(c=>{
+    const who=(c.author&&(c.author.name||c.author.username))||'Member';
+    const initials=who.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    const body=c.body?`<p class="comment-text">${escapeHTML(c.body)}</p>`:'';
+    const attach=c.attachment?`<a class="comment-attach" href="${escapeHTML(c.attachment.url)}" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>${escapeHTML(c.attachment.name)}</a>`:'';
+    const del=c.mine?`<button type="button" class="comment-del" data-comment-del="${c.id}" aria-label="Delete comment"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button>`:'';
+    return `<div class="comment-item${c.mine?' mine':''}"><span class="avatar">${escapeHTML(initials)}</span><div class="comment-body"><p class="comment-meta"><strong>${escapeHTML(who)}</strong>${c.author&&c.author.username?`<span>@${escapeHTML(c.author.username)}</span>`:''}<time>${commentTime(c.at)}</time></p>${body}${attach}</div>${del}</div>`;
+  }).join('');
+}
+
+const commentForm=document.querySelector('#comment-form');
+if(commentForm){
+  commentForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!commentsTask||!AUTH.authenticated)return;
+    const bodyEl=document.querySelector('#comment-body');
+    const body=((bodyEl&&bodyEl.value)||'').trim();
+    let attachment=null;
+    if(pendingCommentFile){
+      attachment=await fileToAttachment(pendingCommentFile);
+      if(!attachment)return;
+    }
+    if(!body&&!attachment){showToast('Write something first');return;}
+    const submit=commentForm.querySelector('button[type="submit"]');
+    if(submit)submit.disabled=true;
+    try{
+      const res=await fetch('task-comments.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({taskId:commentsTask.id,body,attachment})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not post that comment');return;}
+      if(bodyEl)bodyEl.value='';
+      clearPendingCommentFile();
+      const task=tasks.find(t=>t.id===commentsTask.id);
+      if(task)task.comments=Number(task.comments||0)+1;
+      await loadComments();
+      syncBadges(true);
+    }catch(err){showToast('Could not reach the server');}
+    finally{if(submit)submit.disabled=false;}
+  });
+}
+
+const commentFileInput=document.querySelector('#comment-file-input');
+const commentAttachBtn=document.querySelector('#comment-attach-btn');
+if(commentAttachBtn&&commentFileInput)commentAttachBtn.addEventListener('click',()=>commentFileInput.click());
+if(commentFileInput){
+  commentFileInput.addEventListener('change',()=>{
+    const file=commentFileInput.files&&commentFileInput.files[0];
+    if(!file)return;
+    if(!/\.(png|jpe?g|gif|webp|pdf|txt|csv|md)$/i.test(file.name)){showToast('Attach an image, PDF, text or CSV file');commentFileInput.value='';return;}
+    if(file.size>5*1024*1024){showToast('Keep attachments under 5 MB');commentFileInput.value='';return;}
+    pendingCommentFile=file;
+    const chip=document.querySelector('#comment-file-chip');
+    if(chip){chip.hidden=false;chip.innerHTML=`<span>${escapeHTML(file.name)}</span><button type="button" aria-label="Remove attachment">×</button>`;}
+  });
+}
+const commentFileChip=document.querySelector('#comment-file-chip');
+if(commentFileChip)commentFileChip.addEventListener('click',()=>clearPendingCommentFile());
+function clearPendingCommentFile(){
+  pendingCommentFile=null;
+  const input=document.querySelector('#comment-file-input');
+  if(input)input.value='';
+  const chip=document.querySelector('#comment-file-chip');
+  if(chip){chip.hidden=true;chip.textContent='';}
+}
+async function fileToAttachment(file){
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let binary='';
+    const chunk=0x8000;
+    for(let i=0;i<bytes.length;i+=chunk)binary+=String.fromCharCode.apply(null,bytes.subarray(i,i+chunk));
+    return {data:btoa(binary),name:file.name};
+  }catch(err){
+    showToast('That file could not be read');
+    return null;
+  }
+}
+
+const commentsListEl=document.querySelector('#comments-list');
+if(commentsListEl){
+  commentsListEl.addEventListener('click',async e=>{
+    const del=e.target.closest('[data-comment-del]');
+    if(!del)return;
+    const id=Number(del.dataset.commentDel);
+    try{
+      const res=await fetch('task-comments.php',{method:'DELETE',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){showToast(data.message||'Could not delete that comment');return;}
+      const task=commentsTask&&tasks.find(t=>t.id===commentsTask.id);
+      if(task&&Number(task.comments)>0)task.comments=Number(task.comments)-1;
+      await loadComments();
+      showToast('Comment deleted');
+    }catch(err){showToast('Could not reach the server');}
+  });
+}
+
+/* ---- @mentions: the inbox badge, its overlay, the composer's picker ---- */
+function renderMentionBar(count){
+  const wrap=document.querySelector('#mention-wrap');
+  const n=document.querySelector('#mention-count');
+  if(!wrap)return;
+  if(!AUTH.authenticated||!count){
+    wrap.hidden=true;
+    if(n)n.textContent='0'; // never leave a stale number behind the hidden bar
+    const list=document.querySelector('#mention-list');
+    if(list)list.hidden=true;
+    return;
+  }
+  if(n)n.textContent=count;
+  wrap.hidden=false;
+}
+
+const mentionBarBtn=document.querySelector('#mention-bar');
+if(mentionBarBtn){
+  mentionBarBtn.addEventListener('click',async()=>{
+    const list=document.querySelector('#mention-list');
+    if(!list)return;
+    if(!list.hidden){list.hidden=true;return;}
+    list.innerHTML='<p class="mention-empty">Loading…</p>';
+    list.hidden=false;
+    try{
+      const res=await fetch('messages.php?mentions=1',{credentials:'same-origin'});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok||!data.success){list.innerHTML='<p class="mention-empty">Could not load your mentions.</p>';return;}
+      const items=data.mentions||[];
+      if(!items.length){list.innerHTML='<p class="mention-empty">No new mentions.</p>';renderMentionBar(0);return;}
+      list.innerHTML=items.map(m=>{
+        const who=(m.from&&(m.from.name||m.from.username))||'Someone';
+        const initials=who.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+        return `<button type="button" class="mention-item" data-mention-thread="${m.from.userId}"><span class="avatar">${escapeHTML(initials)}</span><span class="mi-body"><span class="mi-name">${escapeHTML(who)} <small>@${escapeHTML(m.from.username)}</small></span><span class="mi-text">${escapeHTML(m.body||'')}</span></span></button>`;
+      }).join('');
+    }catch(err){list.innerHTML='<p class="mention-empty">Could not reach the server.</p>';}
+  });
+}
+
+const mentionListEl=document.querySelector('#mention-list');
+if(mentionListEl){
+  mentionListEl.addEventListener('click',async e=>{
+    const item=e.target.closest('[data-mention-thread]');
+    if(!item)return;
+    mentionListEl.hidden=true;
+    await loadThread(Number(item.dataset.mentionThread));
+    loadConversations(false); // counts refresh; the thread just opened stays put
+  });
+}
+
+const chatInputEl=document.querySelector('#chat-input');
+const mentionMenuEl=document.querySelector('#mention-menu');
+let mentionQuery=null;
+if(chatInputEl&&mentionMenuEl){
+  chatInputEl.addEventListener('input',async()=>{
+    const caret=chatInputEl.selectionStart??chatInputEl.value.length;
+    const m=/@([A-Za-z0-9_]{0,20})$/.exec(chatInputEl.value.slice(0,caret));
+    if(!m){mentionMenuEl.hidden=true;mentionQuery=null;return;}
+    if(MENTION_PEOPLE===null){
+      MENTION_PEOPLE=[];
+      try{
+        const res=await fetch('messages.php?people=1',{credentials:'same-origin'});
+        const data=await res.json().catch(()=>({}));
+        if(data.success)MENTION_PEOPLE=data.people||[];
+      }catch(err){/* the picker stays closed until the directory answers */}
+    }
+    const q=m[1].toLowerCase();
+    const hits=MENTION_PEOPLE.filter(p=>p.username&&p.username.toLowerCase().includes(q)).slice(0,6);
+    if(!hits.length){mentionMenuEl.hidden=true;mentionQuery=null;return;}
+    mentionQuery={start:caret-m[1].length-1,end:caret};
+    mentionMenuEl.innerHTML=hits.map(p=>{
+      const name=p.name||p.username;
+      return `<button type="button" role="option" data-mention-user="${escapeHTML(p.username)}"><strong>${escapeHTML(p.username)}</strong><small>${escapeHTML(name)}</small></button>`;
+    }).join('');
+    mentionMenuEl.hidden=false;
+  });
+  mentionMenuEl.addEventListener('click',e=>{
+    const opt=e.target.closest('[data-mention-user]');
+    if(!opt||!mentionQuery)return;
+    const user=opt.dataset.mentionUser;
+    const v=chatInputEl.value;
+    chatInputEl.value=v.slice(0,mentionQuery.start)+'@'+user+' '+v.slice(mentionQuery.end);
+    const caret=mentionQuery.start+user.length+2;
+    mentionMenuEl.hidden=true;
+    mentionQuery=null;
+    chatInputEl.focus();
+    chatInputEl.setSelectionRange(caret,caret);
+  });
+  chatInputEl.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!mentionMenuEl.hidden){mentionMenuEl.hidden=true;mentionQuery=null;e.stopPropagation();}
+  });
+}
+
+/* one message appended in place, so sending never refetches the thread
+   (and never reloads the page) to show your own words */
+function appendChatMessage(m){
+  const bodyEl=document.querySelector('#chat-body');
+  if(!bodyEl)return;
+  const empty=bodyEl.querySelector('.chat-empty');
+  if(empty)empty.remove();
+  const t=new Date(String(m.at||'').replace(' ','T'));
+  const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const div=document.createElement('div');
+  div.className='chat-msg'+(m.mine?' mine':'');
+  div.innerHTML=`${escapeHTML(m.body||'')}<span class="chat-msg-time">${stamp}</span>`;
+  bodyEl.appendChild(div);
+  bodyEl.scrollTop=bodyEl.scrollHeight;
+}
+
+/* ---- badges: one throttled sweep claims everything already true ----
+   Never rejects — every caller fires and forgets. Server-checked keys are
+   re-derived by the endpoint itself, so a claim can only confirm reality. */
+async function syncBadges(force){
+  try{
+    const shelf=document.querySelector('#badge-shelf');
+    if(!shelf||!AUTH.authenticated)return;
+    const now=Date.now();
+    if(!force&&now-lastBadgeSync<30000)return;
+    lastBadgeSync=now;
+    const res=await fetch('badges.php',{credentials:'same-origin'});
+    if(res.status===401)return;
+    const data=await res.json().catch(()=>({}));
+    if(!data.success)return;
+    const list=data.badges||[];
+    const stats=CORE.focusStats(focusDays(),focusSessionCount(),TODAY);
+    const qualifies={
+      streak_3:stats.streak>=3,
+      streak_7:stats.streak>=7,
+      streak_30:stats.streak>=30,
+      first_task:tasks.length>0,
+      board_finished:tasks.length>0&&tasks.filter(t=>!t.groupId).every(t=>t.status==='Completed'),
+      list_shared:GROUPS.some(g=>g.mine),
+      first_review:RATED.size>0,
+      in_the_conversation:tasks.some(t=>Number(t.comments)>0)
+    };
+    const fresh=[];
+    for(const b of list){
+      if(b.earned||!qualifies[b.key])continue;
+      const body={key:b.key};
+      if(typeof b.key==='string'&&b.key.indexOf('streak_')===0)body.days=String(stats.streak);
+      try{
+        const claim=await fetch('badges.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify(body)});
+        const cd=await claim.json().catch(()=>({}));
+        if(claim.ok&&cd.success&&!cd.already){b.earned=true;fresh.push(b.label);}
+      }catch(err){/* one failed claim never blocks the shelf */}
+    }
+    BADGES=list;
+    renderBadges();
+    if(fresh.length)showToast(fresh.length===1?`Badge earned — ${fresh[0]}`:`${fresh.length} badges earned`);
+  }catch(err){/* offline: the shelf keeps its last known state */}
+}
+
+function renderBadges(){
+  const shelf=document.querySelector('#badge-shelf');
+  if(!shelf)return;
+  if(!AUTH.authenticated||!BADGES.length){shelf.hidden=true;shelf.innerHTML='';return;}
+  shelf.hidden=false;
+  shelf.innerHTML=BADGES.map(b=>{
+    const hint=b.hint?`${b.hint}${b.earned?' · earned':''}`:'Badge';
+    return `<span class="badge-chip${b.earned?' earned':''}" title="${escapeHTML(hint)}"><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg>${escapeHTML(b.label)}</span>`;
+  }).join('');
 }
 
 /* ============================================================
@@ -5782,20 +6536,18 @@ function applyBannerStyle(style){
 function applyCustomBanner(url){
   const banner=document.querySelector('#profile-banner');
   const img=document.querySelector('#profile-banner-img');
-  const removeBtn=document.querySelector('#remove-banner');
   if(!banner||!img)return;
   const safeUrl=(typeof url==='string'&&/^banner\.php\?u=\d+&v=[A-Za-z0-9._%-]+$/.test(url))?url:'';
   if(safeUrl){
     img.src=safeUrl;
     img.hidden=false;
     banner.classList.add('has-custom');
-    if(removeBtn)removeBtn.hidden=false;
   }else{
     img.removeAttribute('src');
     img.hidden=true;
     banner.classList.remove('has-custom');
-    if(removeBtn)removeBtn.hidden=true;
   }
+  syncBannerChoices();
 }
 
 const bannerChoices=document.querySelector('#banner-choices');
@@ -5814,7 +6566,6 @@ if(bannerChoices){
 /* the uploaded cover sits on top of the gradient until it is removed */
 function applyBannerImage(dataUrl){
   const banner=document.querySelector('#profile-banner');
-  const clear=document.querySelector('#banner-image-clear');
   const hint=document.querySelector('#banner-cover-hint');
   if(banner){
     if(dataUrl){
@@ -5825,10 +6576,48 @@ function applyBannerImage(dataUrl){
       delete banner.dataset.image;
     }
   }
-  if(clear)clear.hidden=!dataUrl;
   if(hint)hint.textContent=dataUrl
-    ? 'Your cover image is active — remove it to let the gradient play again.'
+    ? 'Your cover image is active — delete it to let the gradient play again.'
     : 'A JPG or PNG up to 4 MB sits on top of the gradient.';
+  syncBannerChoices();
+}
+
+/* One cover lives at a time. Resize and Delete only appear once there is
+   a cover to act on — either the base64 one or an older uploaded file. */
+function bannerInUse(){
+  const banner=document.querySelector('#profile-banner');
+  if(banner&&banner.dataset.image==='on')return true;
+  return Boolean(AUTH.profile&&AUTH.profile.banner_path);
+}
+function syncBannerChoices(){
+  const has=bannerInUse();
+  const resize=document.querySelector('#banner-resize');
+  const del=document.querySelector('#banner-delete');
+  if(resize)resize.hidden=!has;
+  if(del)del.hidden=!has;
+}
+/* where the cover currently lives, so Resize can load it back into the stage */
+function currentBannerSource(){
+  const img=document.querySelector('#profile-banner-img');
+  if(img&&img.src&&!img.hidden)return img.src;
+  const banner=document.querySelector('#profile-banner');
+  if(!banner)return '';
+  const raw=banner.style.getPropertyValue('--banner-img').trim();
+  const m=/^url\((['"]?)(.+)\1\)$/.exec(raw);
+  return m?m[2]:'';
+}
+/* The stored file is the older upload route; the base64 field is the one the
+   tri-choice writes. Clearing the file is what lets a new cover actually
+   show up — applyProfileToForm prefers banner_path when both exist. */
+async function clearStoredBannerFile(){
+  if(!(AUTH.authenticated&&AUTH.profile&&AUTH.profile.banner_path))return;
+  try{
+    const res=await fetch('../controllers/BannerController.php',{
+      method:'DELETE',credentials:'same-origin',
+      headers:csrfHeaders({'Content-Type':'application/json'}),body:'{}'
+    });
+    if(res.ok)AUTH.profile.banner_path=null;
+  }catch(err){/* the cover still saves; a leftover file is cleared next time */}
 }
 /* one-field POST, exactly like the profile photo: preview first, then save */
 function postBannerImage(value,message){
@@ -5844,7 +6633,7 @@ function postBannerImage(value,message){
     .catch(()=>showToast('Cover image set — could not reach the server'));
 }
 const bannerImageInput=document.querySelector('#banner-image-input');
-document.querySelector('#banner-image-pick')?.addEventListener('click',()=>bannerImageInput?.click());
+document.querySelector('#banner-change')?.addEventListener('click',()=>bannerImageInput?.click());
 if(bannerImageInput){
   bannerImageInput.addEventListener('change',()=>{
     const file=bannerImageInput.files[0];
@@ -5852,21 +6641,112 @@ if(bannerImageInput){
     if(!/image\/(png|jpe?g)/.test(file.type)){showToast('Please choose a JPG or PNG image');bannerImageInput.value='';return;}
     if(file.size>4*1024*1024){showToast('Cover image must be 4 MB or less');bannerImageInput.value='';return;}
     const reader=new FileReader();
-    reader.onload=()=>{
+    reader.onload=async()=>{
       const dataUrl=reader.result;
       applyBannerImage(dataUrl);
       bannerImageInput.value='';
       if(!AUTH.authenticated){showToast('Sign in to save a cover image');return;}
+      await clearStoredBannerFile();   // the base64 cover must be the one that shows
       postBannerImage(dataUrl,'Cover image updated');
     };
     reader.onerror=()=>showToast('That image could not be read');
     reader.readAsDataURL(file);
   });
 }
-document.querySelector('#banner-image-clear')?.addEventListener('click',()=>{
+
+/* ---- Delete: back to the gradient, on both storage routes ---- */
+document.querySelector('#banner-delete')?.addEventListener('click',async()=>{
   applyBannerImage(null);
-  if(!AUTH.authenticated)return;
-  postBannerImage('','Cover image removed');
+  if(!AUTH.authenticated){showToast('Cover removed');return;}
+  await clearStoredBannerFile();
+  postBannerImage('','Cover removed');
+});
+
+/* ============================================================
+   COVER RESIZE — the same drag + zoom stage the photo uses, at the
+   cover's proportions. Saving re-bakes the image and writes it through
+   the one field the tri-choice owns, so there is a single cover again.
+   ============================================================ */
+const bannerStage=document.querySelector('#banner-stage');
+const bannerZoom=document.querySelector('#banner-zoom');
+let bannerImageObj=null;
+let bannerPos={x:.5,y:.5};
+const BANNER_ASPECT=4;   // the stage and the baked cover are both 4:1
+
+function bannerStageMetrics(){
+  const natW=bannerImageObj.naturalWidth,natH=bannerImageObj.naturalHeight;
+  const aspect=Math.max(.01,natW/natH);
+  const zoom=(Number(bannerZoom.value)||100)/100;
+  /* cover-fit at zoom 1, expressed the way background-size wants it:
+     width % of the stage, height % of its height (which is width/4) */
+  const bw=Math.max(100,25*aspect)*zoom;
+  return {bw,bh:(4*bw)/aspect,zoom,aspect};
+}
+function applyBannerStagePreview(){
+  if(!bannerImageObj||!bannerStage)return;
+  const {bw,bh}=bannerStageMetrics();
+  bannerStage.style.backgroundImage=`url(${bannerImageObj.src})`;
+  bannerStage.style.backgroundSize=`${bw}% ${bh}%`;
+  bannerStage.style.backgroundPosition=`${bannerPos.x*100}% ${bannerPos.y*100}%`;
+}
+function bakeBanner(){
+  const W=1600,H=400;
+  const canvas=document.createElement('canvas');
+  canvas.width=W;canvas.height=H;
+  const ctx=canvas.getContext('2d');
+  const {zoom}=bannerStageMetrics();
+  const scale=Math.max(W/bannerImageObj.naturalWidth,H/bannerImageObj.naturalHeight)*zoom;
+  const w=bannerImageObj.naturalWidth*scale,h=bannerImageObj.naturalHeight*scale;
+  ctx.drawImage(bannerImageObj,(W-w)*bannerPos.x,(H-h)*bannerPos.y,w,h);
+  return canvas.toDataURL('image/jpeg',.86);
+}
+
+document.querySelector('#banner-resize')?.addEventListener('click',()=>{
+  const src=currentBannerSource();
+  if(!src){showToast('There is no cover to reposition yet');return;}
+  const img=new Image();
+  img.onload=()=>{
+    bannerImageObj=img;
+    bannerPos={x:.5,y:.5};
+    if(bannerZoom)bannerZoom.value='100';
+    applyBannerStagePreview();
+    openModal('#banner-modal');
+  };
+  img.onerror=()=>showToast('That cover could not be loaded');
+  img.src=src;
+});
+
+if(bannerStage){
+  let drag=null;
+  bannerStage.addEventListener('pointerdown',e=>{
+    if(!bannerImageObj)return;
+    bannerStage.setPointerCapture(e.pointerId);
+    drag={x:e.clientX,y:e.clientY,px:bannerPos.x,py:bannerPos.y};
+  });
+  bannerStage.addEventListener('pointermove',e=>{
+    if(!drag||!bannerImageObj)return;
+    const r=bannerStage.getBoundingClientRect();
+    const {bw,bh}=bannerStageMetrics();
+    const slackX=(bw/100)*r.width-r.width;
+    const slackY=(bh/100)*r.height-r.height;
+    const clamp=v=>Math.max(0,Math.min(1,v));
+    if(slackX>1)bannerPos.x=clamp(drag.px-(e.clientX-drag.x)/slackX);
+    if(slackY>1)bannerPos.y=clamp(drag.py-(e.clientY-drag.y)/slackY);
+    applyBannerStagePreview();
+  });
+  ['pointerup','pointercancel'].forEach(ev=>bannerStage.addEventListener(ev,()=>{drag=null;}));
+}
+bannerZoom?.addEventListener('input',applyBannerStagePreview);
+
+document.querySelector('#banner-apply')?.addEventListener('click',async()=>{
+  if(!bannerImageObj)return;
+  let baked;
+  try{baked=bakeBanner();}catch(err){showToast('Could not crop that cover');return;}
+  applyBannerImage(baked);
+  closeModals();
+  if(!AUTH.authenticated){showToast('Cover repositioned');return;}
+  await clearStoredBannerFile();
+  postBannerImage(baked,'Cover repositioned');
 });
 
 /* ============================================================

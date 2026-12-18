@@ -34,7 +34,9 @@ const check = (name, ok, detail = '') => {
 const jar = { cookie: '' };
 
 async function send(method, path, opts = {}) {
-  const headers = Object.assign({ accept: '*/*' }, opts.headers || {});
+  // Plain bytes only — see the note in smoke.js: Node's fetch can assert on
+  // a gzipped close-delimited response from the dev server and abort the run.
+  const headers = Object.assign({ accept: '*/*', 'accept-encoding': 'identity' }, opts.headers || {});
   if (jar.cookie) headers.cookie = jar.cookie;
   if (opts.form) headers['content-type'] = 'application/x-www-form-urlencoded';
   if (opts.json) headers['content-type'] = 'application/json';

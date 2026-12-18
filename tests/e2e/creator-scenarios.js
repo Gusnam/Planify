@@ -68,7 +68,9 @@ function form(fields) {
    member) can hold parallel sessions without clobbering each other. */
 async function request(method, route, opts = {}) {
   const jar = opts.jar || { cookie: '', csrf: '' };
-  const headers = Object.assign({ accept: '*/*' }, opts.headers || {});
+  // Plain bytes only — see the note in smoke.js: Node's fetch can assert on
+  // a gzipped close-delimited response from the dev server and abort the run.
+  const headers = Object.assign({ accept: '*/*', 'accept-encoding': 'identity' }, opts.headers || {});
   if (jar.cookie) headers.cookie = jar.cookie;
   if (method !== 'GET' && jar.csrf && !headers['x-csrf-token']) {
     headers['x-csrf-token'] = jar.csrf;

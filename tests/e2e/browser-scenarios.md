@@ -640,3 +640,81 @@ Static battery after the change: full npm test chain green (88 unit +
 41 smoke + 19 rate-limit + 70 + 14 = 232 checks, 0 failures), invariants
 `integ01` clean and `login_attempts` = 0, php -l / node --check ALL OK,
 CSS braces balanced, git diff --check clean.
+
+# Part 12 - collaboration shell, honest numbers and the booking page (scenarios 155–162, browser UI)
+
+## U. The collaboration surfaces (155)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 155 | Shared lists, comments, mentions and badges live in the shell | sidebar shared lists open `#group-modal` (`#group-create-form` with an 80-char name, `#group-manage` carrying `#group-members`, the `#group-invite-form` by username, `#group-leave-btn` and `#group-disband-btn`), and picking a list filters the board to its cards; the task menu's Comments item (`data-tm="comments"`, `data-tm-comments` count) opens `#comments-modal` → `#comments-list` plus `#comment-form` (`#comment-body` accepts @username, `#comment-attach-btn` → `#comment-file-input` for images/pdf/text with a chip preview) and posts without a reload; the create-task modal carries the hidden `#new-task-group-field` / `#new-task-group` shared-list select that appears once a list exists; `#page-messages` wears `#mention-wrap` → `#mention-bar` / `#mention-count` (unread pill, cleared by opening the thread) and `#mention-menu` autocompletes real usernames and never yourself, while sending appends to `#chat-thread` with no page refresh; insights wears `#badge-shelf` — the eight-badge catalogue claims against `badges.php` and a server-checked badge refuses a self-reported claim; guests are 401 on groups / task-comments / badges / messages APIs and the collab chrome never appears for them; console stays at its allowed logs only; smoke grew to 108 checks across shared lists, comments with attachments, badges, mentions and sign-out |
+
+## V. The dashboard tells the truth (156)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 156 | The dashboard shows only numbers it can count | the static demo values are gone: `12 / 18` + `↑ 18% this week` with the `YK/SA/+2` avatar stack became `0 / 0` + `#completed-note` "From your board", `14.5 hrs` became `0.0`, `82%` became `0`, `4 upcoming` / `Next in 45 min` became `0` / `Nothing booked yet` — all refilled at boot from the signed-in board (live read after the battery: `2 / 8`, productivity `25`, focus `0.0`); the hardcoded date strip (MON 10–FRI 14) and the fake timeline events were emptied in the markup and are now painted by `renderDashboardAgenda()` — five real days from today, and `renderDashboardTimeline()` shows the selected day's real meetings plus non-completed deadlines or the honest empty state (`Nothing scheduled on Saturday 19 December — This day is free` with an Add-a-task CTA that opens `#task-modal` pre-filled with that day); Insights renders with empty history and no `NaN`; the focus localStorage keys are versioned to `.v2` (`planify.focus.mins.v2`, `planify.focus.days.v2`, `planify.focus.sessions.v2`) so a stale demo seed under the old keys can never resurrect 14.5 hrs — bases are 0, `FOCUS_DAYS_SEED=[]`, and `CORE.focusStats` copes with no history at all; the share card reads the same real numbers |
+
+## W. Sidebar, calendar and the booking page (157–159)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 157 | The sidebar scrolls instead of clipping | `.sidebar{overflow-y:auto;overscroll-behavior:contain}` with `.sidebar>*{flex:none}` — on a short viewport the nav scrolls inside itself: no clipped entries, no page-level scroll jump chasing the sidebar |
+| 158 | Completed tasks leave the calendar | every task-event builder filters `t.status!=='Completed'` — `buildCalendar`, `renderAgenda`, `renderWeek`, `buildICS` and `dayHasEvents`; verified with a task due 2026-12-19: its chip sits in the month grid and day cell, then `taskApi('update', …status:'completed')` removes it from the grid, the day cell, the agenda (`Nothing scheduled`) and `buildICS()` reports `icsHasTask:false` |
+| 159 | Book A Meeting is a real marketplace | the page is renamed to `Book A Meeting` (`#page-booking[data-title]`, its h1, the nav label, the palette entry and the feature h3); the chips `data-chip=all / instant / approval` filter the real published offers — `loadOffers()` feeds `renderProviders(filteredProviders())`, verified counts 5 / 4 / 1; `#provider-search` narrows the grid (a matching term leaves 1 card, a miss shows the "No offers match" state); three distinct empty states: a guest sees "Sign in to see who's bookable", a signed-in account with nothing published sees "Nothing published yet", and offers filtered out by chip or search see "No offers match"; booking end-to-end works — a provider's DB availability renders Friday slots 14:00–17:00, confirming writes `appointments_id 26` (service 7, student 3, `2026-12-18 14:00:00`, confirmed) and the bookings list goes 3 → 4; the share card shows `#share-link-text` |
+
+## X. Availability, the landing links and the photo/banner controls (160–162)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 160 | Availability edits persist and the booking link is yours | changing a day's hours survives a reload (provider row 176 came back 10:30–17:45); the "Add time slot" modal really saves — `create_availability` / `update_availability` keyed by weekday (row 177 = dow 6, 13:00–15:00); availability is keyed by the provider's **user** id, not the offer id: `providersFromOffers()` carries `providerId`, `loadProviderAvailability(selectedProvider.providerId)` fetches it, and a guest or missing id resets `providerAvailability=[]` and re-renders so the summary never sticks on "Checking…"; `bookingHandle()` / `bookingUrl()` render `planify.ma/<handle>` in the share card with the copy button gated on sign-in |
+| 161 | The landing sends people to the auth pages | the guest intro nav reads Features / Preview / **Log in** (`login.php`) / **Sign up** (`register.php`); `data-enter-app` is gone from the nav while the hero CTAs keep theirs; signed in, both auth links compute to `display:none` through the auth-visibility CSS — verified in the DOM: both links present but hidden, and no `[data-enter-app]` anywhere in the nav |
+| 162 | Photo and banner: change, resize, delete | one `.tri-choice` row (Change / Resize / Delete) per asset; Resize and Delete only render when `currentAvatarUrl()` / `currentBannerSource()` say there is something to resize or delete; the avatar crop saves into `users.avatar` server-side and Delete clears it; the banner bake is 1600×400 (4:1) with resize-stage math `100% 200%` for the 2:1 crop, Save writes the base64 `banner` (8499 chars) after `clearStoredBannerFile()` (DELETE on `BannerController`) so a stale `banner_path` can never shadow it, and Delete clears the DB row so the gradient returns; the old controls (`#banner-image-pick`, `#banner-image-clear`, `#upload-banner`, `#remove-banner`, `#banner-input`) are absent from the DOM; CSS gained `.tri-choice` and `.banner-stage` (braces 1779/1779) |
+
+## Results - 2026-12-18 (collaboration shell, honest dashboard, booking, auth links, photo/banner)
+
+**8/8 pass** (155–162), verified in Chrome through the DevTools protocol
+after deleting both service-worker caches (`planify-v1-pages`,
+`planify-v1-static`) and reloading with `ignoreCache`. The console on the
+clean reload carried only the allowed pre-existing logs
+(`PROFILE.JS IS RUNNING!`, `Logged-in user:`) — zero errors and warnings.
+The live dashboard read `2 / 8` completed with productivity `25`, focus
+`0.0`, appointments `0 — Nothing booked yet`, the agenda strip held five
+real days and its timeline said `Nothing scheduled on Saturday 19
+December`; the booking grid held 5 provider cards under the
+all/instant/approval chips with the h1 and `data-title` both reading
+`Book A Meeting` and the share link at `planify.ma/smoketester`; the
+landing links were present but `display:none` while signed in. 157 was
+verified at a 390 px viewport, 158 by flipping a real task to completed
+and watching the chip vanish everywhere including `buildICS()`, and 162
+by the full avatar set → resize → delete and banner change → resize →
+save → delete round-trips.
+
+Static battery after the change: full npm test chain green (88 unit +
+108 smoke + 19 rate-limit + 70 scenarios + 14 creator = **299 checks, 0
+failures**), `invariants.php` reports `integ01` banned=0 / tasks=0 /
+seeded_tasks=0 and `login_attempts` = 0, `clean-smoke-badges.php` ran
+(4 smoke badge rows removed, 3 left for other accounts), php -l /
+node --check ALL OK, CSS braces 1779/1779, `git diff --check` clean.
+
+Two gotchas found on the way:
+
+1. **Node's fetch died on the big gzipped asset.** Once `planify.js`
+   grew past these edits, its gzip body (88,666 bytes on the wire; the
+   pre-edit file was 78,004) started tripping an assertion inside Node's
+   bundled HTTP client (`assert(!this.paused)` when a `Connection: close`
+   socket ends while the body parser is draining) — the bytes on the wire
+   were complete and valid (gunzip → exact file size, Chrome unaffected),
+   but the uncaught assertion killed the e2e process mid-run. Identity
+   encoding passes 10/10, gzip fails 10/10, so all four e2e fetch helpers
+   (smoke, rate-limit, scenarios100, creator-scenarios) now send
+   `accept-encoding: identity`. Browsers and production keep the gzip
+   path; no test ever pinned an encoding header.
+2. **The creator passwords are not the member password.**
+   `creator-scenarios.js` wants `PLANIFY_CREATOR_GUSNAM_PASSWORD`,
+   `PLANIFY_CREATOR_M3_PASSWORD`, `PLANIFY_CREATOR_PARAMOS_PASSWORD`,
+   `PLANIFY_TEST_MEMBER_USERNAME` (scenariotester), `PLANIFY_TEST_MEMBER_PASSWORD`
+   and `PLANIFY_PHP`; the three creators hold distinct credentials, not
+   `Testpass1!` — the values live in commit `1e9ec01`'s scenario header
+   (deliberately removed from HEAD) and were re-verified against the
+   stored hashes before this run.
