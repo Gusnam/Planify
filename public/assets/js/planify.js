@@ -4533,35 +4533,45 @@ if(quietEnabledEl)quietEnabledEl.addEventListener('change',()=>{
   if(quietOn)showToast(`Quiet hours now ${quietStart}–${quietEnd}`);
 }));
 
-/* ---------- Flip digits (split-flap clock) ----------
+/* ---------- Smooth vertical rolling clock digits ----------
    Both clocks render through renderFlip(): the readable value lives in the
-   .sr-only span, the visible value in aria-hidden flap digits that swing
-   over one another the way a station board does. */
+   .sr-only span, while each visible digit glides smoothly on the compositor
+   (transform + opacity via WAAPI) with direction awareness and clean
+   interruption on rapid duration switches. */
 /* one shared media query: flipDigitTo and the hourglass pump read it every
    frame, so never let matchMedia re-evaluate on the hot path */
 const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
 const flipReduced=()=>REDUCED_MQ.matches;
 const flipClocks=new WeakMap();
-function flipDigitTo(d,next){
+function cancelDigitAnims(d){
+  if(d.animCurr){try{d.animCurr.cancel();}catch{}d.animCurr=null;}
+  if(d.animPrev){try{d.animPrev.cancel();}catch{}d.animPrev=null;}
+}
+function flipDigitTo(d,next,dir,delay){
   if(d.v===next)return;
   const prev=d.v;
   d.v=next;
-  clearTimeout(d.timer);
-  if(flipReduced()||d.run){
-    /* motion off (or mid-swing): swap straight to the new value */
-    d.top.textContent=next;d.bot.textContent=next;
-    d.el.classList.remove('flipping');d.run=false;return;
+  cancelDigitAnims(d);
+  d.curr.textContent=next;
+  if(flipReduced()||!prev||typeof d.curr.animate!=='function'){
+    d.prev.textContent='';
+    d.prev.style.opacity='0';
+    return;
   }
-  d.top.textContent=next;  /* the new top sits under the leaf… */
-  d.lt.textContent=prev;   /* …the leaf still shows the old top */
-  d.lb.textContent=next;   /* and swings the new bottom into place */
-  d.run=true;
-  d.el.classList.add('flipping');
-  d.timer=setTimeout(()=>{
-    d.bot.textContent=next;
-    d.el.classList.remove('flipping');
-    d.run=false;
-  },340);
+  d.prev.textContent=prev;
+  const outY=dir>0?'-68%':'68%';
+  const inY=dir>0?'68%':'-68%';
+  const opts={duration:280,delay:delay||0,easing:'cubic-bezier(0.22, 1, 0.36, 1)',fill:'backwards'};
+  d.animPrev=d.prev.animate([
+    {transform:'translateY(0%) scale(1)',opacity:1},
+    {transform:`translateY(${outY}) scale(0.92)`,opacity:0}
+  ],opts);
+  d.animCurr=d.curr.animate([
+    {transform:`translateY(${inY}) scale(0.92)`,opacity:0},
+    {transform:'translateY(0%) scale(1)',opacity:1}
+  ],opts);
+  const done=()=>{d.prev.textContent='';d.animPrev=null;d.animCurr=null;};
+  d.animCurr.onfinish=done;
 }
 function renderFlip(el,text){
   if(!el)return;
@@ -4570,9 +4580,9 @@ function renderFlip(el,text){
   let st=flipClocks.get(el);
   const fresh=!st||st.len!==text.length;
   if(fresh){
-    if(st)st.digits.forEach(d=>d&&clearTimeout(d.timer));
+    if(st)st.digits.forEach(d=>d&&cancelDigitAnims(d));
     box.innerHTML='';
-    st={len:text.length,digits:[]};
+    st={len:text.length,text:'',digits:[]};
     for(const ch of text){
       if(ch===':'){
         const c=document.createElement('span');
@@ -4581,21 +4591,31 @@ function renderFlip(el,text){
       }else{
         const d=document.createElement('span');
         d.className='flip-digit';
-        d.innerHTML='<span class="fd-row fd-top"><i></i></span><span class="fd-row fd-bot"><i></i></span><span class="fd-leaf fd-leaf-top"><i></i></span><span class="fd-leaf fd-leaf-bot"><i></i></span>';
+        d.innerHTML='<span class="fd-slot fd-curr"></span><span class="fd-slot fd-prev" aria-hidden="true"></span>';
         box.appendChild(d);
-        st.digits.push({el:d,v:'',run:false,timer:null,
-          top:d.querySelector('.fd-top i'),bot:d.querySelector('.fd-bot i'),
-          lt:d.querySelector('.fd-leaf-top i'),lb:d.querySelector('.fd-leaf-bot i')});
+        st.digits.push({el:d,v:'',animCurr:null,animPrev:null,
+          curr:d.querySelector('.fd-curr'),prev:d.querySelector('.fd-prev')});
       }
     }
     flipClocks.set(el,st);
   }
+  const prevNum=parseInt(String(st.text||'').replace(/\D/g,''),10);
+  const nextNum=parseInt(String(text||'').replace(/\D/g,''),10);
+  const dir=(!isNaN(prevNum)&&!isNaN(nextNum)&&nextNum<prevNum)?-1:1;
+  let changedIdx=0;
   for(let i=0;i<text.length;i++){
     const d=st.digits[i];
     if(!d)continue;
-    if(fresh){d.v=text[i];d.top.textContent=text[i];d.bot.textContent=text[i];}
-    else flipDigitTo(d,text[i]);
+    if(fresh){
+      d.v=text[i];
+      d.curr.textContent=text[i];
+      d.prev.textContent='';
+    }else if(d.v!==text[i]){
+      flipDigitTo(d,text[i],dir,changedIdx*24);
+      changedIdx++;
+    }
   }
+  st.text=text;
   const sr=el.querySelector('[data-flip-text]');
   if(sr)sr.textContent=text;
 }
@@ -4694,7 +4714,7 @@ function pumpHourglass(){
     }
     /* write only what changed — no getPropertyValue round-trips per frame */
     const sm=hgSmooth.toFixed(4);
-    const sr=timerMode==='focus'&&hgSmooth>0.002&&hgSmooth<0.998?'1':'0';
+    const sr=(timerRunning&&timerMode==='focus'&&timerLeft>0&&hgSmooth>0.001)?'1':'0';
     /* the bottom chamber starts empty and takes exactly what the top lost */
     const fill=(1-hgSmooth).toFixed(4);
     if(hgSmSet!==sm){hgEl.style.setProperty('--hg-sm',sm);hgSmSet=sm;}
@@ -4898,10 +4918,23 @@ function completeZen(){
     showToast(pending.message,pending.undo);
   },1700);
 }
+const ZEN_HOLD_MS=1500;
+let zenHoldRaf=0,zenHoldStart=0,zenHoldHintTimer=0;
+
 function resetLeaveButton(){
+  cancelAnimationFrame(zenHoldRaf);
+  zenHoldRaf=0;
+  zenHoldStart=0;
+  clearTimeout(zenHoldHintTimer);
+  zen.confirmLeave=false;
   const btn=document.querySelector('#zen-leave');
-  btn.classList.remove('danger');
-  btn.textContent='Leave focus mode';
+  const fill=btn&&btn.querySelector('.zen-leave-fill');
+  const lbl=btn&&btn.querySelector('.zen-leave-label');
+  const hint=document.querySelector('#zen-leave-hint');
+  if(btn)btn.classList.remove('holding','nudge','danger');
+  if(fill)fill.style.transform='scaleX(0)';
+  if(lbl)lbl.textContent='Hold to leave focus mode';
+  if(hint){hint.textContent='';hint.classList.remove('show');}
 }
 function leaveZenNow(){
   const task=zen.task;
@@ -4919,23 +4952,98 @@ function closeZen(){
   clearInterval(zen.tick);zen.tick=null;
   clearTimeout(zen.welcomeTimer);
   clearTimeout(zen.confirmTimer);
+  resetLeaveButton();
   zen.active=false;zen.phase='idle';zen.confirmLeave=false;zen.pendingToast=null;
   document.querySelector('#zen-overlay').hidden=true;
   document.body.classList.remove('zen-on');
 }
 document.querySelector('#zen-begin').addEventListener('click',showZenStage);
-document.querySelector('#zen-leave').addEventListener('click',()=>{
-  if(!zen.active)return;
-  if(!zen.confirmLeave){
+(function initZenHoldToLeave(){
+  const btn=document.querySelector('#zen-leave');
+  if(!btn)return;
+  const fill=btn.querySelector('.zen-leave-fill');
+  const lbl=btn.querySelector('.zen-leave-label');
+  const hint=document.querySelector('#zen-leave-hint');
+
+  const tick=now=>{
+    if(!zen.active||!zenHoldStart)return;
+    const p=Math.min(1,(now-zenHoldStart)/ZEN_HOLD_MS);
+    if(fill)fill.style.transform=`scaleX(${p})`;
+    if(p>=1){
+      zenHoldRaf=0;
+      zenHoldStart=0;
+      leaveZenNow();
+      return;
+    }
+    zenHoldRaf=requestAnimationFrame(tick);
+  };
+
+  const begin=()=>{
+    if(!zen.active||zen.phase!=='countdown'||zenHoldStart)return;
+    clearTimeout(zenHoldHintTimer);
+    zenHoldStart=performance.now();
     zen.confirmLeave=true;
-    const btn=document.querySelector('#zen-leave');
-    btn.classList.add('danger');
-    btn.textContent='Click again to confirm — task marked In progress';
-    zen.confirmTimer=setTimeout(()=>{zen.confirmLeave=false;resetLeaveButton();},4000);
-    return;
-  }
-  leaveZenNow();
-});
+    btn.classList.remove('nudge');
+    btn.classList.add('holding');
+    if(lbl)lbl.textContent='Keep holding to leave…';
+    if(hint){
+      hint.textContent=zen.task?'Releasing cancels — finishing marks task In progress':'Keep holding to exit focus mode';
+      hint.classList.add('show');
+    }
+    zenHoldRaf=requestAnimationFrame(tick);
+  };
+
+  const abort=(showNudge)=>{
+    if(!zenHoldStart)return;
+    const heldMs=performance.now()-zenHoldStart;
+    cancelAnimationFrame(zenHoldRaf);
+    zenHoldRaf=0;
+    zenHoldStart=0;
+    zen.confirmLeave=false;
+    btn.classList.remove('holding');
+    if(fill)fill.style.transform='scaleX(0)';
+    if(lbl)lbl.textContent='Hold to leave focus mode';
+    if(showNudge&&heldMs<ZEN_HOLD_MS&&zen.active){
+      btn.classList.add('nudge');
+      if(hint){
+        hint.textContent=zen.task
+          ?'Hold the button down to exit — task will be marked In progress'
+          :'Hold the button down to exit focus mode';
+        hint.classList.add('show');
+      }
+      clearTimeout(zenHoldHintTimer);
+      zenHoldHintTimer=setTimeout(()=>{
+        btn.classList.remove('nudge');
+        if(hint){hint.textContent='';hint.classList.remove('show');}
+      },2800);
+    }else if(hint){
+      hint.textContent='';
+      hint.classList.remove('show');
+    }
+  };
+
+  btn.addEventListener('pointerdown',e=>{
+    if(e.button!==undefined&&e.button!==0)return;
+    e.preventDefault();
+    btn.focus();
+    try{btn.setPointerCapture(e.pointerId);}catch{}
+    begin();
+  });
+  btn.addEventListener('pointerup',()=>abort(true));
+  btn.addEventListener('pointercancel',()=>abort(false));
+  btn.addEventListener('lostpointercapture',()=>abort(false));
+  btn.addEventListener('keydown',e=>{
+    if((e.key===' '||e.key==='Enter')&&!e.repeat){
+      e.preventDefault();
+      begin();
+    }
+  });
+  btn.addEventListener('keyup',e=>{
+    if(e.key===' '||e.key==='Enter')abort(true);
+  });
+  btn.addEventListener('blur',()=>abort(false));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)abort(false);});
+})();
 /* test seam: the suites drive the flow without waiting on wall-clock time */
 window.__zen={
   start:(mins,taskId)=>{const task=taskId?tasks.find(t=>t.id===taskId)||null:null;startZen(mins||25,task,true);},

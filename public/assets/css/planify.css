@@ -2049,11 +2049,34 @@ body.zen-on{overflow:hidden}
   display:block;height:100%;width:0;border-radius:99px;
   background:var(--green);transition:width .25s cubic-bezier(.4,0,.2,1);
 }
-.zen-leave{margin-top:4px}
-.zen-leave.danger{
-  color:var(--red);border-color:color-mix(in srgb,var(--red),transparent 55%);
+.zen-leave{
+  position:relative;overflow:hidden;margin-top:4px;min-width:214px;
+  justify-content:center;user-select:none;-webkit-user-select:none;touch-action:none;
+  transition:border-color .16s ease,color .16s ease,transform .14s ease,box-shadow .16s ease;
+}
+.zen-leave:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.zen-leave-fill{
+  position:absolute;inset:0;z-index:0;
+  background:var(--red);opacity:.92;
+  transform:scaleX(0);transform-origin:left center;
+  pointer-events:none;will-change:transform;
+}
+.zen-leave-label{position:relative;z-index:1;transition:color .16s ease}
+.zen-leave.holding{
+  border-color:var(--red);color:#fff;transform:scale(.98);
+  box-shadow:0 4px 16px color-mix(in srgb,var(--red),transparent 72%);
+}
+.zen-leave.holding .zen-leave-label{color:#fff}
+.zen-leave.nudge{
+  color:var(--red);border-color:color-mix(in srgb,var(--red),transparent 52%);
   background:color-mix(in srgb,var(--red-2),transparent 25%);
 }
+.zen-leave-hint{
+  margin:-6px 0 0;min-height:1.3em;
+  color:var(--red);font-size:.74rem;font-weight:600;
+  opacity:0;transition:opacity .18s ease;
+}
+.zen-leave-hint.show{opacity:1}
 .zen-check{
   display:grid;place-items:center;width:64px;height:64px;border-radius:50%;
   background:var(--green);color:var(--on-acc);animation:zenIn .3s ease;
@@ -3964,82 +3987,72 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 /* the bars grow only for people who allow motion */
 @media(prefers-reduced-motion:reduce){.traffic-bar{animation:none}}
 
-/* ---------- Flip-digit clocks (split-flap) ----------
-   The readable value stays in .sr-only; these are the visible flaps. */
-.flip-digits{display:inline-flex;gap:.06em;align-items:center}
-.flip-colon{display:flex;align-items:center;justify-content:center;width:.32em;height:1em}
+/* ---------- Focus & Zen clocks (smooth vertical digit roll) ----------
+   The readable value stays in .sr-only; each visible digit sits inside a
+   softly edge-masked slot so outgoing and incoming numerals glide cleanly
+   on the compositor without ghosting, seams, or opaque patches over glass. */
+.flip-digits{display:inline-flex;gap:.02em;align-items:center}
+.flip-colon{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:.32em;height:1.18em;line-height:1;transform:translateY(-.04em);
+}
 .flip-digit{
-  position:relative;display:inline-block;
-  width:.6em;height:1em;line-height:1;
-  perspective:8em;
-  font-variant-numeric:tabular-nums;
+  position:relative;display:inline-flex;align-items:center;justify-content:center;
+  min-width:.64em;height:1.18em;line-height:1;
+  overflow:hidden;font-variant-numeric:tabular-nums;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 13%,#000 87%,transparent 100%);
+  mask-image:linear-gradient(to bottom,transparent 0%,#000 13%,#000 87%,transparent 100%);
 }
-.flip-digit::after{ /* the board's centre seam */
-  content:'';position:absolute;left:0;right:0;top:50%;height:1px;z-index:2;
-  background:color-mix(in srgb,var(--ink),transparent 86%);pointer-events:none;
+.fd-slot{
+  position:absolute;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  will-change:transform,opacity;
 }
-.fd-row,.fd-leaf{position:absolute;left:0;width:100%;height:50%;overflow:hidden;backface-visibility:hidden}
-.fd-row i,.fd-leaf i{
-  position:absolute;left:0;width:100%;height:200%;
-  font-style:normal;display:flex;align-items:center;justify-content:center;
-}
-.fd-top,.fd-leaf-top{top:0}
-.fd-top i,.fd-leaf-top i{top:0}
-.fd-bot,.fd-leaf-bot{bottom:0}
-.fd-bot i,.fd-leaf-bot i{top:-100%}
-.fd-leaf{opacity:0;pointer-events:none;will-change:transform}
-.fd-leaf-top{transform-origin:bottom center}
-.fd-leaf-bot{transform-origin:top center}
-.flip-digit.flipping .fd-leaf-top{opacity:1;animation:fdLeafTop .16s cubic-bezier(.55,0,.85,.5) forwards}
-.flip-digit.flipping .fd-leaf-bot{opacity:1;animation:fdLeafBot .16s cubic-bezier(.15,.5,.45,1) .16s both}
-/* one continuous fall: gravity speeds the top half up, the landing eases the
-   bottom half down at the matching speed, so the halves never jerk apart */
-@keyframes fdLeafTop{from{transform:rotateX(0deg)}to{transform:rotateX(-90deg)}}
-@keyframes fdLeafBot{from{transform:rotateX(90deg)}to{transform:rotateX(0deg)}}
+.fd-prev{pointer-events:none;opacity:0}
 
 /* ---------- Hourglass (every theme) ----------
-   An 8-bit hourglass: full-width end caps, stepped glass walls drawn as
-   one stroke (miter joins, so every corner stays a pixel corner) and a
-   checker-dithered grain. --hg-sm (0..1, rAF-eased) drops the top surface
-   through the fixed drain clip while --hg-fill (1-hg-sm) grows the pile
-   in the bottom chamber up from the floor as a scaled mound, so focus
-   sand only ever moves top-to-bottom; --hg-sr lights the falling stream
-   only while sand is actually moving, and four staggered 2x2 grains ride
-   the neck so the stream reads as sand, not a bar. A break rests the glass full at the
-   top (the chronometer's sand is not its business). Every colour rides
-   --ink / --acc / --card, so all seven versions and every accent (and
-   the egg's gold) fit without a single override. */
-.timer-hourglass{display:block}
-.timer-hourglass svg{display:block;width:42px;height:68px}
-.hg-outline{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
+   A refined curved-glass hourglass matching Planify's editorial palette:
+   smooth Bezier bulbs, subtle translucent glass tint and specular sheen,
+   accent sand draining smoothly top-to-bottom via --hg-sm / --hg-fill, and
+   a continuous falling stream with animated micro-grains all the way from
+   the neck to the lower floor whenever a focus block is running. */
+.timer-hourglass{display:flex;align-items:center;justify-content:center;flex:none}
+.timer-hourglass svg{display:block;width:40px;height:62px;overflow:visible}
+.hg-glass-fill{fill:color-mix(in srgb,var(--ink),transparent 96%)}
+.hg-outline{
+  fill:none;stroke:color-mix(in srgb,var(--ink),transparent 18%);
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+}
+.hg-sheen{
+  fill:none;stroke:color-mix(in srgb,var(--card,#fff),transparent 35%);
+  stroke-width:1.6;stroke-linecap:round;opacity:.75;pointer-events:none;
+}
 .hg-bar{fill:var(--ink)}
-.hg-sand-top,.hg-sand-bot{fill:url(#hg-dither)}
-.hg-dith-on{fill:var(--acc)}
+.hg-sand-stop-a{stop-color:var(--acc);stop-opacity:.92}
+.hg-sand-stop-b{stop-color:color-mix(in srgb,var(--acc),var(--ink) 18%);stop-opacity:1}
+.hg-sand-top,.hg-sand-bot{fill:url(#hg-sand-grad)}
 #hg-top-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(var(--hg-sm,1))}
 #hg-bot-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scale(var(--hg-fill,0))}
-.hg-stream-line{fill:var(--acc);opacity:var(--hg-sr,0)}
-.timer-hourglass.is-flowing .hg-stream-line{animation:hgFlow .7s ease-in-out infinite}
-@keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.35}}
-/* the falling grains: four 2x2 pixels ride the neck in sequence, so the
-   stream reads as sand in motion; only a running focus block animates
-   them (the pill and the pile carry the rest of the story) */
-.hg-grain{fill:var(--acc);opacity:0}
-.timer-hourglass.is-flowing .hg-grain{animation:hgGrain .72s linear infinite}
-.timer-hourglass.is-flowing .hg-grain:nth-child(2){animation-delay:.18s}
-.timer-hourglass.is-flowing .hg-grain:nth-child(3){animation-delay:.36s}
-.timer-hourglass.is-flowing .hg-grain:nth-child(4){animation-delay:.54s}
+.hg-stream-line{fill:var(--acc);opacity:0;transition:opacity .22s ease}
+.timer-hourglass.is-flowing .hg-stream-line{opacity:.78;animation:hgFlow .85s ease-in-out infinite}
+@keyframes hgFlow{0%,100%{opacity:.85}50%{opacity:.45}}
+.hg-grain{fill:var(--acc);opacity:0;will-change:transform,opacity}
+.timer-hourglass.is-flowing .hg-grain{animation:hgGrain .92s linear infinite}
+.timer-hourglass.is-flowing .hg-grain:nth-child(2){animation-delay:.23s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(3){animation-delay:.46s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(4){animation-delay:.69s}
 @keyframes hgGrain{
   0%{transform:translateY(0);opacity:0}
-  14%{opacity:1}
-  92%{opacity:1}
-  100%{transform:translateY(7px);opacity:0}
+  12%{opacity:1}
+  88%{opacity:.95}
+  100%{transform:translateY(24px);opacity:0}
 }
 html.egg-found .timer-hourglass{--acc:#C9962B} /* the egg's gold, scoped to the timer */
 html.egg-found .timer-hourglass svg{filter:drop-shadow(0 0 5px rgba(201,150,43,.55))}
 
 /* motion off and paper on — the same bargain the rest of the app makes */
 @media(prefers-reduced-motion:reduce){
-  .flip-digit.flipping .fd-leaf-top,.flip-digit.flipping .fd-leaf-bot{animation:none;opacity:0}
+  .flip-digit .fd-prev{display:none}
   .timer-hourglass.is-flowing .hg-stream-line{animation:none}
   .timer-hourglass.is-flowing .hg-grain{animation:none} /* base opacity 0 keeps them hidden */
 }

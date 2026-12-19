@@ -508,54 +508,41 @@ try {
             <div class="timer-body">
               <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
               <div class="timer-hourglass" aria-hidden="true">
-                <svg viewBox="0 0 40 64" focusable="false">
+                <svg viewBox="0 0 44 68" focusable="false">
                   <defs>
-                    <!-- the glass interior: stepped pixel walls, drawn as one
-                         path that is both the stroke and the clip, so sand
-                         can never paint over the outline -->
                     <clipPath id="hg-inner" clipPathUnits="userSpaceOnUse">
-                      <path d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
+                      <path d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
                     </clipPath>
-                    <!-- the drain line: --hg-sm drops the top surface from
-                         y=10 (full) to y=36 (empty), bottom edge pinned -->
                     <clipPath id="hg-drain" clipPathUnits="userSpaceOnUse">
-                      <rect id="hg-top-reveal" x="0" y="10" width="40" height="26"/>
+                      <rect id="hg-top-reveal" x="0" y="11" width="44" height="23"/>
                     </clipPath>
-                    <!-- the fill line: --hg-fill scales the pile's own
-                         stepped silhouette up from the floor centre, so the
-                         bottom chamber starts empty and grows as a mound
-                         (clip, never a transform on the sand itself — the
-                         dither must stay pixel-crisp at every size) -->
                     <clipPath id="hg-bot-fill" clipPathUnits="userSpaceOnUse">
-                      <path id="hg-bot-reveal" d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
+                      <path id="hg-bot-reveal" d="M22 39 C26 45 31 51 35 56 V60 H9 V56 C13 51 18 45 22 39 Z"/>
                     </clipPath>
-                    <!-- 2x2 checker: the dither every grain of sand is cut
-                         from, kept static while the drain clip moves -->
-                    <pattern id="hg-dither" width="4" height="4" patternUnits="userSpaceOnUse">
-                      <rect class="hg-dith-on" x="0" y="0" width="2" height="2"/>
-                      <rect class="hg-dith-on" x="2" y="2" width="2" height="2"/>
-                    </pattern>
+                    <linearGradient id="hg-sand-grad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" class="hg-sand-stop-a"/>
+                      <stop offset="100%" class="hg-sand-stop-b"/>
+                    </linearGradient>
                   </defs>
                   <g class="hg-glass">
+                    <path class="hg-glass-fill" d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
                     <g clip-path="url(#hg-inner)">
-                      <path class="hg-sand-top" clip-path="url(#hg-drain)"
-                            d="M7 10 H33 V20 H29 V26 H26 V31 H24 V34 H21 L20 36 L19 34 H16 V31 H14 V26 H11 V20 H7 Z"/>
-                      <rect class="hg-stream-line" x="19" y="34" width="2" height="7"/>
-                      <!-- four grains ride the neck while focus runs: the
-                           stream reads as falling sand, not a solid bar -->
+                      <path class="hg-sand-top" clip-path="url(#hg-drain)" d="M8 11 H36 V34 H8 Z"/>
+                      <rect class="hg-stream-line" x="21.1" y="33.5" width="1.8" height="26.5" rx="0.9"/>
                       <g class="hg-grains">
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.2"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.1"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.2"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.1"/>
                       </g>
-                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)"
-                            d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
+                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)" d="M8 38 H36 V61 H8 Z"/>
                     </g>
-                    <path class="hg-outline" d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
+                    <path class="hg-sheen" d="M13 12 V17 C13 22 17 25.5 19.5 29"/>
+                    <path class="hg-sheen" d="M13 55 V51 C13 46.5 16.5 43 19 40"/>
+                    <path class="hg-outline" d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
                   </g>
-                  <rect class="hg-bar" x="0" y="0" width="40" height="6"/>
-                  <rect class="hg-bar" x="0" y="58" width="40" height="6"/>
+                  <rect class="hg-bar" x="4" y="3" width="36" height="5" rx="2.5"/>
+                  <rect class="hg-bar" x="4" y="60" width="36" height="5" rx="2.5"/>
                 </svg>
               </div>
               <div class="timer-side">
@@ -1034,7 +1021,8 @@ try {
       <div class="zen-clock tabular" id="zen-clock" role="timer" aria-label="Focus time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
       <div class="zen-bar"><i id="zen-bar-fill"></i></div>
       <p class="zen-sub" id="zen-hint">Stay with it until the timer runs out.</p>
-      <button class="secondary-button zen-leave" id="zen-leave" type="button">Leave focus mode</button>
+      <button class="secondary-button zen-leave" id="zen-leave" type="button" aria-label="Hold to leave focus mode"><span class="zen-leave-fill" aria-hidden="true"></span><span class="zen-leave-label">Hold to leave focus mode</span></button>
+      <p class="zen-leave-hint" id="zen-leave-hint" aria-live="polite"></p>
     </div>
     <div class="zen-done" id="zen-done" hidden>
       <span class="zen-check"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span>
