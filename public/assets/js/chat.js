@@ -515,6 +515,9 @@
         updateGlobalUnreadBadge();
       } else {
         updateGlobalUnreadBadge(typeof payload.totalUnread === 'number' ? payload.totalUnread : undefined);
+        if (typeof payload.mentions === 'number' && app() && typeof app().renderMentionBar === 'function') {
+          app().renderMentionBar(payload.mentions);
+        }
         triggerIncomingNotification(payload, previewText);
       }
     }
@@ -655,6 +658,7 @@
     clearPendingAttachment();
     closeChatMenu();
     closeEmojiPopover();
+    closeMentionMenu();
 
     const layout = document.querySelector('#chat-layout');
     if (layout) layout.classList.add('chat-open');
@@ -754,6 +758,9 @@
     const uid = Number(targetUserId);
     if (!uid) return;
 
+    if (!state.booted) {
+      await boot();
+    }
     if (app()) app().navigateToMessages();
     const { ok, data } = await apiPostJson({
       action: 'start',
@@ -1070,6 +1077,7 @@
     state.sendingIds.add(clientMsgId);
 
     emitTypingStop();
+    closeMentionMenu();
 
     if (!retryMsg) {
       if (input) {
@@ -1189,6 +1197,11 @@
     const btn = document.querySelector('#chat-emoji-btn');
     if (pop) pop.hidden = true;
     if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeMentionMenu() {
+    const menu = document.querySelector('#mention-menu');
+    if (menu) menu.hidden = true;
   }
 
   function syncFilterTabs() {
@@ -1332,6 +1345,7 @@
     // Mobile back button
     document.querySelector('#chat-back-btn')?.addEventListener('click', () => {
       emitTypingStop();
+    closeMentionMenu();
       const layout = document.querySelector('#chat-layout');
       if (layout) layout.classList.remove('chat-open');
       document.querySelector('#page-messages')?.classList.remove('chat-thread-open');
@@ -1657,6 +1671,7 @@
       if ((performance.now() - lastEnterSubmitAt) < 150 && /^[\r\n]+$/.test(chatInput.value)) {
         chatInput.value = '';
         emitTypingStop();
+    closeMentionMenu();
         return;
       }
       if (chatInput.value.trim()) emitTypingStart();
@@ -1716,4 +1731,8 @@
       conversationCount: state.conversations.length
     })
   };
+
+  if (auth().authenticated) {
+    boot();
+  }
 })();

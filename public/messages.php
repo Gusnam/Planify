@@ -79,6 +79,7 @@ try {
         if (!chatMentionsTableExists($cnx)) {
             chatRespond(200, ['success' => true, 'mentions' => []]);
         }
+        $notDeletedSql = chatSchemaReady($cnx) ? 'AND msg.deleted_for_everyone_at IS NULL' : '';
         $stmt = $cnx->prepare(
             "SELECT msg.id, msg.sender_id, msg.body, msg.Date_created_Message,
                     u.username, u.first_name, u.last_name, u.avatar
@@ -87,7 +88,7 @@ try {
              JOIN users u ON u.id = msg.sender_id
              WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
                AND msg.recipient_id = ?
-               AND msg.deleted_for_everyone_at IS NULL
+               {$notDeletedSql}
              ORDER BY msg.Date_created_Message DESC, msg.id DESC
              LIMIT 100"
         );

@@ -122,8 +122,6 @@ async function hydrateProfileForm() {
 
 // planify.js resolves the session first — only signed-in visitors have
 // a profile to hydrate, and guests must not trigger a 401.
-// planify.js resolves the session first — only signed-in visitors have
-// a profile to hydrate, and guests must not trigger a 401.
 function waitForSessionAuth() {
     return new Promise((resolve) => {
         if (document.documentElement.dataset.session === 'ready') {

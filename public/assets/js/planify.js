@@ -466,6 +466,7 @@ function openPage(name){
   if(name==='calendar')firstRun.step('calendar');
   if(name==='dashboard')countUpMetrics();
   if(name==='creator')loadTraffic();
+  if(name==='messages')loadConversations();
   document.querySelector('#sidebar').classList.remove('open');
   document.querySelector('#mobile-overlay').classList.remove('show');
   window.scrollTo({top:0,behavior:'smooth'});
@@ -3819,7 +3820,8 @@ document.querySelector('[data-settings-panel="notifications"]').addEventListener
   const row=e.target.closest('.notif-row');
   if(!row)return;
   const key=PREF_NAME_KEYS[row.querySelector('input[type="checkbox"]').name];
-  if(key)saveEmailPrefs({[key]:e.target.checked});
+  if(!key)return;
+  saveEmailPrefs({[key]:e.target.checked});
   showToast(`${row.querySelector('strong').textContent} ${e.target.checked?'on':'off'}`);
 });
 
@@ -6136,15 +6138,14 @@ if(chatInputEl&&mentionMenuEl){
     const m=/@([A-Za-z0-9_]{0,20})$/.exec(chatInputEl.value.slice(0,caret));
     if(!m){mentionMenuEl.hidden=true;mentionQuery=null;return;}
     if(MENTION_PEOPLE===null){
-      MENTION_PEOPLE=[];
       try{
         const res=await fetch('messages.php?people=1',{credentials:'same-origin'});
         const data=await res.json().catch(()=>({}));
-        if(data.success)MENTION_PEOPLE=data.people||[];
-      }catch(err){/* the picker stays closed until the directory answers */}
+        if(res.ok&&data.success)MENTION_PEOPLE=data.people||[];
+      }catch(err){/* retry on next @ input */}
     }
     const q=m[1].toLowerCase();
-    const hits=MENTION_PEOPLE.filter(p=>p.username&&p.username.toLowerCase().includes(q)).slice(0,6);
+    const hits=(MENTION_PEOPLE||[]).filter(p=>p.username&&p.username.toLowerCase().includes(q)).slice(0,6);
     if(!hits.length){mentionMenuEl.hidden=true;mentionQuery=null;return;}
     mentionQuery={start:caret-m[1].length-1,end:caret};
     mentionMenuEl.innerHTML=hits.map(p=>{
@@ -6164,26 +6165,17 @@ if(chatInputEl&&mentionMenuEl){
     mentionQuery=null;
     chatInputEl.focus();
     chatInputEl.setSelectionRange(caret,caret);
+    chatInputEl.dispatchEvent(new Event('input',{bubbles:true}));
   });
   chatInputEl.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!mentionMenuEl.hidden){mentionMenuEl.hidden=true;mentionQuery=null;e.stopPropagation();}
   });
-}
-
-/* one message appended in place, so sending never refetches the thread
-   (and never reloads the page) to show your own words */
-function appendChatMessage(m){
-  const bodyEl=document.querySelector('#chat-body');
-  if(!bodyEl)return;
-  const empty=bodyEl.querySelector('.chat-empty');
-  if(empty)empty.remove();
-  const t=new Date(String(m.at||'').replace(' ','T'));
-  const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-  const div=document.createElement('div');
-  div.className='chat-msg'+(m.mine?' mine':'');
-  div.innerHTML=`${escapeHTML(m.body||'')}<span class="chat-msg-time">${stamp}</span>`;
-  bodyEl.appendChild(div);
-  bodyEl.scrollTop=bodyEl.scrollHeight;
+  document.addEventListener('click',e=>{
+    if(!mentionMenuEl.hidden&&!e.target.closest('#mention-menu')&&e.target!==chatInputEl){
+      mentionMenuEl.hidden=true;
+      mentionQuery=null;
+    }
+  });
 }
 
 /* ---- badges: one throttled sweep claims everything already true ----
@@ -6570,8 +6562,6 @@ function applyCustomBanner(url,isAnimated=false){
   const banner=document.querySelector('#profile-banner');
   const img=document.querySelector('#profile-banner-img');
   const still=document.querySelector('#profile-banner-still');
-  const uploadBtn=document.querySelector('#upload-banner');
-  const removeBtn=document.querySelector('#remove-banner');
   if(!banner||!img)return;
   const safeUrl=(typeof url==='string'&&/^banner\.php\?u=\d+&v=[A-Za-z0-9._%-]+$/.test(url))?url:'';
   const inferredAnimated=Boolean(isAnimated)||/\.gif($|&)/i.test(safeUrl);
@@ -6582,8 +6572,6 @@ function applyCustomBanner(url,isAnimated=false){
     img.src=safeUrl;
     img.hidden=false;
     banner.classList.add('has-custom');
-    if(uploadBtn)uploadBtn.textContent='Replace banner';
-    if(removeBtn)removeBtn.hidden=false;
     if(img.complete&&img.naturalWidth)syncProfileBannerMotion();
   }else{
     profileBannerAnimated=false;
@@ -6593,8 +6581,6 @@ function applyCustomBanner(url,isAnimated=false){
     img.hidden=true;
     if(still)still.hidden=true;
     banner.classList.remove('has-custom');
-    if(uploadBtn)uploadBtn.textContent='Upload custom banner';
-    if(removeBtn)removeBtn.hidden=true;
     syncProfileBannerMotion();
   }
   syncBannerChoices();
@@ -6607,8 +6593,8 @@ if(bannerChoices){
     if(!b)return;
     applyBannerStyle(b.dataset.banner);
     const banner=document.querySelector('#profile-banner');
-    if(banner&&banner.classList.contains('has-custom')){
-      showToast('Theme selected — click "Remove custom banner" to return to built-in themes');
+    if(banner&&(banner.classList.contains('has-custom')||banner.dataset.image==='on')){
+      showToast('Theme selected — click "Delete" to return to built-in themes');
     }
   });
 }
@@ -6686,13 +6672,21 @@ function postBannerImage(value,message){
    initCustomBannerUpload validates and previews (below), so a picked
    cover is checked against the server's real limits before anything
    is written. Resize further down keeps the crop stage for repositioning. */
-document.querySelector('#banner-change')?.addEventListener('click',()=>document.querySelector('#banner-input')?.click());
+document.querySelector('#banner-change')?.addEventListener('click',()=>{
+  if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
+  document.querySelector('#banner-input')?.click();
+});
 
 /* ---- Delete: back to the gradient, on both storage routes ---- */
 document.querySelector('#banner-delete')?.addEventListener('click',async()=>{
+  applyCustomBanner(null,false);
   applyBannerImage(null);
   if(!AUTH.authenticated){showToast('Cover removed');return;}
   await clearStoredBannerFile();
+  if(AUTH.profile){
+    AUTH.profile.banner_path=null;
+    AUTH.profile.banner_animated=false;
+  }
   postBannerImage('','Cover removed');
 });
 
@@ -6847,15 +6841,12 @@ if(dbToggle&&dbMessageInput){
 renderDashBanner();
 (function initCustomBannerUpload(){
   const modal=document.querySelector('#banner-modal');
-  const uploadBtn=document.querySelector('#upload-banner');
-  const removeBtn=document.querySelector('#remove-banner');
   const input=document.querySelector('#banner-input');
   const previewImg=document.querySelector('#banner-preview-img');
   const previewStill=document.querySelector('#banner-preview-still');
   const previewMotionBtn=document.querySelector('#banner-preview-motion-toggle');
   const previewMeta=document.querySelector('#banner-preview-meta');
   const applyBtn=document.querySelector('#banner-apply');
-  // #upload-banner / #remove-banner are optional — the tri-choice row owns the verbs
   if(!input||!previewImg||!applyBtn)return;
 
   let pendingFile=null;
@@ -6908,13 +6899,6 @@ renderDashBanner();
     new MutationObserver(()=>{
       if(modal.hidden&&pendingFile&&!busy)clearPending();
     }).observe(modal,{attributes:true,attributeFilter:['hidden']});
-  }
-
-  if(uploadBtn){
-    uploadBtn.addEventListener('click',()=>{
-      if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
-      input.click();
-    });
   }
 
   input.addEventListener('change',async()=>{
@@ -7029,40 +7013,6 @@ renderDashBanner();
       applyBtn.textContent='Save banner';
     }
   });
-
-  if(removeBtn){
-    removeBtn.addEventListener('click',async()=>{
-      if(busy)return;
-      if(!AUTH.authenticated){showToast('Sign in to manage your banner');return;}
-      const ok=await holdToConfirm({
-        title:'Remove custom banner?',
-        message:'Your uploaded banner image will be deleted and your profile will return to your selected built-in theme.',
-        confirmLabel:'Hold to remove'
-      });
-      if(!ok)return;
-      busy=true;
-      removeBtn.disabled=true;
-      try{
-        const res=await fetch('../controllers/BannerController.php',{method:'DELETE',credentials:'same-origin',headers:csrfHeaders()});
-        const data=await res.json().catch(()=>({}));
-        if(!res.ok||!data.success){
-          showToast(data.message||'Could not remove custom banner');
-          return;
-        }
-        if(AUTH.profile){
-          AUTH.profile.banner_path=null;
-          AUTH.profile.banner_animated=false;
-        }
-        applyCustomBanner(null,false);
-        showToast(data.message||'Custom banner removed');
-      }catch(err){
-        showToast('Could not reach the server');
-      }finally{
-        busy=false;
-        removeBtn.disabled=false;
-      }
-    });
-  }
 })();
 
 /* ============================================================

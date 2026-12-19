@@ -2855,7 +2855,9 @@ html[data-density="compact"] .pp-banner{margin:-15px -16px 16px}
   #page-messages.chat-thread-open,
   #page-messages:has(.chat-layout.chat-open){padding-top:10px;padding-bottom:10px}
   #page-messages.chat-thread-open .chat-page-heading,
-  #page-messages:has(.chat-layout.chat-open) .chat-page-heading{display:none}
+  #page-messages.chat-thread-open .mention-wrap,
+  #page-messages:has(.chat-layout.chat-open) .chat-page-heading,
+  #page-messages:has(.chat-layout.chat-open) .mention-wrap{display:none}
   .chat-layout{grid-template-columns:1fr;height:calc(100dvh - 195px);min-height:420px;max-height:none;gap:0}
   .chat-layout.chat-open{margin-top:0;height:calc(100dvh - 86px);min-height:360px}
   .chat-layout:not(.chat-open) .chat-thread{display:none}

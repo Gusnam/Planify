@@ -1022,6 +1022,7 @@ function chatSendMessage(
     $mutedAt = $mStmt->fetchColumn();
     $recipientMuted = ($mutedAt !== null && $mutedAt !== false);
     $recipientTotalUnread = chatTotalUnreadCount($cnx, $toUserId);
+    $recipientMentions = chatUnreadMentionCount($cnx, $toUserId);
 
     // Real-time fan-out to recipient's devices AND sender's other devices
     chatDispatchEvent('message:new', [$toUserId], [
@@ -1030,6 +1031,7 @@ function chatSendMessage(
         'sender' => $senderPublic,
         'muted' => $recipientMuted,
         'totalUnread' => $recipientTotalUnread,
+        'mentions' => $recipientMentions,
     ]);
     chatDispatchEvent('message:new', [$userId], [
         'conversationId' => $conversationId,
