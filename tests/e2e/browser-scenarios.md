@@ -762,3 +762,31 @@ Battery after the merge: **299/299** main chain (88 unit + 108 smoke +
 45 PHP = 371 checks, 0 failures**; `invariants.php` integ01 clean,
 `login_attempts` = 0; `php -l` all changed files OK, `node --check`
 OK, CSS braces 1785/1785, `git diff --check` clean.
+
+## Z. Lag, layout and the sidebar collapse (165)
+
+| # | Scenario | Expected |
+|---|----------|----------|
+| 165 | The app boots quiet and the rail folds | **Lag:** the five render-blocking Google Fonts stylesheets in `index.php` / `login.php` / `register.php` / `verify.php` became one combined `css2` request (9 families, verified 200 with every `@font-face`), and the three `planify.css` `@import`s were merged to the identical URL so standalone pages pay one serial trip instead of three; `checkSessionStatus()` is memoised, so the guest check at the top and the auth bootstrap at the bottom share one probe (9 boot requests: session at 663 ms, then data loads staggered 37-439 ms apart through a serial queue instead of ~12 same-tick fetches each queueing ~1.3 s behind the single-threaded `php -S`); `openPage` looks its chrome elements up before any class write and page switches land with `behavior:'instant'` instead of animating under `html{scroll-behavior:smooth}` - ForcedReflow **553 ms -> 166 ms** over a five-hop session, CLS 0.00, console down to exactly the two allowed logs (one `Logged-in user`, was two). **Layout:** a sweep of every `.page` at 1710/820/580/500 px reports zero document overflow and zero elements past the viewport (the only inner scroller is the calendar `month-grid` at `min-width:700`, by design; `.pp-banner-layer` excluded as the intentional drift layer); `.pp-grid>*{min-width:0}` + `.field-hint{overflow-wrap:anywhere}` pin the settings right rail - `#banner-upload-hint` wraps at 170 px / 5 lines inside its rail with `right=1620 < innerWidth=1710`. **Collapse:** `#sidebar-collapse` sits in the new `.sidebar-head` beside the brand and flips `html[data-sidebar]` between `expanded` and `collapsed`, persisted in `localStorage` and applied by the head script before first paint (no jump on reload, verified across `ignoreCache` reloads); desktop rail 260 -> 84 px with `.main{margin-left}` following, labels visually-hidden (not removed, so links keep their accessible names) with a native `title` tooltip per nav item, `aria-expanded`/`aria-label`/`title` all re-synced on toggle, nav hover translate and the promo card suppressed, `.user-mini` re-gridded to avatar+button and its 196 px menu re-anchored to `left:0` so it opens into the page instead of off-screen; at <=820 px the button is `display:none` and the hamburger drawer is untouched (opens at 260 px with the overlay, closes on nav, `main` margin stays 0) - and the collapsed state stays inert down there. Reduced-motion and print both strip the new transitions.
+
+## Results - 2026-12-19 (lag, layout, collapse)
+
+**165 verified in Chrome** after an `ignoreCache` reload: 1 font CSS
+request, 9 boot requests staggered serially, one session log, forced
+reflow 166 ms over 5 page hops, collapse/expand round-trip measured
+(260 -> 84 px, `aria-expanded` flips, `planify.sidebar` persisted,
+state restored before paint on reload), drawer + hamburger untouched at
+580 px, zero overflow at every breakpoint, `#banner-upload-hint` wraps
+inside its rail.
+
+Battery: **299/299** main chain (88 unit + 108 smoke + 19 rate-limit +
+70 scenarios + 14 creator) **+ 27 oauth-banners e2e + 45 PHP = 371
+checks, 0 failures**. Note: the PHP suite's first run failed 12 checks
+on stale rows left in the disposable `planify_unit_tmp` ("account
+already exists" / "Account not found"); recreating it fresh (base
+`database/planify.sql` + `migrate.php --apply`, all ADOPTED) restored
+45/45 - front-end changes were not implicated. Invariants: `login_attempts`
+= 0 rows, `integ01` banned=0 / seeded_tasks=0 / tasks=0. `node --check`
+OK, `php -l` on all changed PHP OK, CSS braces 1818/1818,
+`git diff --check` clean, console carries only `PROFILE.JS IS RUNNING!`
+and `Logged-in user:`.
