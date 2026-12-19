@@ -341,7 +341,15 @@ if(navigator.onLine===false) showConnectionLost();
 
 /* Gusnam put he's touch here */
 /* check session status on page load — if the user is logged in, the server returns their name and email, otherwise it returns a guest identity */
+/* One session probe per page: the guest-identity check at the top of the
+   file and the auth bootstrap at the bottom both need the answer, and a
+   second round trip on boot just queues behind the others (plus logs
+   "Logged-in user" twice). The first call owns the fetch; a failed probe
+   (null) clears the memo so an explicit later retry still works. */
+let sessionStatusPromise=null;
 async function checkSessionStatus() {
+    if(sessionStatusPromise)return sessionStatusPromise;
+    sessionStatusPromise=(async()=>{
     try {
         const response = await fetch('session-status.php', {
             credentials: 'same-origin'
@@ -367,7 +375,12 @@ async function checkSessionStatus() {
     } catch (error) {
         console.error('Could not check session:', error);
         return null;
+    }finally{
+        /* a null answer means "retry next time" — see the note above */
+        sessionStatusPromise.then(d=>{if(!d)sessionStatusPromise=null;});
     }
+    })();
+    return sessionStatusPromise;
 }
 
 /* the same generated identity drives the greeting, the sidebar card and the profile form */
@@ -461,14 +474,24 @@ function showToast(message,undo){
 }
 
 function openPage(name){
+  /* look the chrome elements up before any class write: after the toggles
+     below, a querySelector would run against a dirty tree and force the
+     style recalc synchronously (the trace pinned 553 ms of forced reflow
+     to this function across a navigation session) */
+  const sidebar=document.querySelector('#sidebar');
+  const overlay=document.querySelector('#mobile-overlay');
   pages.forEach(page=>page.classList.toggle('active',page.id===`page-${name}`));
   navItems.forEach(item=>item.classList.toggle('active',item.dataset.page===name));
   if(name==='calendar')firstRun.step('calendar');
   if(name==='dashboard')countUpMetrics();
   if(name==='creator')loadTraffic();
-  document.querySelector('#sidebar').classList.remove('open');
-  document.querySelector('#mobile-overlay').classList.remove('show');
-  window.scrollTo({top:0,behavior:'smooth'});
+  if(sidebar)sidebar.classList.remove('open');
+  if(overlay)overlay.classList.remove('show');
+  /* land on top immediately: the global scroll-behavior:smooth would
+     animate the jump, and every frame of that animation re-reads layout
+     while the page classes are settling (the trace's forced reflow) —
+     a page switch should feel like a switch, not a glide */
+  window.scrollTo({top:0,behavior:'instant'});
 }
 
 function route(){
@@ -3652,19 +3675,34 @@ checkSessionStatus().then(state=>{
     applyUserIdentity();
     syncUserMenu();
     syncRoleUI();
-    loadProfile();
-    loadBannerCapabilities();
-    loadOAuthLinks();
-    loadOffers();
-    loadBookings();
-    renderShareCard(); // the share card carries this account's own handle
-    loadConversations();
-    loadTasksFromDatabase().catch(error => {
+    /* Boot data loads run through a small serial queue instead of all at
+       once. They used to fire ~12 requests in the same tick, which on a
+       single-threaded PHP dev server meant every one of them queued
+       behind the others (~1.3 s each) and the first paint fought the
+       queue for CPU. One at a time, the board's data still lands first
+       and the rest trickle in warm (~40 ms each) without stampeding. */
+    const bootQueue=[];
+    let bootRunning=false;
+    const runNextBoot=()=>{
+      const job=bootQueue.shift();
+      if(!job){bootRunning=false;return;}
+      bootRunning=true;
+      Promise.resolve().then(job).catch(()=>{/* a failed side-load must not stop the queue */}).then(runNextBoot);
+    };
+    const enqueueBoot=fn=>{bootQueue.push(fn);if(!bootRunning)runNextBoot();};
+    enqueueBoot(()=>loadTasksFromDatabase().catch(error => {
       console.error('Task loading failed:', error);
       showToast('Could not load your tasks. Please refresh.');
-    }).then(()=>loadGroups()).then(()=>syncBadges(true));
-    loadAvailability();
-    if(AUTH.permissions&&AUTH.permissions.moderate)loadModeration();
+    }).then(()=>loadGroups()).then(()=>syncBadges(true)));
+    enqueueBoot(()=>loadProfile());
+    enqueueBoot(()=>loadBookings());
+    enqueueBoot(()=>loadOffers());
+    enqueueBoot(()=>loadConversations());
+    enqueueBoot(()=>loadAvailability());
+    enqueueBoot(()=>loadBannerCapabilities());
+    enqueueBoot(()=>loadOAuthLinks());
+    enqueueBoot(()=>renderShareCard()); // the share card carries this account's own handle
+    if(AUTH.permissions&&AUTH.permissions.moderate)enqueueBoot(()=>loadModeration());
   }else{
     document.documentElement.dataset.auth='guest';
     document.documentElement.dataset.role='guest';
@@ -4912,6 +4950,35 @@ window.__zen={
 
 document.querySelector('#menu-button').addEventListener('click',()=>{document.querySelector('#sidebar').classList.add('open');document.querySelector('#mobile-overlay').classList.add('show')});
 document.querySelector('#mobile-overlay').addEventListener('click',()=>{document.querySelector('#sidebar').classList.remove('open');document.querySelector('#mobile-overlay').classList.remove('show')});
+/* ---------- Sidebar collapse (desktop rail) ----------
+   The button flips html[data-sidebar] between expanded and collapsed; the
+   state is persisted and applied before first paint by the head script,
+   so the rail never jumps on reload. While collapsed the labels stay in
+   the DOM (visually hidden) so the links keep their accessible names,
+   and each gets a native title tooltip for mouse users. */
+(function(){
+  const toggle=document.querySelector('#sidebar-collapse');
+  if(!toggle)return;
+  const sync=()=>{
+    const collapsed=document.documentElement.dataset.sidebar==='collapsed';
+    toggle.setAttribute('aria-expanded',String(!collapsed));
+    const label=collapsed?'Expand sidebar':'Collapse sidebar';
+    toggle.setAttribute('aria-label',label);
+    toggle.title=label;
+    document.querySelectorAll('#sidebar .nav-item').forEach(item=>{
+      const text=item.querySelector('span:not(.nav-count)');
+      if(collapsed&&text)item.title=text.textContent.trim();
+      else item.removeAttribute('title');
+    });
+  };
+  toggle.addEventListener('click',()=>{
+    const next=document.documentElement.dataset.sidebar==='collapsed'?'expanded':'collapsed';
+    document.documentElement.dataset.sidebar=next;
+    try{localStorage.setItem('planify.sidebar',next);}catch(e){/* private mode */}
+    sync();
+  });
+  sync();
+})();
 /* ---------- Keyboard shortcuts + command palette ---------- */
 const paletteEl=document.querySelector('#command-palette');
 const paletteInput=document.querySelector('#palette-input');

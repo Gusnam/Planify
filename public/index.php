@@ -64,9 +64,7 @@ try {
        cache instead of fetching again. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;family=Manrope:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;family=Syne:wght@600;700;800&amp;family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap">
   <link rel="stylesheet" href="assets/css/planify.css">
   <script src="assets/js/holidays.js"></script>
   <script nonce="<?= htmlspecialchars($cspNonce, ENT_QUOTES, 'UTF-8') ?>">
@@ -79,6 +77,8 @@ try {
     d.dataset.accent=localStorage.getItem('planify.accent.'+(d.dataset.theme==='dark'?'dark':'light'))||localStorage.getItem('planify.accent')||'green';
     d.dataset.density=localStorage.getItem('planify.density')||'comfortable';
     d.dataset.textsize=localStorage.getItem('planify.textsize')||'default';
+    /* sidebar rail state before first paint (expanded is the default) */
+    d.dataset.sidebar=localStorage.getItem('planify.sidebar')==='collapsed'?'collapsed':'expanded';
     /* design version (paper / glass / sage / fluenta / noir / blueprint / citrus) before first paint */
     var v=localStorage.getItem('planify.version');
     d.dataset.version=(v==='glassy'||v==='aiadmin'||v==='fluenta'||v==='noir'||v==='blueprint'||v==='citrus')?v:'original';
@@ -369,10 +369,16 @@ try {
 
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#dashboard" aria-label="Planify home">
-        <span class="brand-mark"><i></i><i></i><i></i></span>
-        <strong>Planify</strong>
-      </a>
+      <div class="sidebar-head">
+        <a class="brand" href="#dashboard" aria-label="Planify home">
+          <span class="brand-mark"><i></i><i></i><i></i></span>
+          <strong>Planify</strong>
+        </a>
+        <!-- collapse: shrinks the rail to icons and gives the page the full
+             width back; state lives in html[data-sidebar] (set from
+             localStorage before first paint) so there is no jump on load -->
+        <button type="button" class="sidebar-collapse" id="sidebar-collapse" aria-expanded="true" aria-controls="sidebar" aria-label="Collapse sidebar" title="Collapse sidebar"><svg class="ico" aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+      </div>
 
       <nav aria-label="Main navigation">
         <p class="nav-label">Workspace</p>
