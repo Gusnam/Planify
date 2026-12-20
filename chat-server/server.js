@@ -487,14 +487,13 @@ io.on('connection', socket => {
     }
 
     const now = Date.now();
+    const key = `${socket.id}:${conversationId}`;
     const prev = lastTypingEmit.get(conversationId) || 0;
-    if (now - prev < 1200) {
-      // Refresh expiry timer without spamming peers
-      const existing = activeTyping.get(`${socket.id}:${conversationId}`);
-      if (existing) {
-        clearTimeout(existing.timer);
-        existing.timer = setTimeout(() => clearTypingEntry(`${socket.id}:${conversationId}`, io), 4500);
-      }
+    const existing = activeTyping.get(key);
+    if (existing && now - prev < 1200) {
+      // Refresh expiry timer without spamming peers while already active
+      clearTimeout(existing.timer);
+      existing.timer = setTimeout(() => clearTypingEntry(key, io), 4500);
       if (typeof ack === 'function') ack({ ok: true, throttled: true });
       return;
     }
@@ -506,8 +505,6 @@ io.on('connection', socket => {
       return;
     }
 
-    const key = `${socket.id}:${conversationId}`;
-    const existing = activeTyping.get(key);
     if (existing) clearTimeout(existing.timer);
 
     const timer = setTimeout(() => clearTypingEntry(key, io), 4500);
@@ -526,6 +523,7 @@ io.on('connection', socket => {
   socket.on('typing:stop', (data, ack) => {
     const conversationId = Number(data && data.conversationId);
     if (Number.isInteger(conversationId) && conversationId > 0) {
+      lastTypingEmit.delete(conversationId);
       clearTypingEntry(`${socket.id}:${conversationId}`, io);
     }
     if (typeof ack === 'function') ack({ ok: true });
