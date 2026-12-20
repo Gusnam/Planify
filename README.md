@@ -5,8 +5,12 @@
   <p>Paper-warm, keyboard-first workspace for tasks, appointments, calendars and deep focus.<br/>
   A dependency-free full-stack application — real interactions, real data flow, no frameworks.</p>
 
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=dark&amp;theme=neutral&amp;font=fira-code"><img alt="Branches" src="https://www.shieldcn.dev/github/branches/Gusnam/Planify-Task-Appointment-Management-System.svg?variant=ghost&amp;mode=light&amp;theme=neutral&amp;font=fira-code"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=dark&amp;font=fira-code"><img alt="Contributors" src="https://www.shieldcn.dev/github/contributors/Gusnam/Planify-Task-Appointment-Management-System.svg?theme=emerald&amp;mode=light&amp;font=fira-code"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/branches/Gusnam/Planify.svg?variant=ghost&amp;mode=dark&amp;theme=neutral&amp;font=fira-code"><img alt="Branches" src="https://www.shieldcn.dev/github/branches/Gusnam/Planify.svg?variant=ghost&amp;mode=light&amp;theme=neutral&amp;font=fira-code"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/contributors/Gusnam/Planify.svg?theme=emerald&amp;mode=dark&amp;font=fira-code"><img alt="Contributors" src="https://www.shieldcn.dev/github/contributors/Gusnam/Planify.svg?theme=emerald&amp;mode=light&amp;font=fira-code"></picture>
+  <a href="https://github.com/Gusnam/Planify/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Gusnam/Planify/ci.yml?branch=main&amp;label=CI&amp;color=1C1A15"></a>
+  <a href="./tests/e2e/browser-scenarios.md"><img alt="Tests" src="https://img.shields.io/badge/tests-371%20checks-2E7D32"></a>
+  <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-1C1A15"></a>
+  <img alt="PHP" src="https://img.shields.io/badge/PHP-%E2%89%A58.1-777BB4">
 </div>
 
 <br/>
@@ -24,6 +28,8 @@
 </p>
 
 Planify is a study-planner for students: track assignments on a kanban board, keep a month/week calendar of deadlines and meetings, book time with teachers, and watch where your focus actually goes. Everything below runs in the browser with zero build steps — open it and it works.
+
+**Contents:** [Highlights](#highlights) · [A look inside](#a-look-inside) · [Keyboard first](#keyboard-first) · [Design system](#design-system) · [Built without a build step](#built-without-a-build-step) · [Requirements](#requirements) · [Getting started](#getting-started) · [Testing](#testing) · [Project structure](#project-structure) · [Documentation](#documentation) · [Contributing](#contributing) · [License](#license)
 
 ## Highlights
 
@@ -88,11 +94,18 @@ Plain PHP, CSS and JavaScript — no framework, no bundler, no dependencies at r
 - `planify.css` — design tokens, light/dark re-declarations, glass recipe, print rules.
 - Signed-in work — tasks, availability, offers, appointments and messages — lives in MySQL; UI preferences and focus history persist in `localStorage`, and seeded sample data keeps every screen populated from the first run.
 
+## Requirements
+
+- **PHP ≥ 8.1** (developed against 8.2) with the PDO MySQL extension — [Composer](https://getcomposer.org) pulls the one runtime dependency, `firebase/php-jwt`
+- **MySQL / MariaDB** and an empty database to import the schema into
+- **Node.js ≥ 18** for the test suites only — the app itself never needs Node at runtime
+- Optional: **ImageMagick / Imagick** for animated GIF/WebP profile banners. Without it the server fails those uploads closed (503) and narrows the picker to static JPG/PNG/WebP — everything else works
+
 ## Getting started
 
 ```bash
-git clone https://github.com/Gusnam/Planify-Task-Appointment-Management-System.git
-cd Planify-Task-Appointment-Management-System
+git clone https://github.com/Gusnam/Planify.git
+cd Planify
 composer install --no-dev
 cp .env.example .env
 ```
@@ -108,7 +121,25 @@ cp .env.example .env
 
 ## Testing
 
-**GitHub Actions CI** runs on every push: a `node --check` syntax sweep over every `.js` file, so a broken parse never lands on `main`.
+**GitHub Actions CI** runs on every push and pull request: a `node --check` syntax sweep over every `.js` file, so a broken parse never lands on `main`.
+
+The full local battery runs against a dev server on `127.0.0.1:8000` with MySQL up:
+
+```bash
+npm test    # 299 checks — unit + e2e over HTTP
+```
+
+- **88 unit tests** (`node --test`) over the pure logic — ranking, stats, focus summaries, ICS, recurring copies, university rules
+- **211 e2e checks** across four HTTP suites: `smoke` (108), `rate-limit` (19), `scenarios100` (70), `creator-scenarios` (14)
+
+Two more suites run alongside:
+
+```bash
+node tests/e2e/oauth-banners.js                             # 27 checks
+DB_NAME=planify_unit_tmp php tests/php/oauth-and-banners.test.php   # 45 checks
+```
+
+That is **371 checks, 0 failures**. The PHP suite refuses to touch the real database — it wants a disposable one (`database/planify.sql` + `php database/migrate.php --apply`, see [database/MIGRATIONS.md](database/MIGRATIONS.md)).
 
 Beyond automation, the UI passes a manual battery at 1440 / 820 / 390 px — intro, all pages, auth, overlays — with **zero console errors** and an **axe-core audit of 17 surfaces with 0 critical/serious and 0 advisory findings**.
 
@@ -142,3 +173,23 @@ Planify/
 ├── media/                      # gallery stills + teaser renders (GIF / MP4)
 └── .github/workflows/ci.yml    # JS syntax check on every push
 ```
+
+## Documentation
+
+- [docs/PRODUCTION_DEPLOYMENT.md](docs/PRODUCTION_DEPLOYMENT.md) — hardening for a real deployment: HTTPS, error pages, headers
+- [docs/OAUTH_AND_BANNERS.md](docs/OAUTH_AND_BANNERS.md) — Google/Microsoft OIDC setup and custom profile banners
+- [database/MIGRATIONS.md](database/MIGRATIONS.md) — schema evolution and how `migrate.php` adopts an existing database
+- [tests/e2e/browser-scenarios.md](tests/e2e/browser-scenarios.md) — the scenario ledger: every verified behaviour, one row at a time
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening one:
+
+1. `node --check` every `.js` file you touched (CI does this anyway)
+2. `npm test` — all 299 checks must stay green
+3. Keep the browser console clean: only the pre-existing logs are allowed
+4. Add your scenario to [tests/e2e/browser-scenarios.md](tests/e2e/browser-scenarios.md) — if it isn't in the ledger, it isn't verified
+
+## License
+
+MIT — see [LICENSE](LICENSE).
