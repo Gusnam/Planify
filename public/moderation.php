@@ -18,6 +18,7 @@ planifySendSecurityHeaders(false);
 header('Content-Type: application/json; charset=utf-8');
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/chat.php';
 require_once __DIR__ . '/../models/Role.php';
 
 function fail($code, $message) {
@@ -176,6 +177,9 @@ try {
             $stmt = $cnx->prepare("UPDATE users SET banned = ?, ban_reason = ? WHERE id = ?");
             $stmt->execute([$banned, $reason, $targetId]);
             logCreatorAction($userId, $action, $targetId, $reason);
+            if ($banned) {
+                chatDispatchEvent('user:banned', [$targetId], ['reason' => $reason]);
+            }
             echo json_encode(['success' => true, 'banned' => (bool) $banned]);
             exit;
         }

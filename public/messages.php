@@ -1,42 +1,59 @@
 <?php
-// public/messages.php
-// Direct chat between two users.
-//   GET                     -> list of conversation partners + unread counts
-//                              (+ `mentions`: unread @username hits for me)
-//   GET  ?with=<userId>     -> one thread, marked read (clears my mentions)
-//   GET  ?mentions=1        -> the messages that @mentioned me, newest first
-//   GET  ?people=1          -> directory of addressable accounts (handles)
-//   POST {to, body}         -> send a message (records resolved @mentions)
-//   POST {read: userId}     -> mark the thread from that user as read
+/**
+ * Planify Real-Time Direct Messaging REST API (`public/messages.php`)
+ *
+ * Preserves backward compatibility with legacy callers and collaboration @mentions
+ * while powering the complete real-time messaging experience:
+ *
+ *   GET                                                -> list active conversations + totalUnread + mentions
+ *   GET  ?filter=active|archived|all&q=<search>        -> filtered/searched conversations
+ *   GET  ?conversation_id=<id>&before_id=<id>&limit=40 -> cursor-paginated thread
+ *   GET  ?with=<userId>[&before_id=<id>&after_id=<id>] -> open/load direct thread with user
+ *   GET  ?action=users&q=<search>                      -> search active Planify users to message
+ *   GET  ?action=sync[&conversation_id=<id>&after_id=] -> polling fallback when WS is offline
+ *   GET  ?people=1                                     -> addressable accounts directory (@mentions / shared lists)
+ *   GET  ?mentions=1                                   -> unread @username mentions inbox
+ *
+ *   POST (JSON or multipart/form-data with CSRF):
+ *     action=start          { to, bookingId?, serviceId? }
+ *     action=send (default) { conversationId?|to, body?, replyToId?, clientMsgId?, bookingId?, serviceId? } + optional $_FILES['attachment']
+ *     action=deliver        { messageIds?: [...], conversationId?: int }
+ *     action=read           { conversationId?: int, read?: otherUserId, upToMessageId?: int }
+ *     action=edit           { messageId, body }
+ *     action=delete         { messageId, scope: 'me'|'everyone' }
+ *     action=prefs          { conversationId, archived?, muted?, hide?, clear? }
+ *     action=block          { userId, blocked: true|false }
+ */
 
 require_once __DIR__ . '/../config/security.php';
-planifyStartSession();
-planifySendSecurityHeaders(false);
-
-header('Content-Type: application/json; charset=utf-8');
-
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../models/Role.php';
+require_once __DIR__ . '/../models/Chat.php';
 
-function fail($code, $message) {
+planifyStartSession();
+planifySendSecurityHeaders(false);
+header('Content-Type: application/json; charset=utf-8');
+
+function chatRespond(int $code, array $payload): void {
     http_response_code($code);
-    echo json_encode(['success' => false, 'message' => $message]);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
 if (!isset($_SESSION['user_id'])) {
-    fail(401, 'You need to sign in first.');
+    chatRespond(401, ['success' => false, 'message' => 'You need to sign in first.']);
 }
 
 $userId = (int) $_SESSION['user_id'];
-$method = $_SERVER['REQUEST_METHOD'];
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-/* ------------------------------------------------- GET: people directory */
-// Who can be addressed: @mentions in chat and invites to a shared list
-// both need to resolve a handle to an account before anything is written.
-if ($method === 'GET' && ($_GET['people'] ?? '') === '1') {
-    try {
-        $cnx = getCnx();
+try {
+    $cnx = getCnx();
+    // Enforce active, unbanned account on EVERY read AND write endpoint
+    planifyAssertActiveAccountJson($cnx, $userId);
+
+    // Addressable accounts directory (used by @mentions picker and shared list invites)
+    if ($method === 'GET' && ($_GET['people'] ?? '') === '1') {
         $stmt = $cnx->prepare(
             "SELECT id, username, first_name, last_name
              FROM users
@@ -45,27 +62,24 @@ if ($method === 'GET' && ($_GET['people'] ?? '') === '1') {
              LIMIT 300"
         );
         $stmt->execute([$userId]);
-        echo json_encode([
+        chatRespond(200, [
             'success' => true,
-            'people' => array_map(function ($r) {
+            'people' => array_map(static function (array $r): array {
                 return [
                     'id' => (int) $r['id'],
-                    'username' => $r['username'],
-                    'name' => trim($r['first_name'] . ' ' . $r['last_name']),
+                    'username' => (string) $r['username'],
+                    'name' => trim((string) $r['first_name'] . ' ' . (string) $r['last_name']),
                 ];
-            }, $stmt->fetchAll()),
+            }, $stmt->fetchAll(PDO::FETCH_ASSOC)),
         ]);
-        exit;
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        fail(500, 'Could not load people.');
     }
-}
 
-/* --------------------------------------------------- GET: mention inbox */
-if ($method === 'GET' && ($_GET['mentions'] ?? '') === '1') {
-    try {
-        $cnx = getCnx();
+    // Unread @username mention inbox (from collaboration feature)
+    if ($method === 'GET' && ($_GET['mentions'] ?? '') === '1') {
+        if (!chatMentionsTableExists($cnx)) {
+            chatRespond(200, ['success' => true, 'mentions' => []]);
+        }
+        $notDeletedSql = chatSchemaReady($cnx) ? 'AND msg.deleted_for_everyone_at IS NULL' : '';
         $stmt = $cnx->prepare(
             "SELECT msg.id, msg.sender_id, msg.body, msg.Date_created_Message,
                     u.username, u.first_name, u.last_name, u.avatar
@@ -74,249 +88,267 @@ if ($method === 'GET' && ($_GET['mentions'] ?? '') === '1') {
              JOIN users u ON u.id = msg.sender_id
              WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
                AND msg.recipient_id = ?
+               {$notDeletedSql}
              ORDER BY msg.Date_created_Message DESC, msg.id DESC
              LIMIT 100"
         );
         $stmt->execute([$userId, $userId]);
-        $rows = $stmt->fetchAll();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        echo json_encode([
+        chatRespond(200, [
             'success' => true,
-            'mentions' => array_map(function ($r) {
+            'mentions' => array_map(static function (array $r): array {
                 return [
                     'messageId' => (int) $r['id'],
                     'from' => [
                         'userId' => (int) $r['sender_id'],
-                        'username' => $r['username'],
-                        'name' => trim($r['first_name'] . ' ' . $r['last_name']),
+                        'username' => (string) $r['username'],
+                        'name' => trim((string) $r['first_name'] . ' ' . (string) $r['last_name']),
                         'avatar' => $r['avatar'],
                     ],
-                    'body' => $r['body'],
-                    'at' => $r['Date_created_Message'],
+                    'body' => (string) $r['body'],
+                    'at' => (string) $r['Date_created_Message'],
                 ];
             }, $rows),
         ]);
-        exit;
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        fail(500, 'Could not load your mentions.');
     }
-}
 
-/* ------------------------------------------------------- GET: partners */
-if ($method === 'GET' && !isset($_GET['with'])) {
-    try {
-        $cnx = getCnx();
-
-        // Anyone the user has written to, plus anyone who wrote to them.
-        // Latest message per conversation is selected deterministically by
-        // (Date_created_Message DESC, id DESC) without non-aggregated GROUP BY columns.
-        $stmt = $cnx->prepare(
-            "SELECT u.id, u.username, u.first_name, u.last_name, u.avatar, u.verified, u.role,
-                    last_msg.body AS last_body, last_msg.Date_created_Message AS last_at,
-                    last_msg.sender_id AS last_sender,
-                    COALESCE(unread_counts.unread, 0) AS unread
-             FROM (
-                SELECT id, sender_id, recipient_id, body, Date_created_Message,
-                       CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS other_id,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END
-                           ORDER BY Date_created_Message DESC, id DESC
-                       ) AS rn
-                FROM messages
-                WHERE sender_id = ? OR recipient_id = ?
-             ) last_msg
-             JOIN users u ON u.id = last_msg.other_id
-             LEFT JOIN (
-                SELECT sender_id, COUNT(*) AS unread
-                FROM messages
-                WHERE recipient_id = ? AND read_at IS NULL
-                GROUP BY sender_id
-             ) unread_counts ON unread_counts.sender_id = u.id
-             WHERE last_msg.rn = 1 AND u.id <> ?
-             ORDER BY last_msg.Date_created_Message DESC, last_msg.id DESC"
-        );
-        $stmt->execute([$userId, $userId, $userId, $userId, $userId, $userId]);
-        $rows = $stmt->fetchAll();
-
-        // Unread @mentions across every thread — one number for the badge.
-        $m = $cnx->prepare(
-            "SELECT COUNT(*) FROM message_mentions mm
-             JOIN messages msg ON msg.id = mm.message_id
-             WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
-               AND msg.recipient_id = ?"
-        );
-        $m->execute([$userId, $userId]);
-        $mentionCount = (int) $m->fetchColumn();
-
-        echo json_encode([
-            'success' => true,
-            'mentions' => $mentionCount,
-            'conversations' => array_map(function ($r) use ($userId) {
-                return [
-                    'userId' => (int) $r['id'],
-                    'username' => $r['username'],
-                    'name' => trim($r['first_name'] . ' ' . $r['last_name']),
-                    'avatar' => $r['avatar'],
-                    'verified' => (bool) $r['verified'],
-                    'role' => $r['role'],
-                    'lastMessage' => $r['last_body'],
-                    'lastAt' => $r['last_at'],
-                    'lastFromMe' => (int) $r['last_sender'] === $userId,
-                    'unread' => (int) $r['unread'],
-                ];
-            }, $rows),
+    if (!chatSchemaReady($cnx)) {
+        chatRespond(503, [
+            'success' => false,
+            'schemaReady' => false,
+            'message' => 'Real-time messaging requires the chat database migration (migration_2026_12_19_realtime_chat.sql) to be applied first.',
         ]);
-        exit;
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        fail(500, 'Could not load your conversations.');
-    }
-}
-
-/* ----------------------------------------------------- GET: one thread */
-if ($method === 'GET' && isset($_GET['with'])) {
-    $otherId = (int) $_GET['with'];
-    if ($otherId <= 0 || $otherId === $userId) {
-        fail(400, 'Invalid conversation partner.');
     }
 
-    try {
-        $cnx = getCnx();
+    // =========================================================================
+    // GET ENDPOINTS
+    // =========================================================================
+    if ($method === 'GET') {
+        $action = strtolower(trim((string) ($_GET['action'] ?? '')));
 
-        $stmt = $cnx->prepare(
-            "SELECT id, sender_id, body, Date_created_Message
-             FROM messages
-             WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
-             ORDER BY id ASC
-             LIMIT 500"
-        );
-        $stmt->execute([$userId, $otherId, $otherId, $userId]);
-        $rows = $stmt->fetchAll();
-
-        // Reading the thread clears the unread badge.
-        $stmt = $cnx->prepare(
-            "UPDATE messages SET read_at = NOW()
-             WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL"
-        );
-        $stmt->execute([$otherId, $userId]);
-
-        // ...and any @mention inside those messages stops counting.
-        $stmt = $cnx->prepare(
-            "UPDATE message_mentions mm
-             JOIN messages msg ON msg.id = mm.message_id
-             SET mm.read_at = NOW()
-             WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
-               AND msg.sender_id = ? AND msg.recipient_id = ?"
-        );
-        $stmt->execute([$userId, $otherId, $userId]);
-
-        echo json_encode([
-            'success' => true,
-            'with' => $otherId,
-            'messages' => array_map(function ($r) use ($userId) {
-                return [
-                    'id' => (int) $r['id'],
-                    'mine' => (int) $r['sender_id'] === $userId,
-                    'body' => $r['body'],
-                    'at' => $r['Date_created_Message'],
-                ];
-            }, $rows),
-        ]);
-        exit;
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        fail(500, 'Could not load that conversation.');
-    }
-}
-
-/* ---------------------------------------------------------------- POST */
-if ($method === 'POST') {
-    $raw = file_get_contents('php://input');
-    $payload = json_decode($raw, true);
-    planifyRequireCsrfJson(is_array($payload) ? $payload : null);
-    if (!is_array($payload)) {
-        fail(400, 'Invalid request body.');
-    }
-
-    try {
-        $cnx = getCnx();
-        planifyAssertActiveAccountJson($cnx, $userId);
-
-        // Mark-as-read action
-        if (isset($payload['read'])) {
-            $otherId = (int) $payload['read'];
-            $stmt = $cnx->prepare(
-                "UPDATE messages SET read_at = NOW()
-                 WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL"
-            );
-            $stmt->execute([$otherId, $userId]);
-            $stmt = $cnx->prepare(
-                "UPDATE message_mentions mm
-                 JOIN messages msg ON msg.id = mm.message_id
-                 SET mm.read_at = NOW()
-                 WHERE mm.mentioned_id = ? AND mm.read_at IS NULL
-                   AND msg.sender_id = ? AND msg.recipient_id = ?"
-            );
-            $stmt->execute([$userId, $otherId, $userId]);
-            echo json_encode(['success' => true]);
-            exit;
+        if ($action === 'users') {
+            $q = (string) ($_GET['q'] ?? '');
+            $users = chatSearchUsers($cnx, $userId, $q);
+            chatRespond(200, ['success' => true, 'users' => $users]);
         }
 
-        $to = (int) ($payload['to'] ?? 0);
-        $body = trim((string) ($payload['body'] ?? ''));
+        if ($action === 'sync') {
+            $filter = (string) ($_GET['filter'] ?? 'active');
+            $conversations = chatListConversations($cnx, $userId, $filter, '');
+            $totalUnread = chatTotalUnreadCount($cnx, $userId);
+            $mentions = chatUnreadMentionCount($cnx, $userId);
+            $activeConvId = isset($_GET['conversation_id']) ? (int) $_GET['conversation_id'] : 0;
+            $afterId = isset($_GET['after_id']) ? (int) $_GET['after_id'] : 0;
+            $newMessages = [];
 
-        if ($to <= 0 || $to === $userId) {
-            fail(400, 'Pick someone to message.');
-        }
-        if ($body === '' || mb_strlen($body) > 2000) {
-            fail(400, 'Write a message (1-2000 characters).');
-        }
-
-        $stmt = $cnx->prepare("SELECT id, banned FROM users WHERE id = ? LIMIT 1");
-        $stmt->execute([$to]);
-        $target = $stmt->fetch();
-        if (!$target) {
-            fail(404, 'That person does not exist.');
-        }
-        if (!empty($target['banned'])) {
-            fail(403, 'That account is suspended.');
-        }
-
-        $stmt = $cnx->prepare(
-            "INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)"
-        );
-        $stmt->execute([$userId, $to, $body]);
-        $messageId = (int) $cnx->lastInsertId();
-
-        // Every @username in the body that resolves to a real account (and
-        // is not the sender) becomes a mention row — unknown handles are
-        // plain text and cost nothing.
-        preg_match_all('/@([A-Za-z0-9_]{5,20})/', $body, $hits);
-        $handles = array_values(array_unique($hits[1]));
-        if ($handles) {
-            $placeholders = implode(',', array_fill(0, count($handles), '?'));
-            $find = $cnx->prepare("SELECT id FROM users WHERE username IN ($placeholders) AND id <> ?");
-            $find->execute(array_merge($handles, [$userId]));
-            foreach ($find->fetchAll() as $u) {
-                $ins = $cnx->prepare(
-                    "INSERT IGNORE INTO message_mentions (message_id, mentioned_id, sender_id)
-                     VALUES (?, ?, ?)"
-                );
-                $ins->execute([$messageId, (int) $u['id'], $userId]);
+            if ($activeConvId > 0) {
+                $thread = chatGetMessages($cnx, $userId, $activeConvId, null, $afterId > 0 ? $afterId : null, 50);
+                if ($thread['ok']) {
+                    $newMessages = $thread['messages'];
+                }
             }
+
+            // Acknowledge delivery for any pending incoming messages on sync
+            chatAckDelivered($cnx, $userId);
+
+            chatRespond(200, [
+                'success' => true,
+                'conversations' => $conversations,
+                'totalUnread' => $totalUnread,
+                'mentions' => $mentions,
+                'newMessages' => $newMessages,
+                'serverTime' => date('Y-m-d H:i:s'),
+            ]);
         }
 
-        echo json_encode([
-            'success' => true,
-            'id' => $messageId,
-            'at' => date('Y-m-d H:i:s'),
-        ]);
-        exit;
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        fail(500, 'Could not send your message.');
-    }
-}
+        // Load a specific conversation by conversation_id OR legacy ?with=<userId>
+        $convId = isset($_GET['conversation_id']) ? (int) $_GET['conversation_id'] : 0;
+        $withId = isset($_GET['with']) ? (int) $_GET['with'] : 0;
 
-methodNotAllowed('GET, POST');
+        if ($convId > 0 || $withId > 0) {
+            if ($convId <= 0 && $withId > 0) {
+                $bookingId = isset($_GET['booking_id']) ? (int) $_GET['booking_id'] : null;
+                $serviceId = isset($_GET['service_id']) ? (int) $_GET['service_id'] : null;
+                $convRes = chatGetOrCreateDirectConversation($cnx, $userId, $withId, $bookingId, $serviceId);
+                if (!$convRes['ok']) {
+                    chatRespond($convRes['code'], ['success' => false, 'message' => $convRes['message']]);
+                }
+                $convId = $convRes['conversationId'];
+            }
+
+            $beforeId = isset($_GET['before_id']) && (int) $_GET['before_id'] > 0 ? (int) $_GET['before_id'] : null;
+            $afterId = isset($_GET['after_id']) && (int) $_GET['after_id'] > 0 ? (int) $_GET['after_id'] : null;
+            $limit = isset($_GET['limit']) ? (int) $_GET['limit'] : 40;
+
+            $thread = chatGetMessages($cnx, $userId, $convId, $beforeId, $afterId, $limit);
+            if (!$thread['ok']) {
+                chatRespond($thread['code'], ['success' => false, 'message' => $thread['message']]);
+            }
+
+            // Legacy ?with=<userId> contract clears unread @mentions in this thread on open
+            if ($withId > 0 && !isset($_GET['conversation_id']) && $beforeId === null && $afterId === null) {
+                chatClearConversationMentions($cnx, $convId, $userId);
+            }
+
+            chatRespond(200, [
+                'success' => true,
+                'with' => $thread['conversation']['userId'],
+                'conversationId' => $convId,
+                'conversation' => $thread['conversation'],
+                'messages' => $thread['messages'],
+                'hasMore' => $thread['hasMore'],
+                'oldestId' => $thread['oldestId'],
+                'newestId' => $thread['newestId'],
+            ]);
+        }
+
+        // Default GET: conversation list
+        $filter = (string) ($_GET['filter'] ?? 'active');
+        $search = (string) ($_GET['q'] ?? '');
+        $conversations = chatListConversations($cnx, $userId, $filter, $search);
+        $totalUnread = chatTotalUnreadCount($cnx, $userId);
+        $mentions = chatUnreadMentionCount($cnx, $userId);
+
+        chatRespond(200, [
+            'success' => true,
+            'schemaReady' => true,
+            'conversations' => $conversations,
+            'totalUnread' => $totalUnread,
+            'mentions' => $mentions,
+            'serverTime' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    // =========================================================================
+    // POST ENDPOINTS (JSON or multipart/form-data, strictly CSRF-protected)
+    // =========================================================================
+    if ($method === 'POST') {
+        $contentType = (string) ($_SERVER['CONTENT_TYPE'] ?? '');
+        $isMultipart = stripos($contentType, 'multipart/form-data') !== false;
+
+        if ($isMultipart) {
+            $payload = $_POST;
+            planifyRequireCsrfJson($payload);
+        } else {
+            $raw = file_get_contents('php://input');
+            $decoded = json_decode((string) $raw, true);
+            $payload = is_array($decoded) ? $decoded : $_POST;
+            planifyRequireCsrfJson(is_array($payload) ? $payload : null);
+        }
+
+        if (!is_array($payload)) {
+            chatRespond(400, ['success' => false, 'message' => 'Invalid request body.']);
+        }
+
+        // Backward-compatible legacy mark-read payload: { read: otherUserId }
+        if (isset($payload['read']) && !isset($payload['action'])) {
+            $otherId = (int) $payload['read'];
+            $convRes = chatGetOrCreateDirectConversation($cnx, $userId, $otherId);
+            if (!$convRes['ok']) {
+                chatRespond($convRes['code'], ['success' => false, 'message' => $convRes['message']]);
+            }
+            $r = chatMarkConversationRead($cnx, $userId, $convRes['conversationId']);
+            chatRespond($r['code'], array_merge(['success' => $r['ok']], $r));
+        }
+
+        $action = strtolower(trim((string) ($payload['action'] ?? 'send')));
+
+        switch ($action) {
+            case 'start': {
+                $to = (int) ($payload['to'] ?? 0);
+                $bookingId = isset($payload['bookingId']) ? (int) $payload['bookingId'] : null;
+                $serviceId = isset($payload['serviceId']) ? (int) $payload['serviceId'] : null;
+                $res = chatGetOrCreateDirectConversation($cnx, $userId, $to, $bookingId, $serviceId);
+                if (!$res['ok']) {
+                    chatRespond($res['code'], ['success' => false, 'message' => $res['message']]);
+                }
+                chatRespond(200, [
+                    'success' => true,
+                    'conversationId' => $res['conversationId'],
+                    'partner' => $res['partner'],
+                ]);
+            }
+
+            case 'send': {
+                $file = ($isMultipart && isset($_FILES['attachment']) && is_array($_FILES['attachment']))
+                    ? $_FILES['attachment']
+                    : null;
+                $res = chatSendMessage($cnx, $userId, $payload, $file);
+                if (!$res['ok']) {
+                    if (!empty($res['retryAfter'])) {
+                        header('Retry-After: ' . (int) $res['retryAfter']);
+                    }
+                    chatRespond($res['code'], ['success' => false, 'message' => $res['message']]);
+                }
+                $extra = [];
+                if (isset($res['message']['id'])) {
+                    $extra['id'] = (int) $res['message']['id'];
+                }
+                if (isset($res['message']['at'])) {
+                    $extra['at'] = (string) $res['message']['at'];
+                }
+                chatRespond(200, array_merge(['success' => true], $extra, $res));
+            }
+
+            case 'deliver': {
+                $ids = isset($payload['messageIds']) && is_array($payload['messageIds']) ? $payload['messageIds'] : [];
+                $cid = isset($payload['conversationId']) && (int) $payload['conversationId'] > 0 ? (int) $payload['conversationId'] : null;
+                $res = chatAckDelivered($cnx, $userId, $ids, $cid);
+                chatRespond($res['code'], array_merge(['success' => $res['ok']], $res));
+            }
+
+            case 'read': {
+                $cid = (int) ($payload['conversationId'] ?? 0);
+                if ($cid <= 0 && isset($payload['userId'])) {
+                    $convRes = chatGetOrCreateDirectConversation($cnx, $userId, (int) $payload['userId']);
+                    if (!$convRes['ok']) {
+                        chatRespond($convRes['code'], ['success' => false, 'message' => $convRes['message']]);
+                    }
+                    $cid = $convRes['conversationId'];
+                }
+                $upTo = isset($payload['upToMessageId']) && (int) $payload['upToMessageId'] > 0
+                    ? (int) $payload['upToMessageId']
+                    : null;
+                $res = chatMarkConversationRead($cnx, $userId, $cid, $upTo);
+                chatRespond($res['code'], array_merge(['success' => $res['ok']], $res));
+            }
+
+            case 'edit': {
+                $mid = (int) ($payload['messageId'] ?? 0);
+                $body = (string) ($payload['body'] ?? '');
+                $res = chatEditMessage($cnx, $userId, $mid, $body);
+                chatRespond($res['code'], array_merge(['success' => $res['ok']], $res));
+            }
+
+            case 'delete': {
+                $mid = (int) ($payload['messageId'] ?? 0);
+                $scope = (string) ($payload['scope'] ?? 'me');
+                $res = chatDeleteMessage($cnx, $userId, $mid, $scope);
+                chatRespond($res['code'], array_merge(['success' => $res['ok']], $res));
+            }
+
+            case 'prefs': {
+                $cid = (int) ($payload['conversationId'] ?? 0);
+                $res = chatUpdateConversationPrefs($cnx, $userId, $cid, $payload);
+                chatRespond($res['code'], array_merge(['success' => $res['ok']], $res));
+            }
+
+            case 'block': {
+                $targetId = (int) ($payload['userId'] ?? 0);
+                $blocked = !empty($payload['blocked']);
+                $res = chatSetUserBlock($cnx, $userId, $targetId, $blocked);
+                chatRespond($res['code'], array_merge(['success' => $res['ok']], $res));
+            }
+
+            default:
+                chatRespond(400, ['success' => false, 'message' => 'Unknown chat action.']);
+        }
+    }
+
+    header('Allow: GET, POST');
+    chatRespond(405, ['success' => false, 'message' => 'Method not allowed.']);
+} catch (PDOException $e) {
+    error_log('public/messages.php error: ' . $e->getMessage());
+    chatRespond(500, ['success' => false, 'message' => 'Messaging service encountered an error.']);
+}

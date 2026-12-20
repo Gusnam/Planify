@@ -68,13 +68,20 @@ function planifySendSecurityHeaders(bool $isHtml = true): void {
         // SAMEORIGIN allows index.php's own same-origin intro preview iframe while blocking external clickjacking.
         header('X-Frame-Options: SAMEORIGIN');
         $nonce = planifyCspNonce();
+        $connectSources = ["'self'"];
+        if (is_file(__DIR__ . '/chat.php')) {
+            require_once __DIR__ . '/chat.php';
+            foreach (chatCspConnectSources() as $src) {
+                $connectSources[] = $src;
+            }
+        }
         $csp = implode('; ', [
             "default-src 'self'",
             "script-src 'self' 'nonce-{$nonce}'",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
             "font-src 'self' https://fonts.gstatic.com data:",
             "img-src 'self' data: blob:",
-            "connect-src 'self'",
+            'connect-src ' . implode(' ', array_values(array_unique($connectSources))),
             "frame-src 'self'",
             "frame-ancestors 'self'",
             "object-src 'none'",

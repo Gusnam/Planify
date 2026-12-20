@@ -485,6 +485,7 @@ function openPage(name){
   if(name==='calendar')firstRun.step('calendar');
   if(name==='dashboard')countUpMetrics();
   if(name==='creator')loadTraffic();
+  if(name==='messages')loadConversations();
   if(sidebar)sidebar.classList.remove('open');
   if(overlay)overlay.classList.remove('show');
   /* land on top immediately: the global scroll-behavior:smooth would
@@ -3857,7 +3858,8 @@ document.querySelector('[data-settings-panel="notifications"]').addEventListener
   const row=e.target.closest('.notif-row');
   if(!row)return;
   const key=PREF_NAME_KEYS[row.querySelector('input[type="checkbox"]').name];
-  if(key)saveEmailPrefs({[key]:e.target.checked});
+  if(!key)return;
+  saveEmailPrefs({[key]:e.target.checked});
   showToast(`${row.querySelector('strong').textContent} ${e.target.checked?'on':'off'}`);
 });
 
@@ -4531,35 +4533,45 @@ if(quietEnabledEl)quietEnabledEl.addEventListener('change',()=>{
   if(quietOn)showToast(`Quiet hours now ${quietStart}–${quietEnd}`);
 }));
 
-/* ---------- Flip digits (split-flap clock) ----------
+/* ---------- Smooth vertical rolling clock digits ----------
    Both clocks render through renderFlip(): the readable value lives in the
-   .sr-only span, the visible value in aria-hidden flap digits that swing
-   over one another the way a station board does. */
+   .sr-only span, while each visible digit glides smoothly on the compositor
+   (transform + opacity via WAAPI) with direction awareness and clean
+   interruption on rapid duration switches. */
 /* one shared media query: flipDigitTo and the hourglass pump read it every
    frame, so never let matchMedia re-evaluate on the hot path */
 const REDUCED_MQ=matchMedia('(prefers-reduced-motion: reduce)');
 const flipReduced=()=>REDUCED_MQ.matches;
 const flipClocks=new WeakMap();
-function flipDigitTo(d,next){
+function cancelDigitAnims(d){
+  if(d.animCurr){try{d.animCurr.cancel();}catch{}d.animCurr=null;}
+  if(d.animPrev){try{d.animPrev.cancel();}catch{}d.animPrev=null;}
+}
+function flipDigitTo(d,next,dir,delay){
   if(d.v===next)return;
   const prev=d.v;
   d.v=next;
-  clearTimeout(d.timer);
-  if(flipReduced()||d.run){
-    /* motion off (or mid-swing): swap straight to the new value */
-    d.top.textContent=next;d.bot.textContent=next;
-    d.el.classList.remove('flipping');d.run=false;return;
+  cancelDigitAnims(d);
+  d.curr.textContent=next;
+  if(flipReduced()||!prev||typeof d.curr.animate!=='function'){
+    d.prev.textContent='';
+    d.prev.style.opacity='0';
+    return;
   }
-  d.top.textContent=next;  /* the new top sits under the leaf… */
-  d.lt.textContent=prev;   /* …the leaf still shows the old top */
-  d.lb.textContent=next;   /* and swings the new bottom into place */
-  d.run=true;
-  d.el.classList.add('flipping');
-  d.timer=setTimeout(()=>{
-    d.bot.textContent=next;
-    d.el.classList.remove('flipping');
-    d.run=false;
-  },340);
+  d.prev.textContent=prev;
+  const outY=dir>0?'-68%':'68%';
+  const inY=dir>0?'68%':'-68%';
+  const opts={duration:280,delay:delay||0,easing:'cubic-bezier(0.22, 1, 0.36, 1)',fill:'backwards'};
+  d.animPrev=d.prev.animate([
+    {transform:'translateY(0%) scale(1)',opacity:1},
+    {transform:`translateY(${outY}) scale(0.92)`,opacity:0}
+  ],opts);
+  d.animCurr=d.curr.animate([
+    {transform:`translateY(${inY}) scale(0.92)`,opacity:0},
+    {transform:'translateY(0%) scale(1)',opacity:1}
+  ],opts);
+  const done=()=>{d.prev.textContent='';d.animPrev=null;d.animCurr=null;};
+  d.animCurr.onfinish=done;
 }
 function renderFlip(el,text){
   if(!el)return;
@@ -4568,9 +4580,9 @@ function renderFlip(el,text){
   let st=flipClocks.get(el);
   const fresh=!st||st.len!==text.length;
   if(fresh){
-    if(st)st.digits.forEach(d=>d&&clearTimeout(d.timer));
+    if(st)st.digits.forEach(d=>d&&cancelDigitAnims(d));
     box.innerHTML='';
-    st={len:text.length,digits:[]};
+    st={len:text.length,text:'',digits:[]};
     for(const ch of text){
       if(ch===':'){
         const c=document.createElement('span');
@@ -4579,21 +4591,31 @@ function renderFlip(el,text){
       }else{
         const d=document.createElement('span');
         d.className='flip-digit';
-        d.innerHTML='<span class="fd-row fd-top"><i></i></span><span class="fd-row fd-bot"><i></i></span><span class="fd-leaf fd-leaf-top"><i></i></span><span class="fd-leaf fd-leaf-bot"><i></i></span>';
+        d.innerHTML='<span class="fd-slot fd-curr"></span><span class="fd-slot fd-prev" aria-hidden="true"></span>';
         box.appendChild(d);
-        st.digits.push({el:d,v:'',run:false,timer:null,
-          top:d.querySelector('.fd-top i'),bot:d.querySelector('.fd-bot i'),
-          lt:d.querySelector('.fd-leaf-top i'),lb:d.querySelector('.fd-leaf-bot i')});
+        st.digits.push({el:d,v:'',animCurr:null,animPrev:null,
+          curr:d.querySelector('.fd-curr'),prev:d.querySelector('.fd-prev')});
       }
     }
     flipClocks.set(el,st);
   }
+  const prevNum=parseInt(String(st.text||'').replace(/\D/g,''),10);
+  const nextNum=parseInt(String(text||'').replace(/\D/g,''),10);
+  const dir=(!isNaN(prevNum)&&!isNaN(nextNum)&&nextNum<prevNum)?-1:1;
+  let changedIdx=0;
   for(let i=0;i<text.length;i++){
     const d=st.digits[i];
     if(!d)continue;
-    if(fresh){d.v=text[i];d.top.textContent=text[i];d.bot.textContent=text[i];}
-    else flipDigitTo(d,text[i]);
+    if(fresh){
+      d.v=text[i];
+      d.curr.textContent=text[i];
+      d.prev.textContent='';
+    }else if(d.v!==text[i]){
+      flipDigitTo(d,text[i],dir,changedIdx*24);
+      changedIdx++;
+    }
   }
+  st.text=text;
   const sr=el.querySelector('[data-flip-text]');
   if(sr)sr.textContent=text;
 }
@@ -4692,7 +4714,7 @@ function pumpHourglass(){
     }
     /* write only what changed — no getPropertyValue round-trips per frame */
     const sm=hgSmooth.toFixed(4);
-    const sr=timerMode==='focus'&&hgSmooth>0.002&&hgSmooth<0.998?'1':'0';
+    const sr=(timerRunning&&timerMode==='focus'&&timerLeft>0&&hgSmooth>0.001)?'1':'0';
     /* the bottom chamber starts empty and takes exactly what the top lost */
     const fill=(1-hgSmooth).toFixed(4);
     if(hgSmSet!==sm){hgEl.style.setProperty('--hg-sm',sm);hgSmSet=sm;}
@@ -4896,10 +4918,23 @@ function completeZen(){
     showToast(pending.message,pending.undo);
   },1700);
 }
+const ZEN_HOLD_MS=1500;
+let zenHoldRaf=0,zenHoldStart=0,zenHoldHintTimer=0;
+
 function resetLeaveButton(){
+  cancelAnimationFrame(zenHoldRaf);
+  zenHoldRaf=0;
+  zenHoldStart=0;
+  clearTimeout(zenHoldHintTimer);
+  zen.confirmLeave=false;
   const btn=document.querySelector('#zen-leave');
-  btn.classList.remove('danger');
-  btn.textContent='Leave focus mode';
+  const fill=btn&&btn.querySelector('.zen-leave-fill');
+  const lbl=btn&&btn.querySelector('.zen-leave-label');
+  const hint=document.querySelector('#zen-leave-hint');
+  if(btn)btn.classList.remove('holding','nudge','danger');
+  if(fill)fill.style.transform='scaleX(0)';
+  if(lbl)lbl.textContent='Hold to leave focus mode';
+  if(hint){hint.textContent='';hint.classList.remove('show');}
 }
 function leaveZenNow(){
   const task=zen.task;
@@ -4917,23 +4952,98 @@ function closeZen(){
   clearInterval(zen.tick);zen.tick=null;
   clearTimeout(zen.welcomeTimer);
   clearTimeout(zen.confirmTimer);
+  resetLeaveButton();
   zen.active=false;zen.phase='idle';zen.confirmLeave=false;zen.pendingToast=null;
   document.querySelector('#zen-overlay').hidden=true;
   document.body.classList.remove('zen-on');
 }
 document.querySelector('#zen-begin').addEventListener('click',showZenStage);
-document.querySelector('#zen-leave').addEventListener('click',()=>{
-  if(!zen.active)return;
-  if(!zen.confirmLeave){
+(function initZenHoldToLeave(){
+  const btn=document.querySelector('#zen-leave');
+  if(!btn)return;
+  const fill=btn.querySelector('.zen-leave-fill');
+  const lbl=btn.querySelector('.zen-leave-label');
+  const hint=document.querySelector('#zen-leave-hint');
+
+  const tick=now=>{
+    if(!zen.active||!zenHoldStart)return;
+    const p=Math.min(1,(now-zenHoldStart)/ZEN_HOLD_MS);
+    if(fill)fill.style.transform=`scaleX(${p})`;
+    if(p>=1){
+      zenHoldRaf=0;
+      zenHoldStart=0;
+      leaveZenNow();
+      return;
+    }
+    zenHoldRaf=requestAnimationFrame(tick);
+  };
+
+  const begin=()=>{
+    if(!zen.active||zen.phase!=='countdown'||zenHoldStart)return;
+    clearTimeout(zenHoldHintTimer);
+    zenHoldStart=performance.now();
     zen.confirmLeave=true;
-    const btn=document.querySelector('#zen-leave');
-    btn.classList.add('danger');
-    btn.textContent='Click again to confirm — task marked In progress';
-    zen.confirmTimer=setTimeout(()=>{zen.confirmLeave=false;resetLeaveButton();},4000);
-    return;
-  }
-  leaveZenNow();
-});
+    btn.classList.remove('nudge');
+    btn.classList.add('holding');
+    if(lbl)lbl.textContent='Keep holding to leave…';
+    if(hint){
+      hint.textContent=zen.task?'Releasing cancels — finishing marks task In progress':'Keep holding to exit focus mode';
+      hint.classList.add('show');
+    }
+    zenHoldRaf=requestAnimationFrame(tick);
+  };
+
+  const abort=(showNudge)=>{
+    if(!zenHoldStart)return;
+    const heldMs=performance.now()-zenHoldStart;
+    cancelAnimationFrame(zenHoldRaf);
+    zenHoldRaf=0;
+    zenHoldStart=0;
+    zen.confirmLeave=false;
+    btn.classList.remove('holding');
+    if(fill)fill.style.transform='scaleX(0)';
+    if(lbl)lbl.textContent='Hold to leave focus mode';
+    if(showNudge&&heldMs<ZEN_HOLD_MS&&zen.active){
+      btn.classList.add('nudge');
+      if(hint){
+        hint.textContent=zen.task
+          ?'Hold the button down to exit — task will be marked In progress'
+          :'Hold the button down to exit focus mode';
+        hint.classList.add('show');
+      }
+      clearTimeout(zenHoldHintTimer);
+      zenHoldHintTimer=setTimeout(()=>{
+        btn.classList.remove('nudge');
+        if(hint){hint.textContent='';hint.classList.remove('show');}
+      },2800);
+    }else if(hint){
+      hint.textContent='';
+      hint.classList.remove('show');
+    }
+  };
+
+  btn.addEventListener('pointerdown',e=>{
+    if(e.button!==undefined&&e.button!==0)return;
+    e.preventDefault();
+    btn.focus();
+    try{btn.setPointerCapture(e.pointerId);}catch{}
+    begin();
+  });
+  btn.addEventListener('pointerup',()=>abort(true));
+  btn.addEventListener('pointercancel',()=>abort(false));
+  btn.addEventListener('lostpointercapture',()=>abort(false));
+  btn.addEventListener('keydown',e=>{
+    if((e.key===' '||e.key==='Enter')&&!e.repeat){
+      e.preventDefault();
+      begin();
+    }
+  });
+  btn.addEventListener('keyup',e=>{
+    if(e.key===' '||e.key==='Enter')abort(true);
+  });
+  btn.addEventListener('blur',()=>abort(false));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)abort(false);});
+})();
 /* test seam: the suites drive the flow without waiting on wall-clock time */
 window.__zen={
   start:(mins,taskId)=>{const task=taskId?tasks.find(t=>t.id===taskId)||null:null;startZen(mins||25,task,true);},
@@ -5352,7 +5462,7 @@ function renderOffers(){
         <button type="button" class="secondary-button" data-offer-remove="${o.id}">Remove</button>
       </div>`;
     }else if(!o.mine&&AUTH.authenticated&&AUTH.permissions&&AUTH.permissions.book){
-      actions=`<div class="offer-actions"><button type="button" class="primary-button" data-offer-book="${o.id}">Book · ${money(o.price)}</button></div>`;
+      actions=`<div class="offer-actions"><button type="button" class="primary-button" data-offer-book="${o.id}">Book · ${money(o.price)}</button><button type="button" class="secondary-button" data-offer-message="${o.providerId}" data-service-id="${o.id}"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg> Message</button></div>`;
     }
     return `<article class="offer-card ${draft?'draft':''}">
       <span class="offer-badge ${draft?'draft':'published'}">${draft?'Draft':'Published'}</span>
@@ -5424,8 +5534,12 @@ if(offerGrid){
     const unp=e.target.closest('[data-offer-unpublish]');
     const rm=e.target.closest('[data-offer-remove]');
     const book=e.target.closest('[data-offer-book]');
+    const msgBtn=e.target.closest('[data-offer-message]');
     if(pub)return setStatusOffer(pub.dataset.offerPublish,'published','Offer published');
     if(unp)return setStatusOffer(unp.dataset.offerUnpublish,'draft','Offer moved back to drafts');
+    if(msgBtn&&window.PlanifyChat){
+      return window.PlanifyChat.startWithUser(Number(msgBtn.dataset.offerMessage),{serviceId:Number(msgBtn.dataset.serviceId)||null});
+    }
     if(rm){
       const ok=await holdToConfirm({
         title:'Remove this offer?',
@@ -5555,6 +5669,7 @@ function appointmentFromApi(row,side){
     status:row.status||'pending',
     created:row.date_created_appointment||'',
     other:{
+      id:Number((other.id??(side==='client'?row.provider_id:row.student_id))||0),
       username:other.username||'',
       name:other.name||other.username||''
     },
@@ -5621,6 +5736,9 @@ function apptRow(a){
       ? `<span class="appt-rated" title="You rated this ${score} out of 5">Rated ${score}/5</span>`
       : `<button type="button" class="primary-button" data-appt-review="${a.serviceId}">Leave a review</button>`;
   }
+  if(a.other&&a.other.id>0){
+    buttons+=`<button type="button" class="secondary-button" data-appt-message="${a.other.id}" data-booking-id="${a.id}" data-service-id="${a.serviceId}">Message</button>`;
+  }
   return `<div class="appt-row">
     <div class="appt-main">
       <strong>${escapeHTML(a.title)}</strong>
@@ -5678,7 +5796,14 @@ if(bookingsPanel){
   bookingsPanel.addEventListener('click',async e=>{
     const confirmBtn=e.target.closest('[data-appt-confirm]');
     const cancelBtn=e.target.closest('[data-appt-cancel]');
+    const msgBtn=e.target.closest('[data-appt-message]');
     const reviewBtn=e.target.closest('[data-appt-review]');
+    if(msgBtn&&window.PlanifyChat){
+      return window.PlanifyChat.startWithUser(Number(msgBtn.dataset.apptMessage),{
+        bookingId:Number(msgBtn.dataset.bookingId)||null,
+        serviceId:Number(msgBtn.dataset.serviceId)||null
+      });
+    }
     if(confirmBtn)return apptAction({action:'confirm',id:Number(confirmBtn.dataset.apptConfirm)},'Booking confirmed');
     if(cancelBtn){
       const ok=await holdToConfirm({
@@ -5787,119 +5912,34 @@ async function submitRating(serviceId,score,comment=''){
 }
 
 /* ============================================================
-   MESSAGES — conversation list, thread, send (messages.php)
+   MESSAGES — Bridge to real-time chat engine (assets/js/chat.js)
    ============================================================ */
-let CONVERSATIONS=[];
-let activeThread=null;
+window.PlanifyApp={
+  getAuth:()=>AUTH,
+  csrfHeaders:(extra)=>csrfHeaders(extra),
+  showToast:(msg,undo)=>showToast(msg,undo),
+  escapeHTML:(s)=>escapeHTML(s),
+  openModal:(id)=>openModal(id),
+  closeModals:()=>closeModals(),
+  holdToConfirm:(opts)=>holdToConfirm(opts),
+  navigateToMessages:()=>{
+    if(location.hash!=='#messages')location.hash='#messages';
+    else route();
+  },
+  pushChatNotification:(title,sub)=>{
+    reminderFeed.unshift({icon:'#i-chat',tone:'violet',title,sub});
+    if(reminderFeed.length>20)reminderFeed.length=20;
+    saveReminderFeed();
+    notifUnread=true;
+    renderNotifications();
+  },
+  renderMentionBar:(count)=>renderMentionBar(count)
+};
 
-async function loadConversations(refreshThread=true){
-  const list=document.querySelector('#chat-list');
-  if(!list||!AUTH.authenticated)return;
-  try{
-    const res=await fetch('messages.php',{credentials:'same-origin'});
-    if(res.status===401)return;
-    const data=await res.json();
-    if(!data.success)return;
-    CONVERSATIONS=data.conversations||[];
-    renderConversations();
-    const total=CONVERSATIONS.reduce((n,c)=>n+(c.unread||0),0);
-    const badge=document.querySelector('#message-count');
-    if(badge){badge.textContent=total||'';badge.hidden=!total;}
-    renderMentionBar(Number(data.mentions||0));
-    if(refreshThread&&activeThread)loadThread(activeThread);
-  }catch(err){/* offline — leave the last known list */}
-}
-
-function renderConversations(){
-  const list=document.querySelector('#chat-list');
-  if(!list)return;
-  if(!CONVERSATIONS.length){
-    list.innerHTML='<div class="chat-list-empty">No conversations yet.</div>';
-    return;
+async function loadConversations(){
+  if(window.PlanifyChat&&typeof window.PlanifyChat.boot==='function'){
+    return window.PlanifyChat.boot();
   }
-  list.innerHTML=CONVERSATIONS.map(c=>{
-    const initials=(c.name||c.username||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
-    return `<button type="button" class="chat-contact ${activeThread===c.userId?'active':''}" data-thread="${c.userId}">
-      <span class="avatar">${escapeHTML(initials)}</span>
-      <span class="cc-body">
-        <span class="cc-name">${escapeHTML(c.name||c.username)}</span>
-        <span class="cc-last">${c.lastFromMe?'You: ':''}${escapeHTML(c.lastMessage||'')}</span>
-      </span>
-      ${c.unread?`<span class="cc-unread">${c.unread}</span>`:''}
-    </button>`;
-  }).join('');
-}
-
-const chatList=document.querySelector('#chat-list');
-if(chatList){
-  chatList.addEventListener('click',e=>{
-    const b=e.target.closest('[data-thread]');
-    if(!b)return;
-    loadThread(Number(b.dataset.thread));
-  });
-}
-
-async function loadThread(userId){
-  activeThread=userId;
-  renderConversations();
-  const empty=document.querySelector('#chat-empty');
-  const head=document.querySelector('#chat-head');
-  const body=document.querySelector('#chat-body');
-  const form=document.querySelector('#chat-compose');
-  if(!body)return;
-
-  const partner=CONVERSATIONS.find(c=>c.userId===userId);
-  empty.hidden=true;
-  head.hidden=false;
-  body.hidden=false;
-  form.hidden=false;
-
-  const name=partner?(partner.name||partner.username):'Conversation';
-  const handle=partner?`@${partner.username}`:'';
-  document.querySelector('#chat-name').textContent=name;
-  document.querySelector('#chat-handle').textContent=handle;
-  const av=document.querySelector('#chat-avatar');
-  av.textContent=(name||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
-
-  try{
-    const res=await fetch(`messages.php?with=${userId}`,{credentials:'same-origin'});
-    const data=await res.json();
-    if(!data.success){showToast(data.message||'Could not load the conversation');return;}
-    body.innerHTML=data.messages.map(m=>{
-      const t=new Date(m.at.replace(' ','T'));
-      const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-      return `<div class="chat-msg ${m.mine?'mine':''}">${escapeHTML(m.body)}<span class="chat-msg-time">${stamp}</span></div>`;
-    }).join('')||'<div class="chat-empty"><p>No messages yet — say hello.</p></div>';
-    body.scrollTop=body.scrollHeight;
-
-    // clear the unread badge locally
-    const c=CONVERSATIONS.find(x=>x.userId===userId);
-    if(c)c.unread=0;
-    renderConversations();
-    const badge=document.querySelector('#message-count');
-    const total=CONVERSATIONS.reduce((n,x)=>n+(x.unread||0),0);
-    if(badge){badge.textContent=total||'';badge.hidden=!total;}
-  }catch(err){showToast('Could not reach the server');}
-}
-
-const chatCompose=document.querySelector('#chat-compose');
-if(chatCompose){
-  chatCompose.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const input=document.querySelector('#chat-input');
-    const body=input.value.trim();
-    if(!body||!activeThread)return;
-    input.value='';
-    try{
-      const res=await fetch('messages.php',{method:'POST',credentials:'same-origin',headers:csrfHeaders({'Content-Type':'application/json'}),body:JSON.stringify({to:activeThread,body})});
-      const data=await res.json().catch(()=>({}));
-      if(!res.ok||!data.success){showToast(data.message||'Could not send');input.value=body;return;}
-      /* land the sent message from the response itself — the thread updates
-         in place, then only the conversation previews refresh behind it */
-      appendChatMessage({mine:true,body,at:data.at||''});
-      loadConversations(false);
-    }catch(err){showToast('Could not reach the server');input.value=body;}
-  });
 }
 
 /* ============================================================
@@ -6258,8 +6298,9 @@ if(mentionListEl){
     const item=e.target.closest('[data-mention-thread]');
     if(!item)return;
     mentionListEl.hidden=true;
-    await loadThread(Number(item.dataset.mentionThread));
-    loadConversations(false); // counts refresh; the thread just opened stays put
+    if(window.PlanifyChat&&typeof window.PlanifyChat.startWithUser==='function'){
+      await window.PlanifyChat.startWithUser(Number(item.dataset.mentionThread));
+    }
   });
 }
 
@@ -6272,15 +6313,14 @@ if(chatInputEl&&mentionMenuEl){
     const m=/@([A-Za-z0-9_]{0,20})$/.exec(chatInputEl.value.slice(0,caret));
     if(!m){mentionMenuEl.hidden=true;mentionQuery=null;return;}
     if(MENTION_PEOPLE===null){
-      MENTION_PEOPLE=[];
       try{
         const res=await fetch('messages.php?people=1',{credentials:'same-origin'});
         const data=await res.json().catch(()=>({}));
-        if(data.success)MENTION_PEOPLE=data.people||[];
-      }catch(err){/* the picker stays closed until the directory answers */}
+        if(res.ok&&data.success)MENTION_PEOPLE=data.people||[];
+      }catch(err){/* retry on next @ input */}
     }
     const q=m[1].toLowerCase();
-    const hits=MENTION_PEOPLE.filter(p=>p.username&&p.username.toLowerCase().includes(q)).slice(0,6);
+    const hits=(MENTION_PEOPLE||[]).filter(p=>p.username&&p.username.toLowerCase().includes(q)).slice(0,6);
     if(!hits.length){mentionMenuEl.hidden=true;mentionQuery=null;return;}
     mentionQuery={start:caret-m[1].length-1,end:caret};
     mentionMenuEl.innerHTML=hits.map(p=>{
@@ -6300,26 +6340,17 @@ if(chatInputEl&&mentionMenuEl){
     mentionQuery=null;
     chatInputEl.focus();
     chatInputEl.setSelectionRange(caret,caret);
+    chatInputEl.dispatchEvent(new Event('input',{bubbles:true}));
   });
   chatInputEl.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!mentionMenuEl.hidden){mentionMenuEl.hidden=true;mentionQuery=null;e.stopPropagation();}
   });
-}
-
-/* one message appended in place, so sending never refetches the thread
-   (and never reloads the page) to show your own words */
-function appendChatMessage(m){
-  const bodyEl=document.querySelector('#chat-body');
-  if(!bodyEl)return;
-  const empty=bodyEl.querySelector('.chat-empty');
-  if(empty)empty.remove();
-  const t=new Date(String(m.at||'').replace(' ','T'));
-  const stamp=isNaN(t)?'':t.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-  const div=document.createElement('div');
-  div.className='chat-msg'+(m.mine?' mine':'');
-  div.innerHTML=`${escapeHTML(m.body||'')}<span class="chat-msg-time">${stamp}</span>`;
-  bodyEl.appendChild(div);
-  bodyEl.scrollTop=bodyEl.scrollHeight;
+  document.addEventListener('click',e=>{
+    if(!mentionMenuEl.hidden&&!e.target.closest('#mention-menu')&&e.target!==chatInputEl){
+      mentionMenuEl.hidden=true;
+      mentionQuery=null;
+    }
+  });
 }
 
 /* ---- badges: one throttled sweep claims everything already true ----
@@ -6706,8 +6737,6 @@ function applyCustomBanner(url,isAnimated=false){
   const banner=document.querySelector('#profile-banner');
   const img=document.querySelector('#profile-banner-img');
   const still=document.querySelector('#profile-banner-still');
-  const uploadBtn=document.querySelector('#upload-banner');
-  const removeBtn=document.querySelector('#remove-banner');
   if(!banner||!img)return;
   const safeUrl=(typeof url==='string'&&/^banner\.php\?u=\d+&v=[A-Za-z0-9._%-]+$/.test(url))?url:'';
   const inferredAnimated=Boolean(isAnimated)||/\.gif($|&)/i.test(safeUrl);
@@ -6718,8 +6747,6 @@ function applyCustomBanner(url,isAnimated=false){
     img.src=safeUrl;
     img.hidden=false;
     banner.classList.add('has-custom');
-    if(uploadBtn)uploadBtn.textContent='Replace banner';
-    if(removeBtn)removeBtn.hidden=false;
     if(img.complete&&img.naturalWidth)syncProfileBannerMotion();
   }else{
     profileBannerAnimated=false;
@@ -6729,8 +6756,6 @@ function applyCustomBanner(url,isAnimated=false){
     img.hidden=true;
     if(still)still.hidden=true;
     banner.classList.remove('has-custom');
-    if(uploadBtn)uploadBtn.textContent='Upload custom banner';
-    if(removeBtn)removeBtn.hidden=true;
     syncProfileBannerMotion();
   }
   syncBannerChoices();
@@ -6743,8 +6768,8 @@ if(bannerChoices){
     if(!b)return;
     applyBannerStyle(b.dataset.banner);
     const banner=document.querySelector('#profile-banner');
-    if(banner&&banner.classList.contains('has-custom')){
-      showToast('Theme selected — click "Remove custom banner" to return to built-in themes');
+    if(banner&&(banner.classList.contains('has-custom')||banner.dataset.image==='on')){
+      showToast('Theme selected — click "Delete" to return to built-in themes');
     }
   });
 }
@@ -6822,13 +6847,21 @@ function postBannerImage(value,message){
    initCustomBannerUpload validates and previews (below), so a picked
    cover is checked against the server's real limits before anything
    is written. Resize further down keeps the crop stage for repositioning. */
-document.querySelector('#banner-change')?.addEventListener('click',()=>document.querySelector('#banner-input')?.click());
+document.querySelector('#banner-change')?.addEventListener('click',()=>{
+  if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
+  document.querySelector('#banner-input')?.click();
+});
 
 /* ---- Delete: back to the gradient, on both storage routes ---- */
 document.querySelector('#banner-delete')?.addEventListener('click',async()=>{
+  applyCustomBanner(null,false);
   applyBannerImage(null);
   if(!AUTH.authenticated){showToast('Cover removed');return;}
   await clearStoredBannerFile();
+  if(AUTH.profile){
+    AUTH.profile.banner_path=null;
+    AUTH.profile.banner_animated=false;
+  }
   postBannerImage('','Cover removed');
 });
 
@@ -6983,15 +7016,12 @@ if(dbToggle&&dbMessageInput){
 renderDashBanner();
 (function initCustomBannerUpload(){
   const modal=document.querySelector('#banner-modal');
-  const uploadBtn=document.querySelector('#upload-banner');
-  const removeBtn=document.querySelector('#remove-banner');
   const input=document.querySelector('#banner-input');
   const previewImg=document.querySelector('#banner-preview-img');
   const previewStill=document.querySelector('#banner-preview-still');
   const previewMotionBtn=document.querySelector('#banner-preview-motion-toggle');
   const previewMeta=document.querySelector('#banner-preview-meta');
   const applyBtn=document.querySelector('#banner-apply');
-  // #upload-banner / #remove-banner are optional — the tri-choice row owns the verbs
   if(!input||!previewImg||!applyBtn)return;
 
   let pendingFile=null;
@@ -7044,13 +7074,6 @@ renderDashBanner();
     new MutationObserver(()=>{
       if(modal.hidden&&pendingFile&&!busy)clearPending();
     }).observe(modal,{attributes:true,attributeFilter:['hidden']});
-  }
-
-  if(uploadBtn){
-    uploadBtn.addEventListener('click',()=>{
-      if(!AUTH.authenticated){showToast('Sign in to upload a custom profile banner');return;}
-      input.click();
-    });
   }
 
   input.addEventListener('change',async()=>{
@@ -7165,40 +7188,6 @@ renderDashBanner();
       applyBtn.textContent='Save banner';
     }
   });
-
-  if(removeBtn){
-    removeBtn.addEventListener('click',async()=>{
-      if(busy)return;
-      if(!AUTH.authenticated){showToast('Sign in to manage your banner');return;}
-      const ok=await holdToConfirm({
-        title:'Remove custom banner?',
-        message:'Your uploaded banner image will be deleted and your profile will return to your selected built-in theme.',
-        confirmLabel:'Hold to remove'
-      });
-      if(!ok)return;
-      busy=true;
-      removeBtn.disabled=true;
-      try{
-        const res=await fetch('../controllers/BannerController.php',{method:'DELETE',credentials:'same-origin',headers:csrfHeaders()});
-        const data=await res.json().catch(()=>({}));
-        if(!res.ok||!data.success){
-          showToast(data.message||'Could not remove custom banner');
-          return;
-        }
-        if(AUTH.profile){
-          AUTH.profile.banner_path=null;
-          AUTH.profile.banner_animated=false;
-        }
-        applyCustomBanner(null,false);
-        showToast(data.message||'Custom banner removed');
-      }catch(err){
-        showToast('Could not reach the server');
-      }finally{
-        busy=false;
-        removeBtn.disabled=false;
-      }
-    });
-  }
 })();
 
 /* ============================================================

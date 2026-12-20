@@ -1,10 +1,13 @@
 # Dependencies
 node_modules/
+chat-server/node_modules/
 package-lock.json
-vendor/
+chat-server/package-lock.json
+/vendor/
 
 # User uploaded media (stored outside public/)
 storage/uploads/
+storage/.chat_dev_secret
 
 # Local-only project files
 shots-dark/

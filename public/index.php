@@ -90,9 +90,11 @@ try {
     if(hol&&localStorage.getItem('planify.holiday.skip')!==hol.id+':'+iso)d.dataset.holiday=hol.id;
   }catch(e){}})();
   </script>
+  <script src="assets/js/vendor/socket.io.min.js" defer></script>
   <script src="assets/js/universities.js" defer></script>
   <script src="assets/js/planify-core.js" defer></script>
   <script src="assets/js/planify.js" defer></script>
+  <script src="assets/js/chat.js" defer></script>
   <script src="assets/js/profile.js" defer></script>
 </head>
 <body class="intro-active">
@@ -148,6 +150,14 @@ try {
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.2"/><path d="M19.6 4.8V9.4H15"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.6 2.2 2.2 3.5 2.2s2.5-.6 3.5-2.2"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+    <symbol id="i-bell-off" viewBox="0 0 24 24"><path d="M13.7 21a2 2 0 0 1-3.4 0"/><path d="M18.6 13A17.9 17.9 0 0 1 18 8.5a6 6 0 0 0-9.3-5"/><path d="M6.3 6.3A6 6 0 0 0 6 8.5c0 6-2.5 7.5-2.5 7.5h13"/><path d="m2 2 20 20"/></symbol>
+    <symbol id="i-check-double" viewBox="0 0 24 24"><path d="m2.5 12.5 4.2 4.2L15 8.5"/><path d="m8.5 12.5 4.2 4.2L21.5 8"/></symbol>
   </svg>
 
 
@@ -498,54 +508,41 @@ try {
             <div class="timer-body">
               <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
               <div class="timer-hourglass" aria-hidden="true">
-                <svg viewBox="0 0 40 64" focusable="false">
+                <svg viewBox="0 0 44 68" focusable="false">
                   <defs>
-                    <!-- the glass interior: stepped pixel walls, drawn as one
-                         path that is both the stroke and the clip, so sand
-                         can never paint over the outline -->
                     <clipPath id="hg-inner" clipPathUnits="userSpaceOnUse">
-                      <path d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
+                      <path d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
                     </clipPath>
-                    <!-- the drain line: --hg-sm drops the top surface from
-                         y=10 (full) to y=36 (empty), bottom edge pinned -->
                     <clipPath id="hg-drain" clipPathUnits="userSpaceOnUse">
-                      <rect id="hg-top-reveal" x="0" y="10" width="40" height="26"/>
+                      <rect id="hg-top-reveal" x="0" y="11" width="44" height="23"/>
                     </clipPath>
-                    <!-- the fill line: --hg-fill scales the pile's own
-                         stepped silhouette up from the floor centre, so the
-                         bottom chamber starts empty and grows as a mound
-                         (clip, never a transform on the sand itself — the
-                         dither must stay pixel-crisp at every size) -->
                     <clipPath id="hg-bot-fill" clipPathUnits="userSpaceOnUse">
-                      <path id="hg-bot-reveal" d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
+                      <path id="hg-bot-reveal" d="M22 39 C26 45 31 51 35 56 V60 H9 V56 C13 51 18 45 22 39 Z"/>
                     </clipPath>
-                    <!-- 2x2 checker: the dither every grain of sand is cut
-                         from, kept static while the drain clip moves -->
-                    <pattern id="hg-dither" width="4" height="4" patternUnits="userSpaceOnUse">
-                      <rect class="hg-dith-on" x="0" y="0" width="2" height="2"/>
-                      <rect class="hg-dith-on" x="2" y="2" width="2" height="2"/>
-                    </pattern>
+                    <linearGradient id="hg-sand-grad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" class="hg-sand-stop-a"/>
+                      <stop offset="100%" class="hg-sand-stop-b"/>
+                    </linearGradient>
                   </defs>
                   <g class="hg-glass">
+                    <path class="hg-glass-fill" d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
                     <g clip-path="url(#hg-inner)">
-                      <path class="hg-sand-top" clip-path="url(#hg-drain)"
-                            d="M7 10 H33 V20 H29 V26 H26 V31 H24 V34 H21 L20 36 L19 34 H16 V31 H14 V26 H11 V20 H7 Z"/>
-                      <rect class="hg-stream-line" x="19" y="34" width="2" height="7"/>
-                      <!-- four grains ride the neck while focus runs: the
-                           stream reads as falling sand, not a solid bar -->
+                      <path class="hg-sand-top" clip-path="url(#hg-drain)" d="M8 11 H36 V34 H8 Z"/>
+                      <rect class="hg-stream-line" x="21.1" y="33.5" width="1.8" height="26.5" rx="0.9"/>
                       <g class="hg-grains">
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
-                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.2"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.1"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.2"/>
+                        <circle class="hg-grain" cx="22" cy="34.5" r="1.1"/>
                       </g>
-                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)"
-                            d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
+                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)" d="M8 38 H36 V61 H8 Z"/>
                     </g>
-                    <path class="hg-outline" d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
+                    <path class="hg-sheen" d="M13 12 V17 C13 22 17 25.5 19.5 29"/>
+                    <path class="hg-sheen" d="M13 55 V51 C13 46.5 16.5 43 19 40"/>
+                    <path class="hg-outline" d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
                   </g>
-                  <rect class="hg-bar" x="0" y="0" width="40" height="6"/>
-                  <rect class="hg-bar" x="0" y="58" width="40" height="6"/>
+                  <rect class="hg-bar" x="4" y="3" width="36" height="5" rx="2.5"/>
+                  <rect class="hg-bar" x="4" y="60" width="36" height="5" rx="2.5"/>
                 </svg>
               </div>
               <div class="timer-side">
@@ -706,24 +703,118 @@ try {
         </div>
       </section>
 
-      <!-- MESSAGES: direct chat -->
+      <!-- MESSAGES: real-time direct chat -->
       <section class="page" id="page-messages" data-title="Messages">
-        <div class="page-heading"><p class="eyebrow">Conversations</p><h1>Messages</h1><p>Talk to the people you book with — offers, times and details.</p></div>
-        <!-- unread @mentions, one click each: opening the thread clears them.
-             The wrap lives outside the two-pane grid below: the bar sits in
-             the page flow and the list drops over the panes as an overlay -->
+        <div class="page-heading split chat-page-heading">
+          <div>
+            <p class="eyebrow">Real-time messaging</p>
+            <h1>Messages</h1>
+            <p>Instant direct chat with students and service providers — bookings, files, and updates.</p>
+          </div>
+          <div class="heading-actions chat-head-actions">
+            <span class="chat-conn-pill" id="chat-conn-status" data-state="connecting" aria-live="polite"><i class="chat-conn-dot" aria-hidden="true"></i><span id="chat-conn-label">Connecting…</span></span>
+            <button type="button" class="primary-button" id="chat-new-btn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> New message</button>
+          </div>
+        </div>
+        <!-- unread @mentions, one click each: opening the thread clears them -->
         <div class="mention-wrap" id="mention-wrap" hidden>
           <button type="button" class="mention-bar" id="mention-bar"><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg><span>Mentions</span><span class="cc-unread" id="mention-count">0</span></button>
           <div class="mention-list" id="mention-list" hidden></div>
         </div>
-        <div class="chat-layout">
-          <aside class="panel chat-list" id="chat-list"><div class="chat-list-empty">No conversations yet.</div></aside>
-          <section class="panel chat-thread" id="chat-thread">
-            <div class="chat-empty" id="chat-empty"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg><h3>Pick a conversation</h3><p>Choose someone from the list, or start one from an offer.</p></div>
-            <header class="chat-head" id="chat-head" hidden><div class="avatar" id="chat-avatar">?</div><div><strong id="chat-name">—</strong><small id="chat-handle">—</small></div></header>
-            <div class="chat-body" id="chat-body" hidden></div>
-            <div class="mention-menu" id="mention-menu" hidden role="listbox" aria-label="Mention someone"></div>
-            <form class="chat-compose" id="chat-compose" hidden><input id="chat-input" maxlength="2000" placeholder="Write a message…" autocomplete="off"><button type="submit" class="primary-button" aria-label="Send"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button></form>
+        <div class="chat-layout" id="chat-layout">
+          <aside class="panel chat-sidebar" id="chat-sidebar" aria-label="Conversations">
+            <div class="chat-sidebar-top">
+              <div class="chat-search-wrap">
+                <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+                <label for="chat-search" class="visually-hidden">Search conversations</label>
+                <input type="search" id="chat-search" placeholder="Search messages or people…" autocomplete="off">
+              </div>
+              <div class="segmented chat-filter-tabs" id="chat-filter-tabs" role="tablist" aria-label="Conversation filter">
+                <button type="button" class="active" data-chat-filter="active" role="tab" aria-selected="true">Active</button>
+                <button type="button" data-chat-filter="archived" role="tab" aria-selected="false">Archived</button>
+              </div>
+            </div>
+            <div class="chat-list" id="chat-list" role="listbox" aria-label="Conversation list">
+              <div class="chat-list-empty">No conversations yet.</div>
+            </div>
+          </aside>
+
+          <section class="panel chat-thread" id="chat-thread" aria-label="Active conversation">
+            <div class="chat-empty" id="chat-empty">
+              <span class="chat-empty-circle"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg></span>
+              <h3>Your messages</h3>
+              <p>Select a conversation on the left, message a service provider, or start a new chat.</p>
+              <button type="button" class="secondary-button" id="chat-empty-new-btn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Start a conversation</button>
+            </div>
+
+            <header class="chat-head" id="chat-head" hidden>
+              <button type="button" class="icon-button chat-back-btn" id="chat-back-btn" aria-label="Back to conversations"><svg class="ico" aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+              <div class="chat-head-avatar-wrap">
+                <div class="avatar" id="chat-avatar">?</div>
+                <span class="chat-online-dot" id="chat-head-online" hidden aria-hidden="true"></span>
+              </div>
+              <div class="chat-head-info">
+                <strong id="chat-name">—</strong>
+                <small id="chat-status" aria-live="polite">—</small>
+              </div>
+              <div class="chat-head-menu-wrap">
+                <button type="button" class="icon-button" id="chat-menu-btn" aria-label="Conversation options" aria-expanded="false" aria-controls="chat-menu"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button>
+                <div class="chat-dropdown" id="chat-menu" role="menu" hidden>
+                  <button type="button" role="menuitem" data-chat-action="mute"><svg class="ico" aria-hidden="true"><use href="#i-bell-off"/></svg> <span id="chat-menu-mute-label">Mute notifications</span></button>
+                  <button type="button" role="menuitem" data-chat-action="archive"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg> <span id="chat-menu-archive-label">Archive conversation</span></button>
+                  <button type="button" role="menuitem" data-chat-action="hide"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> <span>Delete chat for me</span></button>
+                  <button type="button" role="menuitem" class="danger" data-chat-action="block"><svg class="ico" aria-hidden="true"><use href="#i-ban"/></svg> <span id="chat-menu-block-label">Block user</span></button>
+                </div>
+              </div>
+            </header>
+
+            <div class="chat-context-bar" id="chat-context-bar" hidden></div>
+            <div class="chat-blocked-bar" id="chat-blocked-bar" hidden></div>
+
+            <div class="chat-body" id="chat-body" hidden>
+              <div class="chat-load-older-wrap" id="chat-load-older-wrap" hidden>
+                <button type="button" class="secondary-button chat-load-older-btn" id="chat-load-older">Load older messages</button>
+              </div>
+              <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
+              <div class="chat-typing-row" id="chat-typing-row" hidden aria-live="polite">
+                <div class="chat-typing-bubble"><span></span><span></span><span></span></div>
+                <small id="chat-typing-text">Typing…</small>
+              </div>
+            </div>
+
+            <button type="button" class="chat-jump-bottom" id="chat-jump-bottom" hidden aria-label="Jump to latest messages">New messages ↓</button>
+
+            <div class="chat-compose-wrap" id="chat-compose-wrap" hidden>
+              <div class="chat-reply-bar" id="chat-reply-bar" hidden>
+                <div class="chat-reply-bar-info">
+                  <strong id="chat-reply-bar-title">Replying</strong>
+                  <small id="chat-reply-bar-text"></small>
+                </div>
+                <button type="button" class="icon-button" id="chat-reply-cancel" aria-label="Cancel reply or edit"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+              </div>
+
+              <div class="chat-attach-preview" id="chat-attach-preview" hidden>
+                <img id="chat-attach-thumb" alt="Attachment preview" hidden>
+                <span class="chat-attach-file-ico" id="chat-attach-file-ico" hidden><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg></span>
+                <div class="chat-attach-meta">
+                  <strong id="chat-attach-name"></strong>
+                  <small id="chat-attach-size"></small>
+                </div>
+                <button type="button" class="icon-button" id="chat-attach-clear" aria-label="Remove attachment"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+              </div>
+
+              <div class="chat-emoji-popover" id="chat-emoji-popover" role="dialog" aria-label="Emoji picker" hidden></div>
+              <div class="mention-menu" id="mention-menu" hidden role="listbox" aria-label="Mention someone"></div>
+
+              <form class="chat-compose" id="chat-compose">
+                <input type="file" id="chat-file-input" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,.docx" hidden>
+                <button type="button" class="icon-button chat-tool-btn" id="chat-attach-btn" aria-label="Attach image or document"><svg class="ico" aria-hidden="true"><use href="#i-paperclip"/></svg></button>
+                <button type="button" class="icon-button chat-tool-btn" id="chat-emoji-btn" aria-label="Insert emoji" aria-expanded="false" aria-controls="chat-emoji-popover"><svg class="ico" aria-hidden="true"><use href="#i-smile"/></svg></button>
+                <label for="chat-input" class="visually-hidden">Write a message</label>
+                <textarea id="chat-input" rows="1" maxlength="4000" placeholder="Message…" autocomplete="off"></textarea>
+                <button type="submit" class="primary-button chat-send-btn" id="chat-send-btn" aria-label="Send message"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>
+              </form>
+            </div>
           </section>
         </div>
       </section>
@@ -848,7 +939,7 @@ try {
 
             <section class="panel settings-panel" data-settings-panel="sounds" hidden><div class="panel-head"><div><p class="eyebrow">Cues</p><h2>Sounds</h2></div><button type="button" class="secondary-button" id="sound-preview"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg> Preview</button></div><div class="segmented sound-target" id="sound-target" role="group" aria-label="Which event"><button class="active" data-sound-target="timer" aria-pressed="true">Timer finished</button><button data-sound-target="task" aria-pressed="false">Task completed</button></div><p class="sound-note">Pick the chime for each event — the grid below edits whichever one is selected. Every cue is synthesised in your browser: nothing to download, works offline.</p><div class="sound-controls"><label class="switch-row sound-enable"><input type="checkbox" id="sound-enabled" checked><span></span>Play a sound when a session finishes</label><div class="volume-control"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg><input type="range" id="sound-volume" min="0" max="100" step="5" value="70" aria-label="Sound volume"><span class="volume-value" id="sound-volume-value">70%</span></div></div><div class="quiet-row"><label class="switch-row quiet-enable"><input type="checkbox" id="quiet-enabled"><span></span>Quiet hours</label><div class="quiet-times"><input type="time" id="quiet-start" value="22:00" aria-label="Quiet hours start"><span>to</span><input type="time" id="quiet-end" value="07:00" aria-label="Quiet hours end"></div><small id="quiet-hint">No sounds between these times.</small></div><div class="sound-grid" id="sound-grid"></div></section>
 
-            <section class="panel settings-panel" data-settings-panel="notifications" hidden><div class="panel-head"><div><p class="eyebrow">Stay in the loop</p><h2>Notifications</h2></div></div><div class="notif-list"><label class="notif-row"><div><strong>Booking requests</strong><p>Email me when someone books one of my slots.</p></div><span class="switch-row"><input type="checkbox" name="notif-booking" checked><span></span></span></label><label class="notif-row"><div><strong>Appointment reminders</strong><p>Send a reminder 30 minutes before each meeting.</p></div><span class="switch-row"><input type="checkbox" name="notif-reminders" checked><span></span></span></label><label class="notif-row"><div><strong>Task deadlines</strong><p>Alert me 24 hours before a task is due.</p></div><span class="switch-row"><input type="checkbox" name="notif-deadlines" checked><span></span></span></label><label class="notif-row"><div><strong>Weekly summary</strong><p>A Monday morning recap of tasks and bookings.</p></div><span class="switch-row"><input type="checkbox" name="notif-weekly"><span></span></span></label><label class="notif-row"><div><strong>Product news</strong><p>Occasional updates about what is new in Planify.</p></div><span class="switch-row"><input type="checkbox" name="notif-news"><span></span></span></label></div></section>
+            <section class="panel settings-panel" data-settings-panel="notifications" hidden><div class="panel-head"><div><p class="eyebrow">Stay in the loop</p><h2>Notifications</h2></div><button type="button" class="secondary-button" id="enable-browser-notifs">Enable browser notifications</button></div><div class="notif-list"><label class="notif-row"><div><strong>Direct messages</strong><p>Show in-app and browser alerts when someone sends you a chat message.</p></div><span class="switch-row"><input type="checkbox" name="notif-messages" id="notif-messages-toggle" checked><span></span></span></label><label class="notif-row"><div><strong>Hide my online status</strong><p>Appear offline to other users while still sending and receiving messages in real time.</p></div><span class="switch-row"><input type="checkbox" name="chat-hide-online" id="chat-hide-online-toggle"><span></span></span></label><label class="notif-row"><div><strong>Booking requests</strong><p>Email me when someone books one of my slots.</p></div><span class="switch-row"><input type="checkbox" name="notif-booking" checked><span></span></span></label><label class="notif-row"><div><strong>Appointment reminders</strong><p>Send a reminder 30 minutes before each meeting.</p></div><span class="switch-row"><input type="checkbox" name="notif-reminders" checked><span></span></span></label><label class="notif-row"><div><strong>Task deadlines</strong><p>Alert me 24 hours before a task is due.</p></div><span class="switch-row"><input type="checkbox" name="notif-deadlines" checked><span></span></span></label><label class="notif-row"><div><strong>Weekly summary</strong><p>A Monday morning recap of tasks and bookings.</p></div><span class="switch-row"><input type="checkbox" name="notif-weekly"><span></span></span></label><label class="notif-row"><div><strong>Product news</strong><p>Occasional updates about what is new in Planify.</p></div><span class="switch-row"><input type="checkbox" name="notif-news"><span></span></span></label></div></section>
 
             <form class="panel settings-form" data-settings-panel="booking-prefs" id="booking-prefs-form" hidden><div class="panel-head"><div><p class="eyebrow">How people book you</p><h2>Booking preferences</h2></div></div><div class="form-grid"><label>Slot duration<select name="duration" autocomplete="off"><option>30 minutes</option><option selected>45 minutes</option><option>60 minutes</option></select></label><label>Minimum notice<select name="notice" autocomplete="off"><option>2 hours</option><option>12 hours</option><option selected>24 hours</option><option>48 hours</option></select></label><label>Booking mode<select name="mode" autocomplete="off"><option selected>Auto-confirm bookings</option><option>Approve each request</option></select></label><label>Default meeting place<select name="place" autocomplete="off"><option selected>Google Meet</option><option>On campus</option><option>Phone call</option></select></label><label class="full-field">Booking page note<input name="note" autocomplete="off" value="Keep it short — I reply between classes."></label></div><div class="form-actions"><button type="button" class="secondary-button" data-settings-reset="booking-prefs">Cancel</button><button class="primary-button">Save preferences</button></div></form>
 
@@ -930,7 +1021,8 @@ try {
       <div class="zen-clock tabular" id="zen-clock" role="timer" aria-label="Focus time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
       <div class="zen-bar"><i id="zen-bar-fill"></i></div>
       <p class="zen-sub" id="zen-hint">Stay with it until the timer runs out.</p>
-      <button class="secondary-button zen-leave" id="zen-leave" type="button">Leave focus mode</button>
+      <button class="secondary-button zen-leave" id="zen-leave" type="button" aria-label="Hold to leave focus mode"><span class="zen-leave-fill" aria-hidden="true"></span><span class="zen-leave-label">Hold to leave focus mode</span></button>
+      <p class="zen-leave-hint" id="zen-leave-hint" aria-live="polite"></p>
     </div>
     <div class="zen-done" id="zen-done" hidden>
       <span class="zen-check"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span>
@@ -948,6 +1040,10 @@ try {
   <div class="modal" id="role-modal" hidden><div class="modal-backdrop"></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title"><div class="modal-head"><div><p class="eyebrow">Welcome to Planify</p><h2 id="role-modal-title">How will you use Planify?</h2></div></div><p class="role-lead">Pick the role that fits you — you can change it any time in Profile &amp; Settings.</p><div class="role-choices" id="role-choices"><button type="button" class="role-choice" data-role="Student"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg><strong>Student</strong><span>Track tasks, deadlines and your calendar.</span></button><button type="button" class="role-choice" data-role="Service provider"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><strong>Service provider</strong><span>Publish availability and take bookings.</span></button></div><p class="role-earned-note">Publish 3 offers rated 4.0+ and the combined “Student &amp; Service provider” role is added for you automatically.</p></section></div>
 
   <div class="modal" id="offer-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="offer-modal-title"><div class="modal-head"><div><p class="eyebrow">Offers</p><h2 id="offer-modal-title">New offer</h2></div><button data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><form id="offer-form"><label>Title<input id="offer-title" required maxlength="255" placeholder="e.g. Maths tutoring — 45 min"></label><label>Description<textarea id="offer-description" rows="3" required maxlength="2000" placeholder="What you offer, and what the buyer gets."></textarea></label><div class="form-grid"><label>Price (MAD)<input id="offer-price" type="number" min="0" max="999999" step="0.5" value="0" required></label><label>Booking mode<select id="offer-mode"><option>Auto-confirm</option><option>Approve each request</option></select></label></div><label class="switch-row offer-draft"><input type="checkbox" id="offer-draft"><span></span>Save as draft — only you can see it</label><div class="modal-actions"><button type="button" class="secondary-button" data-close-modal>Cancel</button><button type="submit" class="primary-button">Publish offer</button></div></form></section></div>
+
+  <div class="modal" id="chat-new-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="chat-new-modal-title"><div class="modal-head"><div><p class="eyebrow">Messages</p><h2 id="chat-new-modal-title">New conversation</h2></div><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><label for="chat-user-search" class="visually-hidden">Search users</label><input type="search" id="chat-user-search" placeholder="Search by name or @username…" autocomplete="off"><div class="chat-user-results" id="chat-user-results"><p class="chat-list-empty">Type a name or pick someone below.</p></div></section></div>
+
+  <div class="modal" id="chat-lightbox-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card chat-lightbox-card" role="dialog" aria-modal="true" aria-labelledby="chat-lightbox-title"><div class="modal-head"><h2 id="chat-lightbox-title">Image preview</h2><div class="chat-lightbox-actions"><a class="secondary-button" id="chat-lightbox-download" download><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Download</a><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div></div><div class="chat-lightbox-stage"><img id="chat-lightbox-img" alt="Full size attachment preview"></div></section></div>
 
   <div class="mobile-overlay" id="mobile-overlay"></div>
 

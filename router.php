@@ -28,6 +28,7 @@ function planifyServeStatic(string $file): void
         'png'       => 'image/png',
         'jpg'       => 'image/jpeg',
         'jpeg'      => 'image/jpeg',
+        'gif'       => 'image/gif',
         'webp'      => 'image/webp',
         'ico'       => 'image/x-icon',
         'woff'      => 'font/woff',
@@ -85,18 +86,30 @@ if ($path === '/') {
     exit;
 }
 
+// Block direct web access to dotfiles and non-public server/storage directories
+// so private uploads (storage/uploads/chat, storage/uploads/banners), secrets (.env),
+// migrations, models, and the Node.js chat server are never exposed via `php -S router.php`.
+$normalizedPath = str_replace('\\', '/', $path);
+if (preg_match('#/(?:\.[^/]+)#', $normalizedPath)
+    || !preg_match('#^/(?:public|controllers)(?:/|$)#i', $normalizedPath)) {
+    require __DIR__ . '/public/404.php';
+    exit;
+}
+
 // realpath() resolves `..` so nothing outside the repository can be
 // served by accident; anything that resolves outside falls to the 404 card.
 $root = realpath(__DIR__);
+$rootPrefix = $root !== false ? rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR : '';
 $target = realpath(__DIR__ . $path);
 
-if ($target !== false && strpos($target, $root) === 0 && (is_dir($target) || is_file($target))) {
-    if ($target === $root) {
-        header('Location: /public/index.php');
-        exit;
-    }
-
+if ($target !== false && $rootPrefix !== '' && strpos($target, $rootPrefix) === 0 && (is_dir($target) || is_file($target))) {
     if (is_file($target) && !preg_match('/\.php$/i', $target)) {
+        // Static assets are only served from /public/ (never /controllers/)
+        $publicPrefix = realpath(__DIR__ . '/public');
+        if ($publicPrefix === false || strpos($target, rtrim($publicPrefix, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) !== 0) {
+            require __DIR__ . '/public/404.php';
+            exit;
+        }
         planifyServeStatic($target);
         // an unknown extension falls through to the built-in server
     }

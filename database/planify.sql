@@ -9,7 +9,7 @@
 --   - E-mail verification columns (email_verified_at, verify code hash/expiry/sent)
 --   - Role moderation columns (role VARCHAR(40), verified, banned, ban_reason, last_seen)
 --   - OAuth 2.0 / OIDC identities (user_identities, nullable password_hash, consent columns)
---   - Ratings, direct messaging, creator audit log, login rate limiting, traffic log
+--   - Ratings, real-time direct messaging (conversations, participants, attachments, receipts, blocks), creator audit log, login rate limiting, traffic log
 --   - E-mail preferences, ICS token and the outbound mail log (e-mail reminders)
 --   - Collaboration: shared task lists, task comments, message mentions, streak badges
 --   - Migration tracking table (schema_migrations)
@@ -246,22 +246,137 @@ CREATE TABLE IF NOT EXISTS `ratings` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ----------------------------------------------------------------------------
--- 11. messages
+-- 11. conversations (normalized 1:1 conversations with optional booking/service context)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `conversations` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `conversation_type` varchar(20) NOT NULL DEFAULT 'direct',
+  `direct_key` varchar(40) DEFAULT NULL,
+  `booking_id` int(11) DEFAULT NULL,
+  `service_id` int(11) DEFAULT NULL,
+  `last_message_id` int(11) DEFAULT NULL,
+  `last_message_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_conversations_direct_key` (`direct_key`),
+  KEY `idx_conversations_updated` (`updated_at`),
+  KEY `idx_conversations_last_msg_at` (`last_message_at`),
+  KEY `idx_conversations_booking` (`booking_id`),
+  KEY `idx_conversations_service` (`service_id`),
+  CONSTRAINT `fk_conversations_booking` FOREIGN KEY (`booking_id`) REFERENCES `appointments` (`appointments_id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_conversations_service` FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 12. conversation_participants
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `conversation_participants` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `conversation_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `joined_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `last_delivered_message_id` int(11) NOT NULL DEFAULT 0,
+  `last_read_message_id` int(11) NOT NULL DEFAULT 0,
+  `archived_at` datetime DEFAULT NULL,
+  `muted_at` datetime DEFAULT NULL,
+  `hidden_at` datetime DEFAULT NULL,
+  `cleared_before_message_id` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_cp_conv_user` (`conversation_id`, `user_id`),
+  KEY `idx_cp_user_state` (`user_id`, `hidden_at`, `archived_at`),
+  CONSTRAINT `fk_cp_conversation` FOREIGN KEY (`conversation_id`) REFERENCES `conversations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_cp_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 13. messages
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `messages` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
+  `conversation_id` int(11) DEFAULT NULL,
   `sender_id` int(11) NOT NULL,
   `recipient_id` int(11) NOT NULL,
+  `message_type` varchar(20) NOT NULL DEFAULT 'text',
   `body` text NOT NULL,
+  `reply_to_message_id` int(11) DEFAULT NULL,
+  `client_msg_id` varchar(64) DEFAULT NULL,
+  `delivered_at` datetime DEFAULT NULL,
   `read_at` datetime DEFAULT NULL,
+  `edited_at` datetime DEFAULT NULL,
+  `deleted_for_everyone_at` datetime DEFAULT NULL,
+  `deleted_by_user_id` int(11) DEFAULT NULL,
   `Date_created_Message` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_messages_sender_client` (`sender_id`, `client_msg_id`),
   KEY `messages_sender` (`sender_id`),
   KEY `messages_recipient` (`recipient_id`),
   KEY `messages_thread` (`sender_id`, `recipient_id`, `id`),
   KEY `messages_unread` (`recipient_id`, `read_at`),
+  KEY `idx_messages_conv_id` (`conversation_id`, `id`),
+  KEY `idx_messages_reply` (`reply_to_message_id`),
   CONSTRAINT `fk_messages_sender` FOREIGN KEY (`sender_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_messages_recipient` FOREIGN KEY (`recipient_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE
+  CONSTRAINT `fk_messages_recipient` FOREIGN KEY (`recipient_id`) REFERENCES `users` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_messages_conversation` FOREIGN KEY (`conversation_id`) REFERENCES `conversations` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_messages_reply` FOREIGN KEY (`reply_to_message_id`) REFERENCES `messages` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 14. message_attachments
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `message_attachments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `message_id` int(11) NOT NULL,
+  `storage_path` varchar(255) NOT NULL,
+  `original_filename` varchar(255) NOT NULL,
+  `mime_type` varchar(100) NOT NULL,
+  `file_size` int(10) unsigned NOT NULL,
+  `width` int(11) DEFAULT NULL,
+  `height` int(11) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_message_attachments_storage` (`storage_path`),
+  KEY `idx_message_attachments_msg` (`message_id`),
+  CONSTRAINT `fk_ma_message` FOREIGN KEY (`message_id`) REFERENCES `messages` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 15. message_user_deletions
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `message_user_deletions` (
+  `message_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `deleted_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`message_id`, `user_id`),
+  KEY `idx_mud_user` (`user_id`),
+  CONSTRAINT `fk_mud_message` FOREIGN KEY (`message_id`) REFERENCES `messages` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_mud_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 16. user_blocks
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `user_blocks` (
+  `blocker_id` int(11) NOT NULL,
+  `blocked_id` int(11) NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`blocker_id`, `blocked_id`),
+  KEY `idx_user_blocks_blocked` (`blocked_id`),
+  CONSTRAINT `fk_ub_blocker` FOREIGN KEY (`blocker_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_ub_blocked` FOREIGN KEY (`blocked_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- ----------------------------------------------------------------------------
+-- 17. chat_rate_limits
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `chat_rate_limits` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL,
+  `action` varchar(20) NOT NULL DEFAULT 'send',
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_chat_rl_user_time` (`user_id`, `action`, `created_at`),
+  CONSTRAINT `fk_chat_rl_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ----------------------------------------------------------------------------

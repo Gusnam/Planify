@@ -179,6 +179,29 @@ SQL
                 return allColumnsExist($cnx, 'users', ['banner_path']);
             },
         ],
+        [
+            'name' => 'migration_2026_12_19_realtime_chat.sql',
+            'description' => 'Add normalized real-time chat tables (conversations, participants, attachments, deletions, blocks, rate limits) and extend messages',
+            'detect' => static function (PDO $cnx): bool {
+                return allTablesExist($cnx, [
+                    'conversations',
+                    'conversation_participants',
+                    'message_attachments',
+                    'message_user_deletions',
+                    'user_blocks',
+                    'chat_rate_limits',
+                ]) && allColumnsExist($cnx, 'messages', [
+                    'conversation_id',
+                    'message_type',
+                    'reply_to_message_id',
+                    'client_msg_id',
+                    'delivered_at',
+                    'edited_at',
+                    'deleted_for_everyone_at',
+                    'deleted_by_user_id',
+                ]);
+            },
+        ],
     ];
 }
 
