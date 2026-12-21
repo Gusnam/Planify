@@ -575,8 +575,12 @@ async function main() {
     !((people.json && people.json.people) || []).some(p => p.username === IDENTITY));
   const tid = p1 && p1.id;
 
-  // clear any leftover unread state from an interrupted earlier run
+  // clear any leftover unread state from an interrupted earlier run: the
+  // legacy ?with= open clears @mentions, and like the real client (chat.js
+  // posts action=read when a thread opens) the messages are marked read too,
+  // so the badge below counts only the message this run is about to send
   await request('GET', '/public/messages.php?with=' + tid);
+  await request('POST', '/public/messages.php', { json: { action: 'read', userId: tid } });
 
   const sent = await request('POST', '/public/messages.php', {
     jar: jar2, json: { to: myId, body: 'Ping @' + IDENTITY + ' — the shared list is ready.' }
