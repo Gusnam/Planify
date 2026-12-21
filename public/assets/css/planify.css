@@ -266,6 +266,14 @@ nav{display:grid;gap:2px}
   display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;
   padding-top:13px;border-top:1px solid var(--rule);
 }
+.user-mini .avatar{
+  flex-shrink:0;overflow:hidden;
+  background-position:center;background-size:cover;background-repeat:no-repeat;
+}
+.avatar.has-photo{
+  background-position:center;background-size:cover;background-repeat:no-repeat;
+  color:transparent;
+}
 .user-mini strong,.user-mini small{display:block;max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .user-mini strong{font-size:.79rem}
 .user-mini small{margin-top:2px;color:var(--muted);font-size:.64rem}
@@ -2133,6 +2141,45 @@ body.zen-on{overflow:hidden}
    ============================================================ */
 html[data-auth="user"] .intro-links a[href="login.php"],
 html[data-auth="user"] .intro-links a[href="register.php"]{display:none}
+html[data-auth="guest"] #logout-button{display:none}
+html:not([data-auth="guest"]) .nav-guest{display:none}
+.sidebar .nav-item.nav-signup{color:var(--acc);font-weight:700}
+.sidebar .nav-item.nav-signup:hover{background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--acc)}
+
+/* ---------------- Guest account-required booking dialog ---------------- */
+dialog.guest-auth-dialog{
+  margin:auto;padding:0;border:0;background:transparent;color:var(--ink);
+  width:min(440px,calc(100vw - 32px));max-width:none;overflow:visible;
+}
+dialog.guest-auth-dialog:modal{overscroll-behavior:contain}
+dialog.guest-auth-dialog::backdrop{
+  background:rgba(20,18,14,.48);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  overflow:hidden;overscroll-behavior:contain;
+}
+.guest-auth-card{
+  padding:26px;border:1px solid var(--rule);border-radius:var(--r-lg,14px);
+  background:var(--card);box-shadow:var(--shadow);
+}
+html[data-version] .guest-auth-card{
+  background:var(--v-card-bg,var(--card));border-color:var(--v-card-line,var(--rule));
+  backdrop-filter:var(--v-card-blur,none);-webkit-backdrop-filter:var(--v-card-blur,none);
+}
+.guest-auth-offer{
+  margin:12px 0 0;padding:8px 11px;border:1px solid var(--rule);border-radius:var(--r);
+  background:var(--paper-2);color:var(--ink);font-size:.78rem;font-weight:600;
+}
+.guest-auth-message{margin:12px 0 0;color:var(--muted);font-size:.86rem;line-height:1.55}
+.guest-auth-actions{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px;
+}
+.guest-auth-actions a{text-decoration:none}
+.guest-auth-actions .text-button{margin-left:auto}
+@media(max-width:480px){
+  .guest-auth-card{padding:20px}
+  .guest-auth-actions{flex-direction:column;align-items:stretch}
+  .guest-auth-actions a,.guest-auth-actions button{justify-content:center;width:100%}
+  .guest-auth-actions .text-button{margin-left:0}
+}
 
 /* ---------------- Sidebar: three-dots user menu ---------------- */
 .user-mini{position:relative}
@@ -2348,6 +2395,11 @@ html[data-role="guest"] .nav-count{display:none}
 .offer-meta{display:flex;align-items:center;gap:12px;font-size:.75rem;color:var(--muted);flex-wrap:wrap}
 .offer-meta .rating{display:inline-flex;align-items:center;gap:3px;color:var(--ink);font-weight:700}
 .offer-meta .rating .ico{width:13px;height:13px;color:var(--acc)}
+.offer-hours{
+  display:flex;align-items:flex-start;gap:6px;
+  font-size:.72rem;color:var(--muted);line-height:1.45;
+}
+.offer-hours .ico{width:13px;height:13px;flex:none;margin-top:2px;color:var(--acc)}
 .offer-badge{
   position:absolute;top:12px;right:12px;
   font-size:.62rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
@@ -4011,41 +4063,36 @@ html.theme-fade *:not(.toast):not(.toast *)::after{
 .fd-prev{pointer-events:none;opacity:0}
 
 /* ---------- Hourglass (every theme) ----------
-   A refined curved-glass hourglass matching Planify's editorial palette:
-   smooth Bezier bulbs, subtle translucent glass tint and specular sheen,
-   accent sand draining smoothly top-to-bottom via --hg-sm / --hg-fill, and
-   a continuous falling stream with animated micro-grains all the way from
-   the neck to the lower floor whenever a focus block is running. */
-.timer-hourglass{display:flex;align-items:center;justify-content:center;flex:none}
-.timer-hourglass svg{display:block;width:40px;height:62px;overflow:visible}
-.hg-glass-fill{fill:color-mix(in srgb,var(--ink),transparent 96%)}
-.hg-outline{
-  fill:none;stroke:color-mix(in srgb,var(--ink),transparent 18%);
-  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
-}
-.hg-sheen{
-  fill:none;stroke:color-mix(in srgb,var(--card,#fff),transparent 35%);
-  stroke-width:1.6;stroke-linecap:round;opacity:.75;pointer-events:none;
-}
+   An 8-bit pixel-art hourglass: full-width square end caps, stepped pixel
+   glass walls drawn as one stroke (miter joins, so every corner stays a
+   crisp square pixel corner) and a 2x2 checker-dithered sand pattern.
+   --hg-sm (0..1, rAF-eased) drops the top surface through the fixed drain
+   clip while --hg-fill (1-hg-sm) grows the stepped pixel mound up from the
+   bottom floor; --hg-sr lights the 2px pixel stream and four staggered 2x2
+   pixel grains tick straight down while focus runs. Every colour rides
+   --ink / --acc, so all seven themes and accents work with zero gradients
+   or glossy effects. */
+.timer-hourglass{display:block;flex:none}
+.timer-hourglass svg{display:block;width:42px;height:68px;image-rendering:pixelated}
+.hg-outline{fill:none;stroke:var(--ink);stroke-width:3;stroke-linejoin:miter}
 .hg-bar{fill:var(--ink)}
-.hg-sand-stop-a{stop-color:var(--acc);stop-opacity:.92}
-.hg-sand-stop-b{stop-color:color-mix(in srgb,var(--acc),var(--ink) 18%);stop-opacity:1}
-.hg-sand-top,.hg-sand-bot{fill:url(#hg-sand-grad)}
+.hg-sand-top,.hg-sand-bot{fill:url(#hg-dither)}
+.hg-dith-on{fill:var(--acc)}
 #hg-top-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scaleY(var(--hg-sm,1))}
 #hg-bot-reveal{transform-box:fill-box;transform-origin:bottom center;transform:scale(var(--hg-fill,0))}
-.hg-stream-line{fill:var(--acc);opacity:0;transition:opacity .22s ease}
-.timer-hourglass.is-flowing .hg-stream-line{opacity:.78;animation:hgFlow .85s ease-in-out infinite}
-@keyframes hgFlow{0%,100%{opacity:.85}50%{opacity:.45}}
-.hg-grain{fill:var(--acc);opacity:0;will-change:transform,opacity}
-.timer-hourglass.is-flowing .hg-grain{animation:hgGrain .92s linear infinite}
-.timer-hourglass.is-flowing .hg-grain:nth-child(2){animation-delay:.23s}
-.timer-hourglass.is-flowing .hg-grain:nth-child(3){animation-delay:.46s}
-.timer-hourglass.is-flowing .hg-grain:nth-child(4){animation-delay:.69s}
+.hg-stream-line{fill:var(--acc);opacity:var(--hg-sr,0)}
+.timer-hourglass.is-flowing .hg-stream-line{animation:hgFlow .7s steps(2,end) infinite}
+@keyframes hgFlow{0%,100%{opacity:1}50%{opacity:.4}}
+.hg-grain{fill:var(--acc);opacity:0}
+.timer-hourglass.is-flowing .hg-grain{animation:hgGrain .88s steps(11,end) infinite}
+.timer-hourglass.is-flowing .hg-grain:nth-child(2){animation-delay:.22s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(3){animation-delay:.44s}
+.timer-hourglass.is-flowing .hg-grain:nth-child(4){animation-delay:.66s}
 @keyframes hgGrain{
   0%{transform:translateY(0);opacity:0}
-  12%{opacity:1}
-  88%{opacity:.95}
-  100%{transform:translateY(24px);opacity:0}
+  10%{opacity:1}
+  92%{opacity:1}
+  100%{transform:translateY(22px);opacity:0}
 }
 html.egg-found .timer-hourglass{--acc:#C9962B} /* the egg's gold, scoped to the timer */
 html.egg-found .timer-hourglass svg{filter:drop-shadow(0 0 5px rgba(201,150,43,.55))}

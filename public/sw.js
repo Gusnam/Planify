@@ -13,7 +13,7 @@
  *
  * Bump VERSION to invalidate every cache at once.
  */
-const VERSION = 'planify-v4';
+const VERSION = 'planify-v5';
 const PAGES = VERSION + '-pages';
 const STATIC = VERSION + '-static';
 

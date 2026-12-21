@@ -407,6 +407,8 @@ try {
         <p class="nav-label">Account</p>
         <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span>Profile & Settings</span></a>
         <a class="nav-item" href="logout.php" id="logout-button"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg><span>Log out</span></a>
+        <a class="nav-item nav-guest nav-signup" href="register.php" id="guest-signup-button"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span>Sign up</span></a>
+        <a class="nav-item nav-guest" href="login.php" id="guest-login-button"><svg class="icon" aria-hidden="true"><use href="#i-arrow-r"/></svg><span>Log in</span></a>
       </nav>
 
       <div class="sidebar-card">
@@ -417,12 +419,13 @@ try {
       </div>
 
       <div class="user-mini">
-        <div class="avatar avatar-purple">P</div>
+        <div class="avatar avatar-purple" id="sidebar-avatar">P</div>
         <div><strong>Planifier</strong><small>Student · Provider</small></div>
         <button aria-label="More options" id="user-menu-button" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu"><svg class="ico" aria-hidden="true"><use href="#i-dots"/></svg></button>
         <div class="user-menu" id="user-menu" hidden role="menu">
           <button type="button" role="menuitem" data-user-action="settings"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg> Profile &amp; Settings</button>
-          <button type="button" role="menuitem" data-user-action="auth"><svg class="ico" aria-hidden="true" id="user-menu-auth-icon"><use href="#i-arrow-r" id="user-menu-auth-use"/></svg> <span id="user-menu-auth-label">Sign in</span></button>
+          <button type="button" role="menuitem" class="nav-guest" data-user-action="signup"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg> Sign up</button>
+          <button type="button" role="menuitem" data-user-action="auth"><svg class="ico" aria-hidden="true" id="user-menu-auth-icon"><use href="#i-arrow-r" id="user-menu-auth-use"/></svg> <span id="user-menu-auth-label">Log in</span></button>
         </div>
       </div>
     </aside>
@@ -508,41 +511,53 @@ try {
             <div class="timer-body">
               <div class="timer-clock tabular" id="timer-time" role="timer" aria-label="Time remaining"><span class="sr-only" data-flip-text>25:00</span><span class="flip-digits" aria-hidden="true"></span></div>
               <div class="timer-hourglass" aria-hidden="true">
-                <svg viewBox="0 0 44 68" focusable="false">
+                <svg viewBox="0 0 40 64" shape-rendering="crispEdges" focusable="false">
                   <defs>
+                    <!-- the glass interior: stepped pixel walls, drawn as one
+                         path that is both the stroke and the clip, so sand
+                         can never paint over the outline -->
                     <clipPath id="hg-inner" clipPathUnits="userSpaceOnUse">
-                      <path d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
+                      <path d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
                     </clipPath>
+                    <!-- the drain line: --hg-sm drops the top surface from
+                         y=10 (full) to y=36 (empty), bottom edge pinned -->
                     <clipPath id="hg-drain" clipPathUnits="userSpaceOnUse">
-                      <rect id="hg-top-reveal" x="0" y="11" width="44" height="23"/>
+                      <rect id="hg-top-reveal" x="0" y="10" width="40" height="26"/>
                     </clipPath>
+                    <!-- the fill line: --hg-fill scales the pile's own
+                         stepped silhouette up from the floor centre, so the
+                         bottom chamber starts empty and grows as a mound
+                         (clip, never a transform on the sand itself — the
+                         dither must stay pixel-crisp at every size) -->
                     <clipPath id="hg-bot-fill" clipPathUnits="userSpaceOnUse">
-                      <path id="hg-bot-reveal" d="M22 39 C26 45 31 51 35 56 V60 H9 V56 C13 51 18 45 22 39 Z"/>
+                      <path id="hg-bot-reveal" d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
                     </clipPath>
-                    <linearGradient id="hg-sand-grad" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" class="hg-sand-stop-a"/>
-                      <stop offset="100%" class="hg-sand-stop-b"/>
-                    </linearGradient>
+                    <!-- 2x2 checker: the dither every grain of sand is cut
+                         from, kept static while the drain clip moves -->
+                    <pattern id="hg-dither" width="4" height="4" patternUnits="userSpaceOnUse">
+                      <rect class="hg-dith-on" x="0" y="0" width="2" height="2"/>
+                      <rect class="hg-dith-on" x="2" y="2" width="2" height="2"/>
+                    </pattern>
                   </defs>
                   <g class="hg-glass">
-                    <path class="hg-glass-fill" d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
                     <g clip-path="url(#hg-inner)">
-                      <path class="hg-sand-top" clip-path="url(#hg-drain)" d="M8 11 H36 V34 H8 Z"/>
-                      <rect class="hg-stream-line" x="21.1" y="33.5" width="1.8" height="26.5" rx="0.9"/>
+                      <path class="hg-sand-top" clip-path="url(#hg-drain)"
+                            d="M7 10 H33 V20 H29 V26 H26 V31 H24 V34 H21 L20 36 L19 34 H16 V31 H14 V26 H11 V20 H7 Z"/>
+                      <rect class="hg-stream-line" x="19" y="34" width="2" height="24"/>
+                      <!-- four 2x2 pixel grains tick down the neck while focus runs -->
                       <g class="hg-grains">
-                        <circle class="hg-grain" cx="22" cy="34.5" r="1.2"/>
-                        <circle class="hg-grain" cx="22" cy="34.5" r="1.1"/>
-                        <circle class="hg-grain" cx="22" cy="34.5" r="1.2"/>
-                        <circle class="hg-grain" cx="22" cy="34.5" r="1.1"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
+                        <rect class="hg-grain" x="19" y="34" width="2" height="2"/>
                       </g>
-                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)" d="M8 38 H36 V61 H8 Z"/>
+                      <path class="hg-sand-bot" clip-path="url(#hg-bot-fill)"
+                            d="M19 40 H21 V43 H24 V47 H27 V52 H30 V55 H33 V58 H7 V55 H10 V52 H13 V47 H16 V43 H19 Z"/>
                     </g>
-                    <path class="hg-sheen" d="M13 12 V17 C13 22 17 25.5 19.5 29"/>
-                    <path class="hg-sheen" d="M13 55 V51 C13 46.5 16.5 43 19 40"/>
-                    <path class="hg-outline" d="M9 8 H35 V17 C35 26 24.5 29.5 23.5 34 C24.5 38.5 35 42 35 51 V60 H9 V51 C9 42 19.5 38.5 20.5 34 C19.5 29.5 9 26 9 17 Z"/>
+                    <path class="hg-outline" d="M7 6 H33 V20 H28 V26 H25 V38 H28 V44 H33 V58 H7 V44 H12 V38 H15 V26 H12 V20 H7 Z"/>
                   </g>
-                  <rect class="hg-bar" x="4" y="3" width="36" height="5" rx="2.5"/>
-                  <rect class="hg-bar" x="4" y="60" width="36" height="5" rx="2.5"/>
+                  <rect class="hg-bar" x="0" y="0" width="40" height="6"/>
+                  <rect class="hg-bar" x="0" y="58" width="40" height="6"/>
                 </svg>
               </div>
               <div class="timer-side">
@@ -1044,6 +1059,25 @@ try {
   <div class="modal" id="chat-new-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card compact-modal" role="dialog" aria-modal="true" aria-labelledby="chat-new-modal-title"><div class="modal-head"><div><p class="eyebrow">Messages</p><h2 id="chat-new-modal-title">New conversation</h2></div><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div><label for="chat-user-search" class="visually-hidden">Search users</label><input type="search" id="chat-user-search" placeholder="Search by name or @username…" autocomplete="off"><div class="chat-user-results" id="chat-user-results"><p class="chat-list-empty">Type a name or pick someone below.</p></div></section></div>
 
   <div class="modal" id="chat-lightbox-modal" hidden><div class="modal-backdrop" data-close-modal></div><section class="modal-card chat-lightbox-card" role="dialog" aria-modal="true" aria-labelledby="chat-lightbox-title"><div class="modal-head"><h2 id="chat-lightbox-title">Image preview</h2><div class="chat-lightbox-actions"><a class="secondary-button" id="chat-lightbox-download" download><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg> Download</a><button type="button" data-close-modal aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div></div><div class="chat-lightbox-stage"><img id="chat-lightbox-img" alt="Full size attachment preview"></div></section></div>
+
+  <dialog class="guest-auth-dialog" id="guest-auth-dialog" closedby="any" aria-labelledby="guest-auth-title">
+    <div class="guest-auth-card">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">Account required</p>
+          <h2 id="guest-auth-title">Create a free account to book</h2>
+        </div>
+        <button type="button" data-close-guest-dialog aria-label="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <p class="guest-auth-offer" id="guest-auth-offer" hidden></p>
+      <p class="guest-auth-message" id="guest-auth-message">Create a free Planify account to book this offer and connect with other users.</p>
+      <div class="guest-auth-actions">
+        <a class="primary-button" href="register.php" id="guest-auth-signup" autofocus>Sign up</a>
+        <a class="secondary-button" href="login.php" id="guest-auth-login">Log in</a>
+        <button type="button" class="text-button" data-close-guest-dialog>Not now</button>
+      </div>
+    </div>
+  </dialog>
 
   <div class="mobile-overlay" id="mobile-overlay"></div>
 

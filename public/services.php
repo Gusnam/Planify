@@ -1,9 +1,10 @@
 <?php
 // public/services.php
-// The offers market place.
-//   GET    -> everyone signed in may browse published offers
-//   POST   -> providers publish an offer for one of their services
-//   DELETE -> a provider withdraws their own offer (creator may remove any)
+// The offers marketplace.
+//   GET    -> guests and signed-in users may browse published offers (public info only);
+//             authenticated providers also see their own draft offers
+//   POST   -> authenticated providers publish/update an offer
+//   DELETE -> authenticated provider withdraws their own offer (creator may remove any)
 
 require_once __DIR__ . '/../config/security.php';
 planifyStartSession();
@@ -20,7 +21,10 @@ function fail($code, $message) {
     exit;
 }
 
-if (!isset($_SESSION['user_id'])) {
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$isAuthenticated = isset($_SESSION['user_id']);
+
+if (!$isAuthenticated && $method !== 'GET') {
     fail(401, 'You need to sign in first.');
 }
 
@@ -83,15 +87,17 @@ function assertActiveServiceActor(PDO $cnx, int $userId): void {
     }
 }
 
-$userId = (int) $_SESSION['user_id'];
-try {
-    $role = resolveRoleSafely(getCnx(), $userId);
-} catch (PDOException $e) {
-    error_log($e->getMessage());
-    $role = roleNormalize($_SESSION['role'] ?? null);
+$userId = $isAuthenticated ? (int) $_SESSION['user_id'] : 0;
+$role = null;
+if ($isAuthenticated) {
+    try {
+        $role = resolveRoleSafely(getCnx(), $userId);
+    } catch (PDOException $e) {
+        error_log($e->getMessage());
+        $role = roleNormalize($_SESSION['role'] ?? null);
+    }
 }
 $perms = rolePermissions($role);
-$method = $_SERVER['REQUEST_METHOD'];
 
 /* ------------------------------------------------------------------ GET */
 if ($method === 'GET') {
@@ -114,7 +120,7 @@ if ($method === 'GET') {
         $rows = $stmt->fetchAll();
 
         // A provider sees their own draft offers too, so they can manage them.
-        if ($perms['manageOffers']) {
+        if ($isAuthenticated && $perms['manageOffers']) {
             $mine = $cnx->prepare(
                 "SELECT s.id, s.provider_id, s.title, s.description, s.price,
                         s.booking_mode, s.status, s.Date_created_Provider,
@@ -131,12 +137,46 @@ if ($method === 'GET') {
             $rows = array_merge($mine->fetchAll(), $rows);
         }
 
-        $offers = array_map(function ($r) use ($userId) {
+        // Load public active weekly booking hours for providers who have visible offers.
+        // Private unavailability blocks, reasons, and personal contact fields are never included.
+        $availabilityByProvider = [];
+        $providerIds = array_values(array_unique(array_map(static function ($r) {
+            return (int) $r['provider_id'];
+        }, $rows)));
+        if (!empty($providerIds)) {
+            try {
+                $placeholders = implode(',', array_fill(0, count($providerIds), '?'));
+                $availStmt = $cnx->prepare(
+                    "SELECT provider_id, day_of_week, start_time, end_time
+                     FROM provider_availability
+                     WHERE is_active = 1 AND provider_id IN ($placeholders)
+                     ORDER BY day_of_week ASC, start_time ASC, id ASC"
+                );
+                $availStmt->execute($providerIds);
+                foreach ($availStmt->fetchAll() as $av) {
+                    $pid = (int) $av['provider_id'];
+                    if (!isset($availabilityByProvider[$pid])) {
+                        $availabilityByProvider[$pid] = [];
+                    }
+                    $availabilityByProvider[$pid][] = [
+                        'day_of_week' => (int) $av['day_of_week'],
+                        'start_time' => $av['start_time'],
+                        'end_time' => $av['end_time'],
+                        'is_active' => true,
+                    ];
+                }
+            } catch (PDOException $e) {
+                error_log('Public offer availability lookup skipped: ' . $e->getMessage());
+            }
+        }
+
+        $offers = array_map(function ($r) use ($userId, $isAuthenticated, $availabilityByProvider) {
             $name = trim($r['first_name'] . ' ' . $r['last_name']);
             $initials = strtoupper(mb_substr($r['first_name'], 0, 1) . mb_substr($r['last_name'], 0, 1));
+            $pid = (int) $r['provider_id'];
             return [
                 'id' => (int) $r['id'],
-                'providerId' => (int) $r['provider_id'],
+                'providerId' => $pid,
                 'title' => $r['title'],
                 'description' => $r['description'],
                 'price' => (float) $r['price'],
@@ -152,15 +192,16 @@ if ($method === 'GET') {
                 'bookings' => (int) $r['bookings'],
                 'ratingCount' => (int) $r['rating_count'],
                 'avgScore' => $r['avg_score'] === null ? null : round((float) $r['avg_score'], 2),
-                'mine' => (int) $r['provider_id'] === $userId,
+                'availability' => $availabilityByProvider[$pid] ?? [],
+                'mine' => $isAuthenticated && $pid === $userId,
             ];
         }, $rows);
 
         echo json_encode([
             'success' => true,
             'offers' => $offers,
-            'canPublish' => $perms['manageOffers'],
-            'canBook' => $perms['book'] && !$perms['manageOffers'] ? true : $perms['book'],
+            'canPublish' => $isAuthenticated && $perms['manageOffers'],
+            'canBook' => $isAuthenticated && $perms['book'],
             'role' => $role,
         ]);
         exit;

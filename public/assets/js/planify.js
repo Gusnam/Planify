@@ -179,6 +179,7 @@ function providersFromOffers(){
       skills:[o.bookingMode==='Auto-confirm'?'Instant booking':'On approval',money(o.price)],
       mode:o.bookingMode||'Auto-confirm',
       price:o.price,
+      availability:Array.isArray(o.availability)?o.availability:[],
       slots:[]
     };
   });
@@ -2270,14 +2271,9 @@ function renderProviders(list){
   const grid=document.querySelector('#provider-grid');
   if(!grid)return;
   const shown=list||filteredProviders();
-  const signedIn=AUTH.authenticated;
   if(!shown.length){
-    /* three different absences: nothing published at all, nothing that
-       survives the current search/chip, and no session to see with */
-    if(!signedIn){
-      grid.innerHTML=`<div class="provider-empty"><strong>Sign in to see who’s bookable</strong>Published offers, real ratings and open hours all live behind a session.</div>`;
-    }else if(!providersFromOffers().length){
-      grid.innerHTML=`<div class="provider-empty"><strong>Nothing published yet</strong>Offers appear here the moment a provider publishes one — check back soon, or publish your own from the Offers page.</div>`;
+    if(!providersFromOffers().length){
+      grid.innerHTML=`<div class="provider-empty"><strong>Nothing published yet</strong>Offers appear here the moment a provider publishes one — check back soon.</div>`;
     }else{
       grid.innerHTML=`<div class="provider-empty"><strong>No offers match</strong>Try a different search, or switch the filter back to All offers.</div>`;
     }
@@ -2442,7 +2438,12 @@ function renderBookingSummary(){
     return `<button class="slot ${clash?'busy':''} ${selectedSlot===s?'selected':''}" data-slot="${s}"${clash?` disabled title="${escapeHTML('Taken — '+clash.label)}"`:''}>${s}${note}</button>`;
   }).join(''):`<p class="slot-note">${providerAvailability===null?'Checking this provider’s open hours…':'No open hours on this day — try another date.'}</p>`;
   const dueNote=due.length?`<p class="slot-note">You have ${due.length} task${due.length>1?'s':''} due this day.</p>`:'';
-  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${selectedProvider.initials}</div><div><strong>${selectedProvider.name}</strong><small>${selectedProvider.role}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}">${dayIsBusy(d)?'<i class="day-dot" aria-hidden="true"></i>':''}<span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${slots}</div>${dueNote}<button class="primary-button full booking-confirm" id="confirm-booking" ${selectedSlot?'':'disabled'}>${selectedSlot?`Book ${selectedSlot} on ${dateLabel}`:'Pick a time to book'}</button>`;
+  const guestPromptReady=!AUTH.authenticated&&!daySlots.length&&providerAvailability!==null;
+  const confirmEnabled=Boolean(selectedSlot)||guestPromptReady;
+  const confirmLabel=selectedSlot
+    ? `Book ${selectedSlot} on ${dateLabel}`
+    : (guestPromptReady?'Book this offer':'Pick a time to book');
+  box.innerHTML=`<div class="selected-provider"><div class="avatar" style="background:${selectedProvider.color}">${escapeHTML(selectedProvider.initials)}</div><div><strong>${escapeHTML(selectedProvider.name)}</strong><small>${escapeHTML(selectedProvider.role)}</small></div></div><p class="slot-date">Choose a day</p><div class="date-strip">${days.map(d=>`<button type="button" class="date-day ${d===bookDate?'selected':''}" data-book-date="${d}">${dayIsBusy(d)?'<i class="day-dot" aria-hidden="true"></i>':''}<span>${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB',{weekday:'short'})}</span><strong>${new Date(`${d}T12:00:00`).getDate()}</strong></button>`).join('')}</div><p class="slot-date">${dateLabel}</p><div class="slots">${slots}</div>${dueNote}<button class="primary-button full booking-confirm" id="confirm-booking" ${confirmEnabled?'':'disabled'}>${confirmLabel}</button>`;
 }
 
 document.querySelector('#provider-grid').addEventListener('click',e=>{
@@ -2461,7 +2462,13 @@ document.querySelector('#provider-grid').addEventListener('click',e=>{
 async function loadProviderAvailability(providerId){
   providerAvailability=null;
   if(!providerId){providerAvailability=[];renderBookingSummary();return;}
-  if(!AUTH.authenticated){providerAvailability=[];renderBookingSummary();return;}
+  if(!AUTH.authenticated){
+    providerAvailability=(selectedProvider&&selectedProvider.providerId===providerId&&Array.isArray(selectedProvider.availability))
+      ? selectedProvider.availability
+      : [];
+    renderBookingSummary();
+    return;
+  }
   try{
     const {ok,status,data}=await availabilityApi('GET',null,`?provider_id=${encodeURIComponent(providerId)}`);
     if(status===401)return;
@@ -2494,6 +2501,10 @@ document.querySelector('#booking-summary').addEventListener('click',async e=>{
   if(day){bookDate=day.dataset.bookDate;selectedSlot=null;renderBookingSummary();return;}
   const slot=e.target.closest('[data-slot]');
   if(slot){selectedSlot=slot.dataset.slot;renderBookingSummary();return;}
+  if(e.target.id==='confirm-booking'&&!AUTH.authenticated){
+    openGuestAuthPrompt(selectedProvider?{title:selectedProvider.role,providerName:selectedProvider.name,price:selectedProvider.price}:null);
+    return;
+  }
   if(e.target.id==='confirm-booking'&&selectedSlot&&!bookingInFlight){
     const offerId=selectedProvider.id;
     const who=selectedProvider.name;
@@ -3259,17 +3270,28 @@ function profileFormData(){
 let currentAvatarUrl='';   // the photo currently on the profile, for Resize
 function setAvatarImage(dataUrl){
   const avatar=document.querySelector('#profile-avatar');
-  if(!avatar)return;
-  const safeUrl=typeof dataUrl==='string'&&/^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)?dataUrl:'';
+  const sideAvatar=document.querySelector('#sidebar-avatar')||document.querySelector('.user-mini .avatar');
+  const safeUrl=typeof dataUrl==='string'&&/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)?dataUrl:'';
   currentAvatarUrl=safeUrl;
-  if(safeUrl){
-    avatar.style.backgroundImage=`url("${safeUrl}")`;
-    avatar.textContent='';
-  }else{
-    avatar.style.backgroundImage='';
-    const fn=(settingsForm.elements.namedItem('first_name').value||'P').trim();
-    avatar.textContent=(fn[0]||'P').toUpperCase();
-  }
+  const applyTo=(el,fallbackName)=>{
+    if(!el)return;
+    if(safeUrl){
+      el.style.backgroundImage=`url("${safeUrl}")`;
+      el.textContent='';
+      el.classList.add('has-photo');
+    }else{
+      el.style.backgroundImage='';
+      el.classList.remove('has-photo');
+      const trimmed=String(fallbackName||'P').trim();
+      el.textContent=(trimmed[0]||'P').toUpperCase();
+    }
+  };
+  const formFirst=settingsForm&&settingsForm.elements.namedItem('first_name')
+    ? settingsForm.elements.namedItem('first_name').value
+    : '';
+  const identityName=(AUTH.authenticated&&AUTH.user&&(AUTH.user.first_name||AUTH.user.username))||formFirst||'P';
+  applyTo(avatar,formFirst||identityName);
+  applyTo(sideAvatar,identityName);
   syncPhotoChoices();
 }
 /* Resize and Delete only mean something once there is a photo to act on */
@@ -3550,8 +3572,11 @@ const userMenuBtn=document.querySelector('#user-menu-button');
 function syncUserMenu(){
   const label=document.querySelector('#user-menu-auth-label');
   const use=document.querySelector('#user-menu-auth-use');
-  if(label)label.textContent=AUTH.authenticated?'Log out':'Sign in';
+  if(label)label.textContent=AUTH.authenticated?'Log out':'Log in';
   if(use)use.setAttribute('href',AUTH.authenticated?'#i-logout':'#i-arrow-r');
+  const logoutLink=document.querySelector('#logout-button');
+  if(logoutLink)logoutLink.hidden=!AUTH.authenticated;
+  document.querySelectorAll('.nav-guest').forEach(el=>{el.hidden=AUTH.authenticated;});
 }
 syncUserMenu();
 if(userMenuBtn){
@@ -3571,6 +3596,7 @@ if(userMenuBtn){
       userMenu.hidden=true;
       userMenuBtn.setAttribute('aria-expanded','false');
       if(btn.dataset.userAction==='settings'){location.hash='settings';}
+      else if(btn.dataset.userAction==='signup'){location.href='register.php';}
       else if(AUTH.authenticated){submitLogout();}
       else{location.href='login.php';}
     });
@@ -3630,8 +3656,8 @@ function applyUserIdentity(){
   if(sideName)sideName.textContent=name;
   const sideSmall=document.querySelector('.user-mini small');
   if(sideSmall&&AUTH.user.username)sideSmall.textContent=`@${AUTH.user.username}`;
-  const sideAvatar=document.querySelector('.user-mini .avatar');
-  if(sideAvatar)sideAvatar.textContent=(name[0]||'P').toUpperCase();
+  const sideAvatar=document.querySelector('#sidebar-avatar')||document.querySelector('.user-mini .avatar');
+  if(sideAvatar&&!currentAvatarUrl)sideAvatar.textContent=(name[0]||'P').toUpperCase();
 }
 window.__planifyProfileManaged=true;
 function clearDemoProfileFields(){
@@ -5400,12 +5426,84 @@ let offerChip='all';
 
 function money(n){return `${Number(n).toFixed(2).replace(/\.00$/,'')} MAD`;}
 
+/* Native <dialog> prompting guests to sign up or log in before booking. */
+const guestAuthDialog=document.querySelector('#guest-auth-dialog');
+if(guestAuthDialog){
+  guestAuthDialog.querySelectorAll('[data-close-guest-dialog]').forEach(btn=>{
+    btn.addEventListener('click',()=>guestAuthDialog.close());
+  });
+  if(!('closedBy' in HTMLDialogElement.prototype)){
+    let pointerDownOutside=false;
+    guestAuthDialog.addEventListener('pointerdown',e=>{
+      const r=guestAuthDialog.getBoundingClientRect();
+      pointerDownOutside=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;
+    });
+    guestAuthDialog.addEventListener('pointerup',e=>{
+      if(!pointerDownOutside)return;
+      pointerDownOutside=false;
+      const r=guestAuthDialog.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){
+        guestAuthDialog.close();
+      }
+    });
+  }
+}
+
+function openGuestAuthPrompt(offerInfo){
+  if(!guestAuthDialog){location.href='register.php';return;}
+  const offerEl=guestAuthDialog.querySelector('#guest-auth-offer');
+  const msgEl=guestAuthDialog.querySelector('#guest-auth-message');
+  if(offerEl){
+    const parts=[];
+    if(offerInfo&&offerInfo.title)parts.push(offerInfo.title);
+    if(offerInfo&&offerInfo.providerName)parts.push(`with ${offerInfo.providerName}`);
+    if(offerInfo&&typeof offerInfo.price==='number')parts.push(money(offerInfo.price));
+    if(parts.length){
+      offerEl.textContent=parts.join(' · ');
+      offerEl.hidden=false;
+    }else{
+      offerEl.textContent='';
+      offerEl.hidden=true;
+    }
+  }
+  if(msgEl){
+    msgEl.textContent='Create a free Planify account to book this offer and connect with other users.';
+  }
+  if(guestAuthDialog.open)return;
+  if(typeof guestAuthDialog.showModal==='function'){
+    guestAuthDialog.showModal();
+  }else{
+    guestAuthDialog.setAttribute('open','');
+  }
+}
+
+const AVAILABILITY_WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const AVAILABILITY_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function formatOfferHoursSummary(rows){
+  if(!Array.isArray(rows)||!rows.length)return '';
+  const byDow=new Map();
+  rows.forEach(row=>{
+    const dow=Number(row.day_of_week);
+    if(!Number.isInteger(dow)||dow<0||dow>6)return;
+    const start=normalizeAvailabilityTime(row.start_time,'');
+    const end=normalizeAvailabilityTime(row.end_time,'');
+    if(!start||!end)return;
+    if(!byDow.has(dow))byDow.set(dow,[]);
+    byDow.get(dow).push(`${start}–${end}`);
+  });
+  const parts=[];
+  AVAILABILITY_WEEKDAY_ORDER.forEach(dow=>{
+    const blocks=byDow.get(dow);
+    if(blocks&&blocks.length)parts.push(`${AVAILABILITY_WEEKDAY_SHORT[dow]} ${blocks.join(', ')}`);
+  });
+  return parts.join(' · ');
+}
+
 async function loadOffers(){
   const grid=document.querySelector('#offer-grid');
   const empty=document.querySelector('#empty-offers');
   if(!grid)return;
-  /* the market requires a session — don't fire a request that can only 401 */
-  if(document.documentElement.dataset.auth!=='user'){grid.innerHTML='';if(empty)empty.hidden=false;return;}
   try{
     const res=await fetch('services.php',{credentials:'same-origin'});
     if(res.status===401){grid.innerHTML='';empty.hidden=false;return;}
@@ -5455,6 +5553,7 @@ function renderOffers(){
   grid.innerHTML=list.map(o=>{
     const draft=o.status!=='published';
     const stars=o.avgScore!==null?o.avgScore.toFixed(1):'—';
+    const hoursSummary=formatOfferHoursSummary(o.availability);
     let actions='';
     if(o.mine&&AUTH.permissions&&AUTH.permissions.manageOffers){
       actions=`<div class="offer-actions">
@@ -5463,6 +5562,8 @@ function renderOffers(){
       </div>`;
     }else if(!o.mine&&AUTH.authenticated&&AUTH.permissions&&AUTH.permissions.book){
       actions=`<div class="offer-actions"><button type="button" class="primary-button" data-offer-book="${o.id}">Book · ${money(o.price)}</button><button type="button" class="secondary-button" data-offer-message="${o.providerId}" data-service-id="${o.id}"><svg class="ico" aria-hidden="true"><use href="#i-chat"/></svg> Message</button></div>`;
+    }else if(!AUTH.authenticated&&!draft){
+      actions=`<div class="offer-actions"><button type="button" class="primary-button" data-offer-book="${o.id}">Book · ${money(o.price)}</button></div>`;
     }
     return `<article class="offer-card ${draft?'draft':''}">
       <span class="offer-badge ${draft?'draft':'published'}">${draft?'Draft':'Published'}</span>
@@ -5472,6 +5573,7 @@ function renderOffers(){
         <span class="avatar">${escapeHTML(o.provider.initials)}</span>
         <span><strong>${escapeHTML(o.provider.name)}</strong>${o.provider.verified?' ✓':''}<br>@${escapeHTML(o.provider.username)}</span>
       </div>
+      ${hoursSummary?`<div class="offer-hours"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>${escapeHTML(hoursSummary)}</span></div>`:''}
       <div class="offer-meta">
         <span class="rating"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg>${stars}</span>
         <span>${o.ratingCount} rating${o.ratingCount===1?'':'s'}</span>
@@ -5568,9 +5670,6 @@ async function setStatusOffer(id,status,msg){
   }catch(err){showToast('Could not reach the server');}
 }
 
-const AVAILABILITY_WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
-const AVAILABILITY_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
 function formatProviderAvailabilityHint(rows){
   if(!Array.isArray(rows) || !rows.length){
     return 'This provider has no active weekly availability published right now. Final slot eligibility is verified when you book.';
@@ -5602,6 +5701,14 @@ function formatProviderAvailabilityHint(rows){
 async function openBookingDialog(serviceId){
   const offer=OFFERS.find(o=>o.id===Number(serviceId));
   if(!offer)return;
+  if(!AUTH.authenticated){
+    openGuestAuthPrompt({
+      title:offer.title,
+      providerName:offer.provider&&offer.provider.name,
+      price:offer.price
+    });
+    return;
+  }
   const providerId=Number(offer.providerId ?? offer.provider_id ?? (offer.provider && offer.provider.id));
   const initialHint=!isSignedIn()
     ? 'Sign in to view this provider’s weekly availability.'
@@ -5681,6 +5788,10 @@ let bookingInFlight=false;
 /* Books one offer through appointments.php. Returns true only when the
    server accepted it, so a caller can gate a receipt on real success. */
 async function bookOffer(serviceId,when){
+  if(!AUTH.authenticated){
+    openGuestAuthPrompt();
+    return false;
+  }
   if(bookingInFlight)return false;
   bookingInFlight=true;
   try{
