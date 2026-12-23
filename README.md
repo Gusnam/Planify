@@ -57,7 +57,14 @@ Planify is a study-planner for students: kanban assignments, a month/week calend
 
 ## Keyboard first
 
-<kbd>⌘</kbd><kbd>K</kbd> palette · <kbd>?</kbd> help · <kbd>/</kbd> search · <kbd>N</kbd> new task · <kbd>G</kbd>+<kbd>D</kbd>/<kbd>I</kbd>/<kbd>T</kbd>/<kbd>C</kbd>/<kbd>B</kbd>/<kbd>A</kbd>/<kbd>S</kbd> jump to dashboard, insights, tasks, calendar, booking, availability, settings · <kbd>Esc</kbd> close any overlay
+| Action | Keys | Action | Keys |
+| --- | --- | --- | --- |
+| Command palette | <kbd>⌘</kbd> <kbd>K</kbd> | Go to dashboard | <kbd>G</kbd> <kbd>D</kbd> |
+| This help sheet | <kbd>?</kbd> | Go to insights | <kbd>G</kbd> <kbd>I</kbd> |
+| New task | <kbd>N</kbd> | Go to tasks | <kbd>G</kbd> <kbd>T</kbd> |
+| Search | <kbd>/</kbd> | Go to calendar | <kbd>G</kbd> <kbd>C</kbd> |
+| Go to booking | <kbd>G</kbd> <kbd>B</kbd> | Go to availability | <kbd>G</kbd> <kbd>A</kbd> |
+| Go to settings | <kbd>G</kbd> <kbd>S</kbd> | Close any overlay | <kbd>Esc</kbd> |
 
 ## Getting started
 
